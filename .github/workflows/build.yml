@@ -18,7 +18,7 @@ jobs:
       - name: Tools
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -yqq libgbm-dev libegl-dev libgles-dev libseat-dev libudev-dev libinput-dev libxkbcommon-dev libxkbcommon-x11-0 libwayland-dev libdrm-dev libpixman-1-dev libfontconfig-dev libdbus-1-dev libavformat-dev libavcodec-dev libavutil-dev libswscale-dev libavfilter-dev libavdevice-dev libswresample-dev pkg-config clang xvfb xwayland x11-apps imagemagick libgl1-mesa-dri fonts-inter ffmpeg >/dev/null
+          sudo apt-get install -yqq libgbm-dev libegl-dev libgles-dev libseat-dev libudev-dev libinput-dev libxkbcommon-dev libxkbcommon-x11-0 libwayland-dev libdrm-dev libpixman-1-dev libfontconfig-dev libdbus-1-dev libavformat-dev libavcodec-dev libavutil-dev libswscale-dev libavfilter-dev libavdevice-dev libswresample-dev pkg-config clang xvfb xwayland x11-apps imagemagick libgl1-mesa-dri fonts-inter fonts-noto-core fonts-noto-cjk fonts-noto-color-emoji ffmpeg >/dev/null
           rustup update stable >/dev/null 2>&1
       - name: Build
         run: |
