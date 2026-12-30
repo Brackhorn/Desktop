@@ -49,7 +49,7 @@ use crate::{
     config::Config,
     edid::EdidInfo,
     hdr::{HdrMeta, HdrPipeline},
-    state::{Lumen, OutputState, ostate},
+    state::{Brackhorn, OutputState, ostate},
 };
 
 type GbmDrmCompositor = DrmCompositor<
@@ -107,7 +107,7 @@ struct AnimRun {
 }
 
 impl Surface {
-    fn cancel_timers(&mut self, handle: &LoopHandle<'static, Lumen>) {
+    fn cancel_timers(&mut self, handle: &LoopHandle<'static, Brackhorn>) {
         self.timer.cancel(handle);
         self.vrr_transition_timer.cancel(handle);
         self.vrr_redraw_timer.cancel(handle);
@@ -180,8 +180,8 @@ impl UdevData {
 }
 
 pub fn run(config: Config) -> Result<(), Box<dyn std::error::Error>> {
-    let mut event_loop: EventLoop<Lumen> = EventLoop::try_new()?;
-    let display: Display<Lumen> = Display::new()?;
+    let mut event_loop: EventLoop<Brackhorn> = EventLoop::try_new()?;
+    let display: Display<Brackhorn> = Display::new()?;
     let (session, notifier) = LibSeatSession::new().map_err(|e| format!("no session (run from a TTY): {e}"))?;
     let seat = session.seat();
 
@@ -234,7 +234,7 @@ pub fn run(config: Config) -> Result<(), Box<dyn std::error::Error>> {
         pending_rebuild: Vec::new(),
         global_stash: HashMap::new(),
     };
-    let mut state = Lumen::new(display, event_loop.handle(), event_loop.get_signal(), Backend::Udev(data), config);
+    let mut state = Brackhorn::new(display, event_loop.handle(), event_loop.get_signal(), Backend::Udev(data), config);
 
     // dmabuf + explicit sync.
     {
@@ -243,12 +243,12 @@ pub fn run(config: Config) -> Result<(), Box<dyn std::error::Error>> {
         let feedback = DmabufFeedbackBuilder::new(u.render_node.dev_id(), formats).build()?;
         let global = state
             .dmabuf_state
-            .create_global_with_default_feedback::<Lumen>(&state.display_handle, &feedback);
+            .create_global_with_default_feedback::<Brackhorn>(&state.display_handle, &feedback);
         state.dmabuf_global = Some(global);
         state.shm_state.update_formats(u.renderer.shm_formats());
         let fd = u.drm.device_fd().clone();
         if supports_syncobj_eventfd(&fd) {
-            state.syncobj_state = Some(DrmSyncobjState::new::<Lumen>(&state.display_handle, fd));
+            state.syncobj_state = Some(DrmSyncobjState::new::<Brackhorn>(&state.display_handle, fd));
             info!("explicit sync enabled");
         }
     }
@@ -361,7 +361,7 @@ pub fn configure_device(device: &mut smithay::reexports::input::Device, cfg: &cr
     }
 }
 
-fn scan_connectors(state: &mut Lumen) {
+fn scan_connectors(state: &mut Brackhorn) {
     let events: Vec<DrmScanEvent> = {
         let Backend::Udev(u) = &mut state.backend else { return };
         if !u.session.is_active() { return; }
@@ -494,7 +494,7 @@ fn auto_scale(edid: &EdidInfo, size: (u16, u16)) -> f64 {
     }
 }
 
-fn connector_connected(state: &mut Lumen, connector: connector::Info, crtc: crtc::Handle) {
+fn connector_connected(state: &mut Brackhorn, connector: connector::Info, crtc: crtc::Handle) {
     let name = connector_name(&connector);
     let display_cfg = state.config.display(&name);
     if !display_cfg.enabled {
@@ -660,7 +660,7 @@ fn connector_connected(state: &mut Lumen, connector: connector::Info, crtc: crtc
 
     // On a rebuild the existing global is handed back by `rebuild_pending`.
     let global = u.global_stash.remove(&name).flatten().or_else(|| {
-        existing.is_none().then(|| output.create_global::<Lumen>(&state.display_handle))
+        existing.is_none().then(|| output.create_global::<Brackhorn>(&state.display_handle))
     });
     u.surfaces.insert(
         crtc,
@@ -702,13 +702,13 @@ fn connector_connected(state: &mut Lumen, connector: connector::Info, crtc: crtc
     state.queue_redraw(&output);
 }
 
-fn connector_disconnected(state: &mut Lumen, name: String, crtc: Option<crtc::Handle>) {
+fn connector_disconnected(state: &mut Brackhorn, name: String, crtc: Option<crtc::Handle>) {
     state.finish_layout_grab();
     let Backend::Udev(u) = &mut state.backend else { return };
     let output = if let Some(mut surface) = crtc.and_then(|crtc| u.surfaces.remove(&crtc)) {
         surface.cancel_timers(&state.loop_handle);
         if let Some(global) = surface.global.take() {
-            state.display_handle.remove_global::<Lumen>(global);
+            state.display_handle.remove_global::<Brackhorn>(global);
         }
         surface.output.clone()
     } else {
@@ -717,7 +717,7 @@ fn connector_disconnected(state: &mut Lumen, name: String, crtc: Option<crtc::Ha
         output
     };
     if let Some(global) = u.global_stash.remove(&name).flatten() {
-        state.display_handle.remove_global::<Lumen>(global);
+        state.display_handle.remove_global::<Brackhorn>(global);
     }
     let windows = state.workspaces.iter().flat_map(|space| space.elements().cloned())
         .filter(|window| state.output_for_window(window).as_ref() == Some(&output)).collect();
@@ -738,7 +738,7 @@ fn connector_disconnected(state: &mut Lumen, name: String, crtc: Option<crtc::Ha
 }
 
 /// Rebuilds outputs whose HDR state changed (needs new formats + a modeset).
-fn rebuild_pending(state: &mut Lumen) {
+fn rebuild_pending(state: &mut Brackhorn) {
     let pending = {
         let Backend::Udev(u) = &mut state.backend else { return };
         std::mem::take(&mut u.pending_rebuild)
@@ -766,7 +766,7 @@ fn rebuild_pending(state: &mut Lumen) {
     }
 }
 
-pub fn queue_redraw(state: &mut Lumen, output: &Output) {
+pub fn queue_redraw(state: &mut Brackhorn, output: &Output) {
     // The existing commit hint means fullscreen, not an application/game type.
     // It is broadcast to all outputs; never let it bypass desktop pacing on an
     // output without a visible fullscreen window of its own.
@@ -784,7 +784,7 @@ pub fn queue_redraw(state: &mut Lumen, output: &Output) {
 
 /// Used both for new damage and damage accumulated during a pageflip. Otherwise
 /// pageflip completion would bypass the non-game cadence and lose game priority.
-fn schedule_redraw(state: &mut Lumen, output: &Output) {
+fn schedule_redraw(state: &mut Brackhorn, output: &Output) {
     let Backend::Udev(u) = &mut state.backend else { return };
     if !u.session.is_active() {
         return;
@@ -795,7 +795,7 @@ fn schedule_redraw(state: &mut Lumen, output: &Output) {
     }
     if let Some(deadline) = vrr::redraw_deadline(
         std::time::Instant::now(), surface.last_render,
-        Lumen::frame_duration(output), surface.compositor.vrr_enabled(),
+        Brackhorn::frame_duration(output), surface.compositor.vrr_enabled(),
         surface.driver_commit_pending,
     ) {
         let result = surface.vrr_redraw_timer.schedule(&state.loop_handle, deadline, move |state| {
@@ -820,7 +820,7 @@ fn schedule_redraw(state: &mut Lumen, output: &Output) {
     state.loop_handle.insert_idle(move |state| render(state, crtc));
 }
 
-fn render(state: &mut Lumen, crtc: crtc::Handle) {
+fn render(state: &mut Brackhorn, crtc: crtc::Handle) {
     let output = {
         let Backend::Udev(u) = &mut state.backend else { return };
         let Some(surface) = u.surfaces.get_mut(&crtc) else { return };
@@ -836,7 +836,7 @@ fn render(state: &mut Lumen, crtc: crtc::Handle) {
         // This frame is shown at the next vblank (or right away with VRR).
         let now = std::time::Instant::now();
         surface.last_render = Some(now);
-        let period = Lumen::frame_duration(&surface.output);
+        let period = Brackhorn::frame_duration(&surface.output);
         let target = match surface.last_vblank {
             Some(vblank) if !surface.compositor.vrr_enabled() && now.duration_since(vblank) < period => vblank + period,
             _ => now,
@@ -929,7 +929,7 @@ fn render(state: &mut Lumen, crtc: crtc::Handle) {
         }
     } else {
         // Nothing changed: pace frame callbacks with a timer at the refresh rate.
-        let deadline = std::time::Instant::now() + Lumen::frame_duration(&output);
+        let deadline = std::time::Instant::now() + Brackhorn::frame_duration(&output);
         let result = surface.timer.schedule(&state.loop_handle, deadline, move |state| {
             let Backend::Udev(u) = &mut state.backend else { return };
             let Some(surface) = u.surfaces.get_mut(&crtc) else { return };
@@ -955,7 +955,7 @@ fn render(state: &mut Lumen, crtc: crtc::Handle) {
     if let Backend::Udev(u) = &mut state.backend
         && let Some(surface) = u.surfaces.get_mut(&crtc)
     {
-        let period = Lumen::frame_duration(&output);
+        let period = Brackhorn::frame_duration(&output);
         let now = std::time::Instant::now();
         match (&mut surface.anim_run, scene.animating) {
             (Some(run), true) => {
@@ -993,7 +993,7 @@ fn render(state: &mut Lumen, crtc: crtc::Handle) {
     }
 }
 
-fn frame_finished(state: &mut Lumen, crtc: crtc::Handle, meta: &mut Option<DrmEventMetadata>) {
+fn frame_finished(state: &mut Brackhorn, crtc: crtc::Handle, meta: &mut Option<DrmEventMetadata>) {
     let Backend::Udev(u) = &mut state.backend else { return };
     let Some(surface) = u.surfaces.get_mut(&crtc) else { return };
     let output = surface.output.clone();
@@ -1012,7 +1012,7 @@ fn frame_finished(state: &mut Lumen, crtc: crtc::Handle, meta: &mut Option<DrmEv
 
     match surface.compositor.frame_submitted() {
         Ok(Some(Some(mut feedback))) => {
-            let frame = Lumen::frame_duration(&output);
+            let frame = Brackhorn::frame_duration(&output);
             let refresh = if vrr { Refresh::Variable(frame) } else { Refresh::Fixed(frame) };
             feedback.presented(time, refresh, seq, flags);
         }

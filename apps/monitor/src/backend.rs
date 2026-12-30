@@ -292,7 +292,7 @@ impl Sampler {
                 .get(&uid)
                 .cloned()
                 .unwrap_or_else(|| uid.to_string());
-            let protected = pid <= 1 || pid == std::process::id() || stat.name == "lumen";
+            let protected = pid <= 1 || pid == std::process::id() || stat.name == "brackhorn";
             previous.insert(
                 (pid, stat.started),
                 Previous {
@@ -351,7 +351,7 @@ pub fn end_task(pid: u32, started: u64) -> io::Result<()> {
             "The selected process has exited; its PID was reused",
         ));
     }
-    if pid <= 1 || pid == std::process::id() || current.name == "lumen" {
+    if pid <= 1 || pid == std::process::id() || current.name == "brackhorn" {
         return Err(io::Error::other("This desktop process is protected"));
     }
     if unsafe {

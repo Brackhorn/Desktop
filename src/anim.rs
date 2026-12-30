@@ -26,8 +26,8 @@ use smithay::{
 
 use crate::{
     color::ColorElement,
-    render::LumenElement,
-    state::{Lumen, wstate},
+    render::BrackhornElement,
+    state::{Brackhorn, wstate},
 };
 
 smithay::backend::renderer::element::render_elements! {
@@ -284,30 +284,30 @@ pub fn needs_resize(target: Rectangle<i32, Logical>, client: Size<i32, Logical>,
 }
 
 /// `rect` shrunk about its centre by `f`.
-pub fn to_inner(e: LumenElement) -> Option<AnimInner> {
+pub fn to_inner(e: BrackhornElement) -> Option<AnimInner> {
     match e {
-        LumenElement::Surface(s) => Some(AnimInner::Surface(s)),
-        LumenElement::Memory(m) => Some(AnimInner::Memory(m)),
-        LumenElement::Color(c) => Some(AnimInner::Color(c)),
-        LumenElement::Solid(s) => Some(AnimInner::Solid(s)),
+        BrackhornElement::Surface(s) => Some(AnimInner::Surface(s)),
+        BrackhornElement::Memory(m) => Some(AnimInner::Memory(m)),
+        BrackhornElement::Color(c) => Some(AnimInner::Color(c)),
+        BrackhornElement::Solid(s) => Some(AnimInner::Solid(s)),
         _ => None,
     }
 }
 
 /// Relocates live elements without changing their pixel size or aspect ratio.
 pub fn transform(
-    elements: Vec<LumenElement>,
+    elements: Vec<BrackhornElement>,
     actual: Rectangle<f64, Logical>,
     shown: Rectangle<f64, Logical>,
     scale: Scale<f64>,
-) -> Vec<LumenElement> {
+) -> Vec<BrackhornElement> {
     debug_assert_eq!(actual.size, shown.size);
     let offset: Point<i32, Physical> = (shown.loc - actual.loc).to_physical(scale).to_i32_round();
     elements
         .into_iter()
         .filter_map(to_inner)
         .map(|inner| {
-            LumenElement::Anim(RelocateRenderElement::from_element(
+            BrackhornElement::Anim(RelocateRenderElement::from_element(
                 inner,
                 offset,
                 Relocate::Relative,
@@ -329,7 +329,7 @@ impl Ghost {
     }
 
     /// Output-relative element for this ghost, or `None` once finished.
-    pub fn element(&self, renderer: &mut GlesRenderer, origin: Point<i32, Logical>, scale: Scale<f64>) -> Option<LumenElement> {
+    pub fn element(&self, renderer: &mut GlesRenderer, origin: Point<i32, Logical>, scale: Scale<f64>) -> Option<BrackhornElement> {
         let t = self.progress();
         if t >= 1.0 {
             return None;
@@ -345,7 +345,7 @@ impl Ghost {
         };
         let loc = (rect.loc - origin.to_f64()).to_physical(scale);
         let px = self.texture.size();
-        Some(LumenElement::Texture(TextureRenderElement::from_static_texture(
+        Some(BrackhornElement::Texture(TextureRenderElement::from_static_texture(
             self.id.clone(),
             renderer.context_id(),
             loc,
@@ -361,7 +361,7 @@ impl Ghost {
     }
 }
 
-impl Lumen {
+impl Brackhorn {
     /// Renders `window` (with its title bar) into a texture, for ghost animations.
     pub fn snapshot_window(&mut self, window: &Window) -> Option<(GlesTexture, Rectangle<f64, Logical>)> {
         if !crate::ui::animations() {
@@ -384,7 +384,7 @@ impl Lumen {
         let focused = self.focused_window().as_ref() == Some(window);
 
         let renderer = self.backend.renderer();
-        let mut elements: Vec<LumenElement> = Vec::new();
+        let mut elements: Vec<BrackhornElement> = Vec::new();
         if ssd {
             let bar = Rectangle::new((0, 0).into(), (frame.size.w, crate::shell::TITLEBAR).into());
             if let Some(e) = self

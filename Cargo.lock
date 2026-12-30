@@ -1603,7 +1603,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "f9f8bd3e56ce4dfc153cf470fffbfa98c7620958b312ca5c3a4b8d5181fd13c6"
 
 [[package]]
-name = "lumen"
+name = "brackhorn"
 version = "0.1.0"
 dependencies = [
  "ab_glyph",
@@ -1611,7 +1611,7 @@ dependencies = [
  "chrono",
  "fontdb",
  "image",
- "lumen-ui",
+ "brackhorn-ui",
  "material-colors",
  "resvg",
  "serde",
@@ -1629,21 +1629,21 @@ dependencies = [
 ]
 
 [[package]]
-name = "lumen-app"
+name = "brackhorn-app"
 version = "0.1.0"
 dependencies = [
- "lumen-ui",
+ "brackhorn-ui",
  "smithay-client-toolkit",
  "toml",
 ]
 
 [[package]]
-name = "lumen-archives"
+name = "brackhorn-archives"
 version = "0.1.0"
 dependencies = [
  "bzip2",
  "flate2",
- "lumen-app",
+ "brackhorn-app",
  "lzma-rs",
  "ruzstd",
  "sevenz-rust2",
@@ -1652,21 +1652,21 @@ dependencies = [
 ]
 
 [[package]]
-name = "lumen-bluetooth"
+name = "brackhorn-bluetooth"
 version = "0.1.0"
 dependencies = [
  "async-channel",
- "lumen-app",
+ "brackhorn-app",
  "zbus",
 ]
 
 [[package]]
-name = "lumen-cadence"
+name = "brackhorn-cadence"
 version = "0.1.0"
 dependencies = [
  "fastrand",
  "image",
- "lumen-app",
+ "brackhorn-app",
  "serde",
  "serde_json",
  "tiny-skia 0.12.0",
@@ -1674,14 +1674,14 @@ dependencies = [
 ]
 
 [[package]]
-name = "lumen-calculator"
+name = "brackhorn-calculator"
 version = "0.1.0"
 dependencies = [
- "lumen-app",
+ "brackhorn-app",
 ]
 
 [[package]]
-name = "lumen-files"
+name = "brackhorn-files"
 version = "0.1.0"
 dependencies = [
  "ab_glyph",
@@ -1690,8 +1690,8 @@ dependencies = [
  "infer",
  "libc",
  "lofty",
- "lumen-app",
- "lumen-ui",
+ "brackhorn-app",
+ "brackhorn-ui",
  "md-5",
  "png 0.18.1",
  "resvg",
@@ -1701,7 +1701,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "lumen-gtk-theme"
+name = "brackhorn-gtk-theme"
 version = "0.1.0"
 dependencies = [
  "libc",
@@ -1709,42 +1709,42 @@ dependencies = [
 ]
 
 [[package]]
-name = "lumen-monitor"
+name = "brackhorn-monitor"
 version = "0.1.0"
 dependencies = [
  "libc",
- "lumen-app",
+ "brackhorn-app",
  "tiny-skia 0.12.0",
 ]
 
 [[package]]
-name = "lumen-music"
+name = "brackhorn-music"
 version = "0.1.0"
 dependencies = [
- "lumen-app",
+ "brackhorn-app",
  "serde_json",
  "tiny-skia 0.12.0",
 ]
 
 [[package]]
-name = "lumen-network"
+name = "brackhorn-network"
 version = "0.1.0"
 dependencies = [
- "lumen-app",
+ "brackhorn-app",
  "zbus",
  "zeroize",
 ]
 
 [[package]]
-name = "lumen-notepad"
+name = "brackhorn-notepad"
 version = "0.1.0"
 dependencies = [
- "lumen-app",
+ "brackhorn-app",
  "serde_json",
 ]
 
 [[package]]
-name = "lumen-picker"
+name = "brackhorn-picker"
 version = "0.1.0"
 dependencies = [
  "ab_glyph",
@@ -1753,8 +1753,8 @@ dependencies = [
  "infer",
  "libc",
  "lofty",
- "lumen-app",
- "lumen-ui",
+ "brackhorn-app",
+ "brackhorn-ui",
  "md-5",
  "png 0.18.1",
  "resvg",
@@ -1766,7 +1766,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "lumen-portal"
+name = "brackhorn-portal"
 version = "0.1.0"
 dependencies = [
  "async-channel",
@@ -1778,36 +1778,36 @@ dependencies = [
 ]
 
 [[package]]
-name = "lumen-recorder"
+name = "brackhorn-recorder"
 version = "0.1.0"
 dependencies = [
- "lumen-app",
+ "brackhorn-app",
  "serde_json",
 ]
 
 [[package]]
-name = "lumen-screenshot"
+name = "brackhorn-screenshot"
 version = "0.1.0"
 dependencies = [
- "lumen-app",
+ "brackhorn-app",
  "tiny-skia 0.12.0",
 ]
 
 [[package]]
-name = "lumen-terminal"
+name = "brackhorn-terminal"
 version = "0.1.0"
 dependencies = [
  "ab_glyph",
  "alacritty_terminal",
- "lumen-app",
- "lumen-ui",
+ "brackhorn-app",
+ "brackhorn-ui",
  "serde_json",
  "smithay-client-toolkit",
  "tiny-skia 0.11.4",
 ]
 
 [[package]]
-name = "lumen-ui"
+name = "brackhorn-ui"
 version = "0.1.0"
 dependencies = [
  "ab_glyph",
@@ -1820,22 +1820,22 @@ dependencies = [
 ]
 
 [[package]]
-name = "lumen-videos"
+name = "brackhorn-videos"
 version = "0.1.0"
 dependencies = [
  "cc",
- "lumen-app",
+ "brackhorn-app",
  "pkg-config",
  "serde_json",
  "tiny-skia 0.12.0",
 ]
 
 [[package]]
-name = "lumen-viewer"
+name = "brackhorn-viewer"
 version = "0.1.0"
 dependencies = [
  "image",
- "lumen-app",
+ "brackhorn-app",
  "resvg",
  "tiny-skia 0.12.0",
 ]

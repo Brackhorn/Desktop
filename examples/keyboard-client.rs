@@ -84,7 +84,7 @@ delegate_noop!(App: ignore zwp_pointer_constraints_v1::ZwpPointerConstraintsV1);
 delegate_noop!(App: ignore zwp_keyboard_shortcuts_inhibit_manager_v1::ZwpKeyboardShortcutsInhibitManagerV1);
 
 fn main() -> Result<(), Box<dyn Error>> {
-    assert!(std::env::var_os("LUMEN_TEST_KEYBOARD").is_some(), "use the private nested keyboard harness");
+    assert!(std::env::var_os("BRACKHORN_TEST_KEYBOARD").is_some(), "use the private nested keyboard harness");
     let conn = Connection::connect_to_env()?;
     let mut queue = conn.new_event_queue();
     let qh = queue.handle();
@@ -92,13 +92,13 @@ fn main() -> Result<(), Box<dyn Error>> {
     let mut app = App::default();
     queue.roundtrip(&mut app)?;
     queue.roundtrip(&mut app)?;
-    let path = std::env::temp_dir().join(format!("lumen-keyboard-buffer-{}", std::process::id()));
+    let path = std::env::temp_dir().join(format!("brackhorn-keyboard-buffer-{}", std::process::id()));
     let mut file = File::create(&path)?;
     file.write_all(&[0x40, 0x60, 0x90, 0xff].repeat(480 * 320))?;
     let file = std::fs::OpenOptions::new().read(true).write(true).open(&path)?;
     std::fs::remove_file(path)?;
     let pool = app.shm.as_ref().unwrap().create_pool(file.as_fd(), 480 * 320 * 4, &qh, ());
-    for (index, title) in ["Lumen keyboard desktop", "Lumen keyboard game"].into_iter().enumerate() {
+    for (index, title) in ["Brackhorn keyboard desktop", "Brackhorn keyboard game"].into_iter().enumerate() {
         let surface = app.compositor.as_ref().unwrap().create_surface(&qh, ());
         let xdg = app.wm.as_ref().unwrap().get_xdg_surface(&surface, &qh, index);
         let top = xdg.get_toplevel(&qh, ());
@@ -108,7 +108,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         app.windows.push((surface, xdg, top, buffer));
     }
     let game = &app.windows[1].0;
-    let inhibited = std::env::var("LUMEN_TEST_KEYBOARD").unwrap() == "inhibited";
+    let inhibited = std::env::var("BRACKHORN_TEST_KEYBOARD").unwrap() == "inhibited";
     let _inhibitor = inhibited.then(|| app.inhibit.as_ref().unwrap().inhibit_shortcuts(game, app.seat.as_ref().unwrap(), &qh, ()));
     let _constraint = app.constraints.as_ref().unwrap().lock_pointer(game, app.pointer.as_ref().unwrap(), None, zwp_pointer_constraints_v1::Lifetime::Persistent, &qh, ());
     loop { queue.blocking_dispatch(&mut app)?; }

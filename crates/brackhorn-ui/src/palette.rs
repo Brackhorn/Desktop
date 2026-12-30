@@ -1,4 +1,4 @@
-//! The Material You palette Lumen exports to `~/.local/state/lumen/colors.json`,
+//! The Material You palette Brackhorn exports to `~/.local/state/brackhorn/colors.json`,
 //! for apps that want to match the desktop.
 
 use std::path::PathBuf;
@@ -31,7 +31,7 @@ pub fn colors_path() -> PathBuf {
     std::env::var_os("XDG_STATE_HOME")
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from(std::env::var("HOME").unwrap_or_default()).join(".local/state"))
-        .join("lumen/colors.json")
+        .join("brackhorn/colors.json")
 }
 
 impl AppPalette {
@@ -84,7 +84,7 @@ impl AppPalette {
     }
 }
 
-/// Notices when Lumen rewrites `colors.json`, so open apps can re-theme live.
+/// Notices when Brackhorn rewrites `colors.json`, so open apps can re-theme live.
 pub struct PaletteWatcher {
     modified: Option<std::time::SystemTime>,
     checked: std::time::Instant,

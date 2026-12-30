@@ -12,7 +12,7 @@ use alacritty_terminal::{
     vte::ansi::{Color, CursorShape, NamedColor, Rgb},
 };
 
-use lumen_ui::glyph::Hinter;
+use brackhorn_ui::glyph::Hinter;
 
 use crate::{
     PADDING,
@@ -91,7 +91,7 @@ impl Renderer {
                     // Fall back to the other weight before giving up.
                     return None;
                 }
-                if let Some(mask) = hinter.rasterize(id.0, lumen_ui::glyph::em_size(font, px), 0.0) {
+                if let Some(mask) = hinter.rasterize(id.0, brackhorn_ui::glyph::em_size(font, px), 0.0) {
                     return Some(Glyph {
                         left: mask.left,
                         top: mask.top + ascent as i32,
@@ -377,7 +377,7 @@ mod tests {
             let palette = Palette::load();
             renderer.draw(&mut buf, pw, ph, scale as f32, &term, &palette, true);
 
-            if let Some(dir) = std::env::var_os("LUMEN_TERMINAL_TEST_DUMP") {
+            if let Some(dir) = std::env::var_os("BRACKHORN_TERMINAL_TEST_DUMP") {
                 let mut ppm = format!("P6\n{pw} {ph}\n255\n").into_bytes();
                 for px in buf.chunks_exact(4) {
                     ppm.extend_from_slice(&[px[2], px[1], px[0]]);

@@ -1,4 +1,4 @@
-//! Nested backend: runs Lumen as a window inside another compositor, for testing.
+//! Nested backend: runs Brackhorn as a window inside another compositor, for testing.
 
 use std::time::Duration;
 
@@ -21,7 +21,7 @@ use tracing::warn;
 use super::Backend;
 use crate::{
     config::Config,
-    state::{Lumen, OutputState},
+    state::{Brackhorn, OutputState},
 };
 
 pub struct WinitData {
@@ -33,10 +33,10 @@ pub struct WinitData {
 }
 
 pub fn run(config: Config) -> Result<(), Box<dyn std::error::Error>> {
-    let mut event_loop: EventLoop<Lumen> = EventLoop::try_new()?;
-    let display: Display<Lumen> = Display::new()?;
+    let mut event_loop: EventLoop<Brackhorn> = EventLoop::try_new()?;
+    let display: Display<Brackhorn> = Display::new()?;
     let (backend, winit_loop) = winit::init::<GlesRenderer>()?;
-    if let Ok(title) = std::env::var("LUMEN_DEV_TITLE") { backend.window().set_title(&title); }
+    if let Ok(title) = std::env::var("BRACKHORN_DEV_TITLE") { backend.window().set_title(&title); }
     let signal: LoopSignal = event_loop.get_signal();
 
     let data = WinitData {
@@ -46,7 +46,7 @@ pub fn run(config: Config) -> Result<(), Box<dyn std::error::Error>> {
         last_states: RenderElementStates::default(),
         redraw_needed: true,
     };
-    let mut state = Lumen::new(display, event_loop.handle(), signal, Backend::Winit(data), config);
+    let mut state = Brackhorn::new(display, event_loop.handle(), signal, Backend::Winit(data), config);
 
     let (size, scale_factor) = match &state.backend {
         Backend::Winit(w) => (w.backend.window_size(), w.backend.scale_factor()),
@@ -62,13 +62,13 @@ pub fn run(config: Config) -> Result<(), Box<dyn std::error::Error>> {
         PhysicalProperties {
             size: (0, 0).into(),
             subpixel: Subpixel::Unknown,
-            make: "Lumen".into(),
+            make: "Brackhorn".into(),
             model: "Nested".into(),
             serial_number: "0".into(),
         },
     );
     output.user_data().insert_if_missing(|| OutputState::new("winit", &state.config));
-    let _global = output.create_global::<Lumen>(&state.display_handle);
+    let _global = output.create_global::<Brackhorn>(&state.display_handle);
     output.change_current_state(
         Some(mode),
         Some(Transform::Flipped180),
@@ -88,7 +88,7 @@ pub fn run(config: Config) -> Result<(), Box<dyn std::error::Error>> {
         if let Ok(feedback) = DmabufFeedbackBuilder::new(render_dev_id(w.backend.renderer()), formats).build() {
             let global = state
                 .dmabuf_state
-                .create_global_with_default_feedback::<Lumen>(&state.display_handle, &feedback);
+                .create_global_with_default_feedback::<Brackhorn>(&state.display_handle, &feedback);
             state.dmabuf_global = Some(global);
         } else {
             warn!("no dmabuf feedback; clients fall back to shm");
@@ -98,16 +98,16 @@ pub fn run(config: Config) -> Result<(), Box<dyn std::error::Error>> {
     }
 
     crate::startup(&mut state);
-    let synthetic_input = std::env::var_os("LUMEN_TEST_X11_WINDOWS").is_some()
-        || std::env::var_os("LUMEN_TEST_VIDEO").is_some()
-        || std::env::var_os("LUMEN_TEST_KEYBOARD").is_some()
-        || std::env::var_os("LUMEN_TEST_WALLPAPER").is_some()
-        || std::env::var_os("LUMEN_TEST_ANIM").is_some()
-        || std::env::var_os("LUMEN_TEST_RESIZE").is_some()
-        || std::env::var_os("LUMEN_TEST_LAYOUT").is_some()
-        || std::env::var_os("LUMEN_TEST_SNAP").is_some()
-        || std::env::var_os("LUMEN_TEST_CURSOR").is_some()
-        || std::env::var_os("LUMEN_TEST_CAPTURE_DIR").is_some();
+    let synthetic_input = std::env::var_os("BRACKHORN_TEST_X11_WINDOWS").is_some()
+        || std::env::var_os("BRACKHORN_TEST_VIDEO").is_some()
+        || std::env::var_os("BRACKHORN_TEST_KEYBOARD").is_some()
+        || std::env::var_os("BRACKHORN_TEST_WALLPAPER").is_some()
+        || std::env::var_os("BRACKHORN_TEST_ANIM").is_some()
+        || std::env::var_os("BRACKHORN_TEST_RESIZE").is_some()
+        || std::env::var_os("BRACKHORN_TEST_LAYOUT").is_some()
+        || std::env::var_os("BRACKHORN_TEST_SNAP").is_some()
+        || std::env::var_os("BRACKHORN_TEST_CURSOR").is_some()
+        || std::env::var_os("BRACKHORN_TEST_CAPTURE_DIR").is_some();
 
     event_loop
         .handle()
@@ -153,7 +153,7 @@ fn nested_refresh(backend: &WinitGraphicsBackend<GlesRenderer>) -> i32 {
         .and_then(|m| m.refresh_rate_millihertz()).map_or(60_000, |r| r.get() as i32)
 }
 
-fn render(state: &mut Lumen) {
+fn render(state: &mut Brackhorn) {
     let output = match &state.backend {
         Backend::Winit(w) => w.output.clone(),
         _ => None,

@@ -96,7 +96,7 @@ impl Server {
     }
 
     fn get_server_information(&self) -> (String, String, String, String) {
-        ("Lumen".into(), "Lumen".into(), env!("CARGO_PKG_VERSION").into(), "1.2".into())
+        ("Brackhorn".into(), "Brackhorn".into(), env!("CARGO_PKG_VERSION").into(), "1.2".into())
     }
 
     #[zbus(signal)]

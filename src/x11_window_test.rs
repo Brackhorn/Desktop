@@ -3,13 +3,13 @@ use std::time::Duration;
 use smithay::{backend::input::{ButtonState, InputTime}, desktop::Window,
     input::pointer::MotionEvent, reexports::calloop::timer::{Timer, TimeoutAction},
     utils::{Point, SERIAL_COUNTER}};
-use crate::{focus::PointerFocusTarget, state::{Lumen, WindowMode, wstate}};
-fn find(state: &Lumen, instance: &str) -> Option<Window> {
+use crate::{focus::PointerFocusTarget, state::{Brackhorn, WindowMode, wstate}};
+fn find(state: &Brackhorn, instance: &str) -> Option<Window> {
     state.space().elements().find(|w| w.x11_surface().is_some_and(|s| s.instance() == instance)).cloned()
 }
-pub fn install(state: &mut Lumen) {
+pub fn install(state: &mut Brackhorn) {
     if !matches!(state.backend, crate::backend::Backend::Winit(_))
-        || std::env::var_os("LUMEN_TEST_X11_WINDOWS").is_none() { return; }
+        || std::env::var_os("BRACKHORN_TEST_X11_WINDOWS").is_none() { return; }
     let mut step = 0;
     let mut passed = true;
     let mut initial = None;
@@ -25,7 +25,7 @@ pub fn install(state: &mut Lumen) {
         match step {
             0 => {
                 let app_id = crate::handlers::xdg::window_app_id(&window);
-                let real_game = std::env::var("LUMEN_TEST_STEAM_ID").ok();
+                let real_game = std::env::var("BRACKHORN_TEST_STEAM_ID").ok();
                 ok = app_id == format!("steam_app_{}", real_game.as_deref().unwrap_or("4294967"));
                 let icon = state.ui.icon_for_app_id(&app_id);
                 ok &= icon.as_ref().and_then(|name| state.ui.icons.get(name, 48))
@@ -90,7 +90,7 @@ pub fn install(state: &mut Lumen) {
                 state.dispatch_pointer_button(0x110, ButtonState::Released, InputTime::from_millis(420));
             }
             _ => {
-                let result = std::env::var("LUMEN_X11_CLICK_RESULT").ok().and_then(|p| std::fs::read_to_string(p).ok());
+                let result = std::env::var("BRACKHORN_X11_CLICK_RESULT").ok().and_then(|p| std::fs::read_to_string(p).ok());
                 passed &= result.as_deref() == Some("passed");
                 tracing::info!(passed, "X11 windows regression: completed");
                 state.loop_signal.stop(); return TimeoutAction::Drop;
@@ -102,7 +102,7 @@ pub fn install(state: &mut Lumen) {
         TimeoutAction::ToDuration(Duration::from_millis(delay))
     });
 }
-fn motion(state: &mut Lumen, location: Point<f64, smithay::utils::Logical>) {
+fn motion(state: &mut Brackhorn, location: Point<f64, smithay::utils::Logical>) {
     let pointer = state.pointer.clone();
     let focus = state.focus_under(location);
     pointer.motion(state, focus, &MotionEvent { location, serial: SERIAL_COUNTER.next_serial(), time: InputTime::from_millis(100) });

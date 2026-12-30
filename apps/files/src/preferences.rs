@@ -1,6 +1,6 @@
 //! Files-only preferences. Keep zoom separate from Settings' config.toml so
 //! either application can save without discarding the other's preferences.
-//! `lumen/files/zoom` contains the grid tile size in logical pixels.
+//! `brackhorn/files/zoom` contains the grid tile size in logical pixels.
 
 use std::{
     fs::{self, OpenOptions},
@@ -15,7 +15,7 @@ static NEXT_ID: AtomicU64 = AtomicU64::new(0);
 
 pub fn zoom_path() -> PathBuf {
     config_root(std::env::var_os("XDG_CONFIG_HOME"), std::env::var_os("HOME"))
-        .join("lumen/files/zoom")
+        .join("brackhorn/files/zoom")
 }
 
 fn config_root(xdg: Option<std::ffi::OsString>, home: Option<std::ffi::OsString>) -> PathBuf {
@@ -64,12 +64,12 @@ mod tests {
     impl Fixture {
         fn new() -> Self {
             let path = std::env::temp_dir().join(format!(
-                "lumen-files-zoom-test-{}-{}", std::process::id(), NEXT_ID.fetch_add(1, Ordering::Relaxed)
+                "brackhorn-files-zoom-test-{}-{}", std::process::id(), NEXT_ID.fetch_add(1, Ordering::Relaxed)
             ));
             fs::create_dir(&path).unwrap();
             Self(path)
         }
-        fn zoom(&self) -> PathBuf { self.0.join("lumen/files/zoom") }
+        fn zoom(&self) -> PathBuf { self.0.join("brackhorn/files/zoom") }
     }
     impl Drop for Fixture {
         fn drop(&mut self) { let _ = fs::remove_dir_all(&self.0); }
@@ -120,8 +120,8 @@ mod tests {
     fn preserves_unrelated_preferences_even_if_corrupt() {
         let fixture = Fixture::new();
         fs::create_dir_all(fixture.zoom().parent().unwrap()).unwrap();
-        let settings = fixture.0.join("lumen/config.toml");
-        let other = fixture.0.join("lumen/files/other-preference");
+        let settings = fixture.0.join("brackhorn/config.toml");
+        let other = fixture.0.join("brackhorn/files/other-preference");
         for config in ["[appearance]\nwallpaper = '/example.png'\n", "invalid config ["] {
             fs::write(&settings, config).unwrap();
             fs::write(&other, "keep me").unwrap();

@@ -1,6 +1,6 @@
 # Screenshot
 
-Lumen's native screenshot app uses the compositor connected to its Wayland
+Brackhorn's native screenshot app uses the compositor connected to its Wayland
 display. No external screenshot application is required.
 
 Choose **Area**, **Window**, or **Screen**, then **Capture**. Area selection
@@ -22,12 +22,12 @@ implemented. Save paths and failures remain visible in the app.
 ## Verification
 
 ```sh
-toolbox run -c lumen-dev cargo test --workspace --offline
-toolbox run -c lumen-dev cargo build --release --workspace --offline
+toolbox run -c brackhorn-dev cargo test --workspace --offline
+toolbox run -c brackhorn-dev cargo build --release --workspace --offline
 capture_dir=$(mktemp -d)
-LUMEN_TEST_CAPTURE_DIR="$capture_dir" \
-  LUMEN_DEV_SPAWN='target/release/lumen-calculator & sleep 0.4; target/release/lumen-screenshot' \
-  target/release/lumen --nested
+BRACKHORN_TEST_CAPTURE_DIR="$capture_dir" \
+  BRACKHORN_DEV_SPAWN='target/release/brackhorn-calculator & sleep 0.4; target/release/brackhorn-screenshot' \
+  target/release/brackhorn --nested
 cat "$capture_dir/result"
 ```
 
@@ -42,7 +42,7 @@ Physical mixed-DPI multi-monitor and HDR capture still need hardware testing.
 To open the current build interactively:
 
 ```sh
-PROFILE=release LUMEN_DEV_SPAWN='lumen-screenshot' sh tools/dev.sh
+PROFILE=release BRACKHORN_DEV_SPAWN='brackhorn-screenshot' sh tools/dev.sh
 ```
 
 Compositor changes apply immediately in this nested preview. An already-running

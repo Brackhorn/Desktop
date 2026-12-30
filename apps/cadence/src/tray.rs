@@ -1,7 +1,7 @@
 //! Cadence in the system tray, the way Spotify lives there: closing the window
 //! keeps the music playing, and the tray icon brings it back or controls playback.
 //! It is a StatusNotifierItem with a dbusmenu menu. The session bus name
-//! `org.lumen.Cadence` keeps Cadence to one instance: launching it again shows
+//! `org.brackhorn.Cadence` keeps Cadence to one instance: launching it again shows
 //! the window that is already running.
 
 use std::{
@@ -20,11 +20,11 @@ use zbus::{
     zvariant::{ObjectPath, OwnedObjectPath, OwnedValue, Value},
 };
 
-const APP_NAME: &str = "org.lumen.Cadence";
-const APP_PATH: &str = "/org/lumen/Cadence";
+const APP_NAME: &str = "org.brackhorn.Cadence";
+const APP_PATH: &str = "/org/brackhorn/Cadence";
 const ITEM_PATH: &str = "/StatusNotifierItem";
 const MENU_PATH: &str = "/MenuBar";
-const ICON_NAME: &str = "lumen-cadence-symbolic";
+const ICON_NAME: &str = "brackhorn-cadence-symbolic";
 
 /// Five equalizer bars, like the app icon, as one white shape the taskbar tints.
 const GLYPH: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><g fill="#fff"><rect x="1.5" y="8" width="3" height="8" rx="1.5"/><rect x="6" y="5" width="3" height="14" rx="1.5"/><rect x="10.5" y="2" width="3" height="20" rx="1.5"/><rect x="15" y="6" width="3" height="12" rx="1.5"/><rect x="19.5" y="9" width="3" height="6" rx="1.5"/></g></svg>"##;
@@ -136,7 +136,7 @@ struct Remote {
     act: Act,
 }
 
-#[zbus::interface(name = "org.lumen.Cadence")]
+#[zbus::interface(name = "org.brackhorn.Cadence")]
 impl Remote {
     fn show(&self) {
         (self.act)(Action::Show);
@@ -166,7 +166,7 @@ impl Item {
     }
     #[zbus(property)]
     fn id(&self) -> String {
-        "lumen-cadence".into()
+        "brackhorn-cadence".into()
     }
     /// Shown as the tray menu's heading.
     #[zbus(property)]

@@ -1,7 +1,7 @@
 //! Native Wi-Fi manager. NetworkManager operations run on one background worker.
 mod backend;
 use backend::{Backend, Command, Network, Security, Snapshot};
-use lumen_app::{
+use brackhorn_app::{
     Align, App, AppPalette, BTN_LEFT, Canvas, Ctx, Fonts, KeyEvent, Keysym, Pointer, Weight,
 };
 use std::{
@@ -231,7 +231,7 @@ impl Manager {
         }
         ctx.redraw();
     }
-    fn text(&self, c: &mut Canvas, text: &str, x: f32, y: f32, size: f32, color: lumen_app::Color) {
+    fn text(&self, c: &mut Canvas, text: &str, x: f32, y: f32, size: f32, color: brackhorn_app::Color) {
         c.text(
             &self.fonts,
             text,
@@ -267,7 +267,7 @@ impl Manager {
 }
 impl App for Manager {
     fn app_id(&self) -> &'static str {
-        "lumen-network"
+        "brackhorn-network"
     }
     fn title(&self) -> String {
         "Network Manager".into()
@@ -953,9 +953,9 @@ fn insert_password(p: &mut Prompt, text: &str) {
     }
 }
 fn main() {
-    lumen_app::run(Manager {
+    brackhorn_app::run(Manager {
         palette: AppPalette::load(),
-        fonts: lumen_app::fonts(),
+        fonts: brackhorn_app::fonts(),
         snapshot: None,
         error: None,
         message: "Choose Remember network to reconnect automatically across logins.".into(),

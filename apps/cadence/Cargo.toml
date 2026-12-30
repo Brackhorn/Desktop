@@ -1,12 +1,12 @@
 [package]
-name = "lumen-cadence"
+name = "brackhorn-cadence"
 version = "0.1.0"
 edition = "2024"
 description = "Cadence: a music streaming app that plays from YouTube Music"
 license = "GPL-3.0-or-later"
 
 [dependencies]
-lumen-app = { path = "../../crates/lumen-app" }
+brackhorn-app = { path = "../../crates/brackhorn-app" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tiny-skia = "0.12"

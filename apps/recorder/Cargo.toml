@@ -1,10 +1,10 @@
 [package]
-name = "lumen-recorder"
+name = "brackhorn-recorder"
 version = "0.1.0"
 edition = "2024"
-description = "Native desktop WebM recorder for Lumen"
+description = "Native desktop WebM recorder for Brackhorn"
 license = "GPL-3.0-or-later"
 
 [dependencies]
-lumen-app = { path = "../../crates/lumen-app" }
+brackhorn-app = { path = "../../crates/brackhorn-app" }
 serde_json = "1"

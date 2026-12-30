@@ -2,7 +2,7 @@
 Type=Application
 Name=Recorder
 Comment=Record your desktop as a high-quality WebM video
-Exec=lumen-recorder
+Exec=brackhorn-recorder
 Icon=camera-video
 Terminal=false
 Categories=AudioVideo;Recorder;

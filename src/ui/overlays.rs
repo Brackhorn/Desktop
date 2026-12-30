@@ -10,7 +10,7 @@ use super::{
     canvas::{Align, Canvas, Symbol, Weight},
     hash_of, rk, solid,
 };
-use crate::{config::first_installed, render::LumenElement, shell::TITLEBAR};
+use crate::{config::first_installed, render::BrackhornElement, shell::TITLEBAR};
 
 const MENU_W: i32 = 232;
 const MENU_ITEM_H: i32 = 48;
@@ -199,7 +199,7 @@ impl Ui {
         output: Rectangle<i32, Logical>,
         scale: f64,
         settings: Option<&super::settings::SettingsView>,
-    ) -> Vec<LumenElement> {
+    ) -> Vec<BrackhornElement> {
         let mut out = Vec::new();
         self.volume_element(renderer, output_name, output, scale, &mut out);
         self.context_menu_element(renderer, output_name, output, scale, &mut out);
@@ -223,7 +223,7 @@ impl Ui {
         scale: f64,
         alpha: f32,
         draw: impl FnOnce(&mut Ui, f32) -> Canvas,
-    ) -> Option<LumenElement> {
+    ) -> Option<BrackhornElement> {
         let stale = self
             .overlays
             .get(&cache_key)
@@ -246,7 +246,7 @@ impl Ui {
         output_name: &str,
         output: Rectangle<i32, Logical>,
         scale: f64,
-        out: &mut Vec<LumenElement>,
+        out: &mut Vec<BrackhornElement>,
     ) {
         let key_name = format!("{output_name}/volume");
         // Windows 10 flyout: rises a little and fades in; reverses smoothly
@@ -318,7 +318,7 @@ impl Ui {
         output_name: &str,
         output: Rectangle<i32, Logical>,
         scale: f64,
-        out: &mut Vec<LumenElement>,
+        out: &mut Vec<BrackhornElement>,
     ) {
         let Some(rect) = self.context_menu_rect(output) else { return };
         let Some(menu) = self.context_menu.clone() else { return };
@@ -372,7 +372,7 @@ impl Ui {
         output_name: &str,
         output: Rectangle<i32, Logical>,
         scale: f64,
-        out: &mut Vec<LumenElement>,
+        out: &mut Vec<BrackhornElement>,
     ) {
         let Some(opened) = self.power_menu else {
             return;
@@ -423,7 +423,7 @@ impl Ui {
         output_name: &str,
         output: Rectangle<i32, Logical>,
         scale: f64,
-        out: &mut Vec<LumenElement>,
+        out: &mut Vec<BrackhornElement>,
     ) {
         let Some(osd) = &self.osd else {
             return;
@@ -469,7 +469,7 @@ impl Ui {
         output_name: &str,
         output: Rectangle<i32, Logical>,
         scale: f64,
-        out: &mut Vec<LumenElement>,
+        out: &mut Vec<BrackhornElement>,
     ) {
         let toasts: Vec<_> = self.notifications.iter().take(4).cloned().collect();
         for (i, n) in toasts.into_iter().enumerate() {
@@ -532,7 +532,7 @@ impl Ui {
         output_name: &str,
         output: Rectangle<i32, Logical>,
         scale: f64,
-        out: &mut Vec<LumenElement>,
+        out: &mut Vec<BrackhornElement>,
     ) {
         let Some(rect) = self.switcher_rect(output) else {
             return;
@@ -583,7 +583,7 @@ impl Ui {
 
     /// A snap preview uses GPU rectangles and four tiny cached corner textures.
     /// Switching targets never rasterizes or uploads a screen-sized image.
-    pub fn snap_elements(&mut self, renderer: &mut GlesRenderer, output: Rectangle<i32, Logical>, scale: f64) -> Vec<LumenElement> {
+    pub fn snap_elements(&mut self, renderer: &mut GlesRenderer, output: Rectangle<i32, Logical>, scale: f64) -> Vec<BrackhornElement> {
         let Some(rect) = self.snap_preview.filter(|rect| output.overlaps(*rect)) else { return vec![] };
         let inset = Rectangle::new(rect.loc + Point::from((6, 6)), rect.size - smithay::utils::Size::from((12, 12)));
         if inset.size.w <= 0 || inset.size.h <= 0 { return vec![]; }
@@ -630,7 +630,7 @@ impl Ui {
         maximized: bool,
         scale: f64,
         alpha: f32,
-    ) -> Option<LumenElement> {
+    ) -> Option<BrackhornElement> {
         let hover = self.titlebar_hover.filter(|(id, _)| *id == window_id).map(|(_, b)| b);
         let w = frame.size.w;
         let key = hash_of(&(title, app_id, w, focused, maximized, hover, (scale * 1000.0) as i64));
@@ -701,7 +701,7 @@ impl Ui {
         width: i32,
         scale: f64,
         alpha: f32,
-    ) -> Option<LumenElement> {
+    ) -> Option<BrackhornElement> {
         if width <= 0 {
             return None;
         }
@@ -744,7 +744,7 @@ impl Ui {
         radius: f32,
         scale: f64,
         alpha: f32,
-    ) -> Vec<LumenElement> {
+    ) -> Vec<BrackhornElement> {
         let (x, y, w, h) = (rect.loc.x, rect.loc.y, rect.size.w, rect.size.h);
         if w < 2 || h < 2 {
             return vec![];

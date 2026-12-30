@@ -4,7 +4,7 @@ use std::{collections::HashMap, hash::{Hash, Hasher}, path::Path, sync::mpsc};
 use smithay::{desktop::Window, reexports::{calloop::channel, x11rb::{self,
     protocol::xproto::{AtomEnum, ConnectionExt}}}, xwayland::xwm::WmWindowProperty};
 use resvg::tiny_skia::Pixmap;
-use crate::state::{Lumen, wstate};
+use crate::state::{Brackhorn, wstate};
 
 pub struct Worker { sender: mpsc::SyncSender<Request>, atoms: Vec<u32> }
 struct Request { id: usize, xid: u32, class: String, sizes: Vec<u32> }
@@ -18,7 +18,7 @@ impl Worker {
             || matches!(property, WmWindowProperty::Other(atom) if self.atoms.contains(atom))
     }
 }
-impl Lumen {
+impl Brackhorn {
     pub fn start_x11_metadata(&mut self, display: String) {
         let (sender, receiver) = mpsc::sync_channel::<Request>(64);
         let (result, source) = channel::channel();

@@ -35,10 +35,10 @@ use tracing::warn;
 use crate::{
     focus::KeyboardFocusTarget,
     shell::grabs::ResizeEdge,
-    state::{Lumen, WindowMode, wstate},
+    state::{Brackhorn, WindowMode, wstate},
 };
 
-impl XdgShellHandler for Lumen {
+impl XdgShellHandler for Brackhorn {
     fn xdg_shell_state(&mut self) -> &mut XdgShellState {
         &mut self.xdg_shell_state
     }
@@ -84,7 +84,7 @@ impl XdgShellHandler for Lumen {
     }
 
     fn grab(&mut self, surface: PopupSurface, seat: wl_seat::WlSeat, serial: Serial) {
-        let Some(seat) = Seat::<Lumen>::from_resource(&seat) else {
+        let Some(seat) = Seat::<Brackhorn>::from_resource(&seat) else {
             return;
         };
         let kind = PopupKind::Xdg(surface);
@@ -128,7 +128,7 @@ impl XdgShellHandler for Lumen {
     }
 
     fn move_request(&mut self, surface: ToplevelSurface, seat: wl_seat::WlSeat, serial: Serial) {
-        let Some(seat) = Seat::<Lumen>::from_resource(&seat) else {
+        let Some(seat) = Seat::<Brackhorn>::from_resource(&seat) else {
             return;
         };
         if let Some((_, window)) = self.window_for_surface(surface.wl_surface()) {
@@ -143,7 +143,7 @@ impl XdgShellHandler for Lumen {
         serial: Serial,
         edges: xdg_toplevel::ResizeEdge,
     ) {
-        let Some(seat) = Seat::<Lumen>::from_resource(&seat) else {
+        let Some(seat) = Seat::<Brackhorn>::from_resource(&seat) else {
             return;
         };
         if let Some((_, window)) = self.window_for_surface(surface.wl_surface()) {
@@ -219,7 +219,7 @@ impl XdgShellHandler for Lumen {
     }
 }
 
-impl Lumen {
+impl Brackhorn {
     fn unconstrain_popup(&self, popup: &PopupSurface) {
         let kind = PopupKind::Xdg(popup.clone());
         let Ok(root) = find_popup_root_surface(&kind) else {
@@ -258,8 +258,8 @@ impl Lumen {
     }
 }
 
-/// libadwaita apps can't turn off their own title bars. lumen-gtk-theme hides the
-/// buttons those bars draw for every GTK 4 app, Flatpaks included, so Lumen has to
+/// libadwaita apps can't turn off their own title bars. brackhorn-gtk-theme hides the
+/// buttons those bars draw for every GTK 4 app, Flatpaks included, so Brackhorn has to
 /// provide the title bar for all of them.
 fn uses_gtk4(pid: i32) -> bool {
     std::fs::read_to_string(format!("/proc/{pid}/maps")).is_ok_and(|maps| maps_have_gtk4(&maps))
@@ -281,7 +281,7 @@ mod gtk4_tests {
     }
 }
 
-impl XdgDecorationHandler for Lumen {
+impl XdgDecorationHandler for Brackhorn {
     fn new_decoration(&mut self, toplevel: ToplevelSurface) {
         // Default to client-side; clients that ask for server-side get our title bar.
         toplevel.with_pending_state(|state| {
@@ -310,7 +310,7 @@ impl XdgDecorationHandler for Lumen {
     }
 }
 
-impl KdeDecorationHandler for Lumen {
+impl KdeDecorationHandler for Brackhorn {
     fn kde_decoration_state(&self) -> &KdeDecorationState {
         &self.kde_decoration_state
     }
@@ -326,7 +326,7 @@ impl KdeDecorationHandler for Lumen {
     }
 }
 
-impl Lumen {
+impl Brackhorn {
     fn update_ssd(&mut self, toplevel: &ToplevelSurface, ssd: bool) {
         let window = self
             .window_for_surface(toplevel.wl_surface())
@@ -345,7 +345,7 @@ impl Lumen {
     }
 }
 
-impl XdgActivationHandler for Lumen {
+impl XdgActivationHandler for Brackhorn {
     fn activation_state(&mut self) -> &mut XdgActivationState {
         &mut self.xdg_activation_state
     }
@@ -355,7 +355,7 @@ impl XdgActivationHandler for Lumen {
         let Some((serial, seat)) = data.serial else {
             return false;
         };
-        Seat::<Lumen>::from_resource(&seat) == Some(self.seat.clone())
+        Seat::<Brackhorn>::from_resource(&seat) == Some(self.seat.clone())
             && self
                 .keyboard
                 .last_enter()

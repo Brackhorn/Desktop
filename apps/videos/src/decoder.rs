@@ -14,15 +14,15 @@ pub struct Decoder(*mut c_void);
 unsafe impl Send for Decoder {}
 type Cancel = unsafe extern "C" fn(*mut c_void) -> c_int;
 unsafe extern "C" {
-    fn lumen_decoder_open(
+    fn brackhorn_decoder_open(
         path: *const c_char,
         cancel: Cancel,
         data: *mut c_void,
         error: *mut c_char,
         len: usize,
     ) -> *mut c_void;
-    fn lumen_decoder_close(decoder: *mut c_void);
-    fn lumen_decoder_seek(
+    fn brackhorn_decoder_close(decoder: *mut c_void);
+    fn brackhorn_decoder_seek(
         decoder: *mut c_void,
         seconds: f64,
         cancel: Cancel,
@@ -30,7 +30,7 @@ unsafe extern "C" {
         error: *mut c_char,
         len: usize,
     ) -> c_int;
-    fn lumen_decoder_next(
+    fn brackhorn_decoder_next(
         decoder: *mut c_void,
         rgba: *mut u8,
         width: c_int,
@@ -63,7 +63,7 @@ impl Decoder {
             CString::new(path.as_os_str().as_bytes()).map_err(|_| "Invalid video filename")?;
         let mut message = [0 as c_char; 256];
         let pointer = unsafe {
-            lumen_decoder_open(
+            brackhorn_decoder_open(
                 path.as_ptr(),
                 cancelled,
                 state as *const Shared as *mut c_void,
@@ -80,7 +80,7 @@ impl Decoder {
     pub fn seek(&mut self, seconds: f64, state: &Shared) -> Result<(), String> {
         let mut message = [0 as c_char; 256];
         let result = unsafe {
-            lumen_decoder_seek(
+            brackhorn_decoder_seek(
                 self.0,
                 seconds,
                 cancelled,
@@ -109,7 +109,7 @@ impl Decoder {
         let mut pts = 0.0;
         let mut message = [0 as c_char; 256];
         let result = unsafe {
-            lumen_decoder_next(
+            brackhorn_decoder_next(
                 self.0,
                 pixels.as_mut_ptr(),
                 size.0 as i32,
@@ -131,7 +131,7 @@ impl Decoder {
 }
 impl Drop for Decoder {
     fn drop(&mut self) {
-        unsafe { lumen_decoder_close(self.0) }
+        unsafe { brackhorn_decoder_close(self.0) }
     }
 }
 
@@ -143,7 +143,7 @@ mod tests {
     #[ignore = "creates local H.264 media and measures repeated native seeks"]
     fn repeated_seeks_reuse_decoder_and_preserve_timestamps() {
         let directory =
-            std::env::temp_dir().join(format!("lumen-native-video-{}", std::process::id()));
+            std::env::temp_dir().join(format!("brackhorn-native-video-{}", std::process::id()));
         std::fs::create_dir_all(&directory).unwrap();
         let path = directory.join("test.mp4");
         assert!(

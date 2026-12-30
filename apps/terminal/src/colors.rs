@@ -1,4 +1,4 @@
-//! Terminal colours, derived from the palette Lumen exports.
+//! Terminal colours, derived from the palette Brackhorn exports.
 
 use alacritty_terminal::vte::ansi::Rgb;
 
@@ -30,7 +30,7 @@ const fn rgb(v: u32) -> Rgb {
 }
 
 impl Palette {
-    /// Reads `~/.local/state/lumen/colors.json`, falling back to built-in colours.
+    /// Reads `~/.local/state/brackhorn/colors.json`, falling back to built-in colours.
     pub fn load() -> Palette {
         let mut p = Palette {
             background: rgb(0x141218),
@@ -47,7 +47,7 @@ impl Palette {
         let dir = std::env::var_os("XDG_STATE_HOME")
             .map(std::path::PathBuf::from)
             .unwrap_or_else(|| std::path::PathBuf::from(std::env::var("HOME").unwrap_or_default()).join(".local/state"));
-        let Ok(text) = std::fs::read_to_string(dir.join("lumen/colors.json")) else {
+        let Ok(text) = std::fs::read_to_string(dir.join("brackhorn/colors.json")) else {
             return p;
         };
         let Ok(json) = serde_json::from_str::<serde_json::Value>(&text) else {

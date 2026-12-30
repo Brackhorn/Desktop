@@ -6,13 +6,13 @@ use smithay::{
     utils::{IsAlive, Logical, Rectangle},
 };
 use crate::{
-    state::{Lumen, WindowMode, wstate},
+    state::{Brackhorn, WindowMode, wstate},
     ui::settings::{ChoiceId, SCALES, SetHit},
 };
 
-pub fn install(state: &mut Lumen) {
+pub fn install(state: &mut Brackhorn) {
     if !matches!(state.backend, crate::backend::Backend::Winit(_))
-        || std::env::var_os("LUMEN_TEST_LAYOUT").is_none() { return; }
+        || std::env::var_os("BRACKHORN_TEST_LAYOUT").is_none() { return; }
     let mut step = 0;
     let mut target = None;
     let mut expected = None;

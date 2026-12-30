@@ -1,8 +1,8 @@
 [package]
-name = "lumen-portal"
+name = "brackhorn-portal"
 version = "0.1.0"
 edition = "2024"
-description = "Lumen native file chooser portal backend"
+description = "Brackhorn native file chooser portal backend"
 
 [dependencies]
 async-channel = "2"

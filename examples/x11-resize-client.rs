@@ -8,8 +8,8 @@ use smithay::reexports::x11rb::{
 };
 
 fn main() -> Result<(), Box<dyn Error>> {
-    assert!(std::env::var_os("LUMEN_TEST_RESIZE").is_some(), "run through the nested resize harness");
-    let mode = std::env::var("LUMEN_X11_FIXTURE").unwrap_or_default();
+    assert!(std::env::var_os("BRACKHORN_TEST_RESIZE").is_some(), "run through the nested resize harness");
+    let mode = std::env::var("BRACKHORN_X11_FIXTURE").unwrap_or_default();
     let sync = mode.contains("sync") && !mode.contains("nosync");
     let broken = mode.contains("broken");
     let margins = mode.contains("margins");
@@ -30,7 +30,7 @@ fn main() -> Result<(), Box<dyn Error>> {
         &CreateWindowAux::new().background_pixel(0x245080)
             .event_mask(EventMask::STRUCTURE_NOTIFY | EventMask::EXPOSURE))?;
     conn.create_gc(gc, window, &CreateGCAux::new().foreground(0x609030))?;
-    conn.change_property8(PropMode::REPLACE, window, AtomEnum::WM_NAME, AtomEnum::STRING, b"Lumen X11 resize fixture")?;
+    conn.change_property8(PropMode::REPLACE, window, AtomEnum::WM_NAME, AtomEnum::STRING, b"Brackhorn X11 resize fixture")?;
     conn.change_property8(PropMode::REPLACE, window, AtomEnum::WM_CLASS, AtomEnum::STRING, b"resize-fixture\0steam\0")?;
     if sync {
         conn.sync_initialize(3, 1)?.reply()?;

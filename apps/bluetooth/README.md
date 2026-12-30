@@ -1,12 +1,12 @@
-# Lumen Bluetooth Manager
+# Brackhorn Bluetooth Manager
 
-A native Bluetooth manager using Lumen's shared Canvas, application framework and live Material You palette, matching Calculator and Screenshot. Open it from Settings → Bluetooth, or launch `lumen-bluetooth`.
+A native Bluetooth manager using Brackhorn's shared Canvas, application framework and live Material You palette, matching Calculator and Screenshot. Open it from Settings → Bluetooth, or launch `brackhorn-bluetooth`.
 
 Build and run from the workspace root:
 
 ```sh
-cargo build -p lumen-bluetooth
-cargo run -p lumen-bluetooth
+cargo build -p brackhorn-bluetooth
+cargo run -p brackhorn-bluetooth
 ```
 
 The graphical application requires a Wayland session, a running BlueZ service (`org.bluez`) on the system D-Bus, and a Bluetooth adapter. Authorization follows the system's existing BlueZ D-Bus policy. Missing adapters, unavailable services and failed operations appear in the window.
@@ -26,11 +26,11 @@ Device removal/forgetting, renaming, trust settings, making the local adapter di
 Run deterministic tests without changing host Bluetooth state:
 
 ```sh
-cargo test -p lumen-bluetooth
+cargo test -p brackhorn-bluetooth
 ```
 
 An optional read-only smoke test queries the host BlueZ ObjectManager and prints adapter/device counts. It does not register an agent or change power, discovery, pairing or connections:
 
 ```sh
-cargo test -p lumen-bluetooth host_snapshot_is_read_only -- --ignored --nocapture
+cargo test -p brackhorn-bluetooth host_snapshot_is_read_only -- --ignored --nocapture
 ```

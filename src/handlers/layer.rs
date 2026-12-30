@@ -9,9 +9,9 @@ use smithay::{
 };
 use tracing::warn;
 
-use crate::state::Lumen;
+use crate::state::Brackhorn;
 
-impl WlrLayerShellHandler for Lumen {
+impl WlrLayerShellHandler for Brackhorn {
     fn shell_state(&mut self) -> &mut WlrLayerShellState {
         &mut self.layer_shell_state
     }

@@ -1,13 +1,13 @@
 #!/bin/sh
-# Test compositor cursor ownership using a real Files window in nested Lumen.
-# Build first: toolbox run -c lumen-dev cargo build --release --workspace
+# Test compositor cursor ownership using a real Files window in nested Brackhorn.
+# Build first: toolbox run -c brackhorn-dev cargo build --release --workspace
 set -eu
 cd "$(dirname "$0")/.."
-BUILD_DIR="${LUMEN_BUILD_DIR:-target/release}"
-LOG_DIR=$(mktemp -d "${TMPDIR:-/tmp}/lumen-cursor-test.XXXXXX")
-if ! LUMEN_LOG='info,smithay=warn' LUMEN_TEST_CURSOR=1 \
-    LUMEN_DEV_SPAWN="'$BUILD_DIR/lumen-files'" \
-    timeout 15s "$BUILD_DIR/lumen" --nested >"$LOG_DIR/cursor.log" 2>&1; then
+BUILD_DIR="${BRACKHORN_BUILD_DIR:-target/release}"
+LOG_DIR=$(mktemp -d "${TMPDIR:-/tmp}/brackhorn-cursor-test.XXXXXX")
+if ! BRACKHORN_LOG='info,smithay=warn' BRACKHORN_TEST_CURSOR=1 \
+    BRACKHORN_DEV_SPAWN="'$BUILD_DIR/brackhorn-files'" \
+    timeout 15s "$BUILD_DIR/brackhorn" --nested >"$LOG_DIR/cursor.log" 2>&1; then
     echo "FAIL cursor test (see $LOG_DIR/cursor.log)" >&2
     exit 1
 fi

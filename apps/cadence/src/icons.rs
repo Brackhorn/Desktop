@@ -1,6 +1,6 @@
 //! Cadence's own icons, drawn on a 24-unit grid.
 
-use lumen_app::{Canvas, Color};
+use brackhorn_app::{Canvas, Color};
 use tiny_skia::PathBuilder;
 
 #[derive(Clone, Copy, PartialEq, Debug)]

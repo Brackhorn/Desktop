@@ -24,19 +24,19 @@ use smithay::{
     xwayland::XWaylandClientData,
 };
 
-use crate::state::{ClientState, Lumen};
+use crate::state::{ClientState, Brackhorn};
 
-impl BufferHandler for Lumen {
+impl BufferHandler for Brackhorn {
     fn buffer_destroyed(&mut self, _buffer: &WlBuffer) {}
 }
 
-impl ShmHandler for Lumen {
+impl ShmHandler for Brackhorn {
     fn shm_state(&self) -> &ShmState {
         &self.shm_state
     }
 }
 
-impl CompositorHandler for Lumen {
+impl CompositorHandler for Brackhorn {
     fn compositor_state(&mut self) -> &mut CompositorState {
         &mut self.compositor_state
     }
@@ -188,7 +188,7 @@ impl CompositorHandler for Lumen {
     }
 }
 
-impl Lumen {
+impl Brackhorn {
     /// Whether `surface` belongs to a fullscreen window.
     fn is_fullscreen_surface(&self, surface: &WlSurface) -> bool {
         let mut root = surface.clone();

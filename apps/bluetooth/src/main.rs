@@ -1,7 +1,7 @@
 mod backend;
 
 use backend::{Command, Event, Input, Prompt, Snapshot};
-use lumen_app::{
+use brackhorn_app::{
     Align, App, AppPalette, BTN_LEFT, Canvas, Color, Ctx, Fonts, KeyEvent, Keysym, Pointer, Symbol,
     Weight,
 };
@@ -343,7 +343,7 @@ impl Bluetooth {
 }
 impl App for Bluetooth {
     fn app_id(&self) -> &'static str {
-        "lumen-bluetooth"
+        "brackhorn-bluetooth"
     }
     fn title(&self) -> String {
         "Bluetooth".into()
@@ -697,9 +697,9 @@ impl App for Bluetooth {
 }
 fn main() {
     let (tx, events) = backend::start();
-    lumen_app::run(Bluetooth {
+    brackhorn_app::run(Bluetooth {
         palette: AppPalette::load(),
-        fonts: lumen_app::fonts(),
+        fonts: brackhorn_app::fonts(),
         tx,
         events,
         state: Snapshot::default(),

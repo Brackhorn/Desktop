@@ -1,4 +1,4 @@
-//! Lumen Photos: an image and PDF viewer with smooth zoom and pan.
+//! Brackhorn Photos: an image and PDF viewer with smooth zoom and pan.
 
 use std::{
     path::{Path, PathBuf},
@@ -7,7 +7,7 @@ use std::{
     time::Instant,
 };
 
-use lumen_app::{Align, App, AppPalette, BTN_LEFT, BTN_RIGHT, Canvas, Ctx, Fonts, KeyEvent, Keysym, Placement, Pointer, Symbol, Weight};
+use brackhorn_app::{Align, App, AppPalette, BTN_LEFT, BTN_RIGHT, Canvas, Ctx, Fonts, KeyEvent, Keysym, Placement, Pointer, Symbol, Weight};
 use tiny_skia::Pixmap;
 
 const IMAGE_EXTS: &[&str] = &[
@@ -466,7 +466,7 @@ impl App for Viewer {
     }
 
     fn app_id(&self) -> &'static str {
-        "lumen-viewer"
+        "brackhorn-viewer"
     }
 
     fn title(&self) -> String {
@@ -649,7 +649,7 @@ impl App for Viewer {
 /// Draws a toolbar icon. Every icon shares one stroke width rounded to whole
 /// device pixels, and straight strokes sit on the pixel grid, so none of
 /// them reads thinner or blurrier than the others at fractional scales.
-fn toolbar_icon(c: &mut Canvas, hit: Hit, cx: f32, cy: f32, color: lumen_app::Color) {
+fn toolbar_icon(c: &mut Canvas, hit: Hit, cx: f32, cy: f32, color: brackhorn_app::Color) {
     use tiny_skia::PathBuilder;
     let s = c.scale;
     let px = (1.75 * s).round().max(1.0);
@@ -683,7 +683,7 @@ fn toolbar_icon(c: &mut Canvas, hit: Hit, cx: f32, cy: f32, color: lumen_app::Co
         Hit::Fit => {
             let (x0, y0) = (snap(cx - r + 1.0), snap(cy - r + 1.0));
             let (x1, y1) = (snap(cx + r - 1.0), snap(cy + r - 1.0));
-            if let Some(path) = lumen_app::canvas::rounded_rect_path(x0, y0, x1 - x0, y1 - y0, 1.75) {
+            if let Some(path) = brackhorn_app::canvas::rounded_rect_path(x0, y0, x1 - x0, y1 - y0, 1.75) {
                 c.stroke_path(&path, w, color);
             }
         }
@@ -710,10 +710,10 @@ fn main() {
         None => (Vec::new(), 0),
     };
     let opened_size = files.get(index).filter(|p| !is_pdf(p)).and_then(|p| image_size(p));
-    lumen_app::run(Viewer {
+    brackhorn_app::run(Viewer {
         opened_size,
         palette: AppPalette::load(),
-        fonts: lumen_app::fonts(),
+        fonts: brackhorn_app::fonts(),
         doc: if files.is_empty() { Doc::Empty } else { Doc::Loading },
         files,
         index,

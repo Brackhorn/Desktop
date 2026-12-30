@@ -2,7 +2,7 @@
 # Restores the login manager that was active before install-greeter.sh.
 # Works from a text console (Ctrl+Alt+F3) too.
 set -e
-PREV=$(cat /var/lib/lumen/previous-display-manager 2>/dev/null || true)
+PREV=$(cat /var/lib/brackhorn/previous-display-manager 2>/dev/null || true)
 UNIT=$(basename "${PREV:-/usr/lib/systemd/system/plasmalogin.service}")
 ROOT="systemctl disable greetd.service; systemctl enable --force '$UNIT'"
 echo "Restoring $UNIT as the login manager…"

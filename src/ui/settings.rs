@@ -1,4 +1,4 @@
-//! Lumen Settings: a built-in settings window in the style of Windows 10's,
+//! Brackhorn Settings: a built-in settings window in the style of Windows 10's,
 //! drawn with Material You colours.
 
 use std::{path::PathBuf, time::Instant};
@@ -15,7 +15,7 @@ use super::{
     default_apps::{self, CATEGORIES},
     hash_of,
 };
-use crate::{render::LumenElement, theme::Color};
+use crate::{render::BrackhornElement, theme::Color};
 
 const CARD_W: i32 = 980;
 const CARD_H: i32 = 660;
@@ -178,7 +178,7 @@ mod tests {
     #[test]
     #[ignore = "writes optional offscreen UI review images"]
     fn offscreen_review() {
-        let Some(dir) = std::env::var_os("LUMEN_SETTINGS_SHOTS") else { return };
+        let Some(dir) = std::env::var_os("BRACKHORN_SETTINGS_SHOTS") else { return };
         let dir = PathBuf::from(dir);
         std::fs::create_dir_all(&dir).unwrap();
         for dark in [false, true] {
@@ -673,7 +673,7 @@ impl Ui {
                 row("Tap to click", "Touchpads only.", Control::Toggle(ToggleId::TapToClick, view.tap_to_click, true)),
             ],
             Page::About => vec![
-                row("Lumen", "A Wayland desktop written in Rust.", Control::Text(format!("Version {}", env!("CARGO_PKG_VERSION")))),
+                row("Brackhorn", "A Wayland desktop written in Rust.", Control::Text(format!("Version {}", env!("CARGO_PKG_VERSION")))),
                 row("Graphics", "Rendering device.", Control::Text(view.gpu.clone())),
                 row("Display", &view.output_name, Control::Text(view.mode.clone())),
                 row(
@@ -829,7 +829,7 @@ impl Ui {
         output: Rectangle<i32, Logical>,
         scale: f64,
         view: &SettingsView,
-        out: &mut Vec<LumenElement>,
+        out: &mut Vec<BrackhornElement>,
     ) {
         let Some(st) = &self.settings else { return };
         let card = self.settings_card(output);
@@ -914,7 +914,7 @@ impl Ui {
         c.symbol(Symbol::Close, w - 23.0, TITLE_H / 2.0, 16.0, close_fg);
 
         // Navigation.
-        c.text(&fonts, "Lumen Settings", 20.0, TITLE_H + 22.0, 18.0, Weight::Medium, Align::Start, p.on_surface);
+        c.text(&fonts, "Brackhorn Settings", 20.0, TITLE_H + 22.0, 18.0, Weight::Medium, Align::Start, p.on_surface);
         for (i, pg) in Page::ALL.iter().enumerate() {
             let y = TITLE_H + 56.0 + i as f32 * 44.0;
             let selected = *pg == page;

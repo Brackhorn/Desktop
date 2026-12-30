@@ -98,7 +98,7 @@ pub enum WindowMode {
 pub struct WindowState {
     pub steam_app_id: Cell<Option<u32>>,
     pub ssd: Cell<bool>,
-    /// Lumen draws the title bar whatever decoration mode the client asks for.
+    /// Brackhorn draws the title bar whatever decoration mode the client asks for.
     pub forced_ssd: Cell<bool>,
     pub mode: Cell<WindowMode>,
     /// Frame geometry to return to when leaving maximized/tiled/fullscreen.
@@ -184,10 +184,10 @@ pub fn ostate(output: &Output) -> &OutputState {
         .expect("output without OutputState")
 }
 
-pub struct Lumen {
+pub struct Brackhorn {
     pub backend: Backend,
     pub display_handle: DisplayHandle,
-    pub loop_handle: LoopHandle<'static, Lumen>,
+    pub loop_handle: LoopHandle<'static, Brackhorn>,
     pub loop_signal: LoopSignal,
     pub clock: Clock<Monotonic>,
     pub start_time: Instant,
@@ -213,7 +213,7 @@ pub struct Lumen {
     pub dmabuf_state: DmabufState,
     pub dmabuf_global: Option<DmabufGlobal>,
     pub output_manager_state: OutputManagerState,
-    pub seat_state: SeatState<Lumen>,
+    pub seat_state: SeatState<Brackhorn>,
     pub data_device_state: DataDeviceState,
     pub primary_selection_state: PrimarySelectionState,
     pub data_control_state: DataControlState,
@@ -234,9 +234,9 @@ pub struct Lumen {
     _content_type: ContentTypeState,
     _cursor_shape: CursorShapeManagerState,
 
-    pub seat: Seat<Lumen>,
-    pub pointer: PointerHandle<Lumen>,
-    pub keyboard: KeyboardHandle<Lumen>,
+    pub seat: Seat<Brackhorn>,
+    pub pointer: PointerHandle<Brackhorn>,
+    pub keyboard: KeyboardHandle<Brackhorn>,
     pub cursor_status: CursorImageStatus,
     /// Shell hover cursors must never replace the client's cursor state.
     pub shell_cursor: Option<smithay::input::pointer::CursorIcon>,
@@ -286,14 +286,14 @@ pub struct Lumen {
     pub idle_inhibitors: Vec<WlSurface>,
 }
 
-impl Lumen {
+impl Brackhorn {
     pub fn new(
-        display: Display<Lumen>,
-        loop_handle: LoopHandle<'static, Lumen>,
+        display: Display<Brackhorn>,
+        loop_handle: LoopHandle<'static, Brackhorn>,
         loop_signal: LoopSignal,
         backend: Backend,
         config: Config,
-    ) -> Lumen {
+    ) -> Brackhorn {
         let dh = display.handle();
         let clock = Clock::new();
 
@@ -383,7 +383,7 @@ impl Lumen {
         let ui = Ui::new(&config, &theme);
         let workspaces = (0..config.workspaces).map(|_| Space::default()).collect();
 
-        Lumen {
+        Brackhorn {
             backend,
             display_handle: dh,
             loop_handle,
@@ -609,4 +609,4 @@ impl Lumen {
     }
 }
 
-delegate_dispatch2!(Lumen);
+delegate_dispatch2!(Brackhorn);

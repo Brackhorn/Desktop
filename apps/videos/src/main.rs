@@ -1,4 +1,4 @@
-//! Lumen Videos: decodes with ffmpeg (video as raw RGBA frames, audio as PCM
+//! Brackhorn Videos: decodes with ffmpeg (video as raw RGBA frames, audio as PCM
 //! played through PipeWire) and presents frames paced by a shared clock.
 
 use std::{
@@ -11,7 +11,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use lumen_app::{Align, App, AppPalette, BTN_LEFT, Canvas, Ctx, Fonts, KeyEvent, Keysym, Placement, Pointer, Symbol, Weight};
+use brackhorn_app::{Align, App, AppPalette, BTN_LEFT, Canvas, Ctx, Fonts, KeyEvent, Keysym, Placement, Pointer, Symbol, Weight};
 
 mod pipeline;
 mod decoder;
@@ -43,7 +43,7 @@ fn probe(path: &PathBuf) -> Result<Info, String> {
             .args(args)
             .arg(path)
             .output()
-            .map_err(|_| "Lumen Videos needs ffmpeg installed".to_string())?;
+            .map_err(|_| "Brackhorn Videos needs ffmpeg installed".to_string())?;
         Ok(String::from_utf8_lossy(&out.stdout).into_owned())
     };
     let v = run(&["-select_streams", "v:0", "-show_entries", "stream=width,height,avg_frame_rate", "-of", "csv=p=0"])?;
@@ -428,7 +428,7 @@ impl Player {
         std::thread::spawn(move || {
             let request=serde_json::json!({"title":"Open video","accept_label":"Open","multiple":false,"directory":false,"folder":[],"filters":[["Videos",[[1,"video/*"]]]],"filter":0});
             let result=(||->Result<Option<(PathBuf,Info)>,String>{
-                let output=Command::new("lumen-picker").arg("--request").arg(request.to_string()).output().map_err(|e|format!("Could not open file chooser: {e}"))?;
+                let output=Command::new("brackhorn-picker").arg("--request").arg(request.to_string()).output().map_err(|e|format!("Could not open file chooser: {e}"))?;
                 if !output.status.success() {return Ok(None);}
                 let value:serde_json::Value=serde_json::from_slice(&output.stdout).map_err(|e|e.to_string())?;
                 let Some(bytes)=value["paths"].as_array().and_then(|paths|paths.first()).and_then(|path|path.as_array()) else{return Ok(None);};
@@ -483,7 +483,7 @@ impl App for Player {
     }
 
     fn app_id(&self) -> &'static str {
-        "lumen-videos"
+        "brackhorn-videos"
     }
 
     fn title(&self) -> String {
@@ -528,7 +528,7 @@ impl App for Player {
                 }));
             });
         }
-        if std::env::var_os("LUMEN_TEST_VIDEO").is_some() {
+        if std::env::var_os("BRACKHORN_TEST_VIDEO").is_some() {
             if private_test_environment() {
                 ctx.after(Duration::from_secs(1), |p: &mut Player, ctx| p.regression(ctx));
             } else {
@@ -562,7 +562,7 @@ impl App for Player {
         } else {c.symbol(Symbol::Play,33.0,34.0,22.0,on_accent);}
         let duration=self.info.as_ref().map_or(0.0,|i|i.duration);
         let now=self.seeking.unwrap_or_else(||self.now()).clamp(0.0,duration.max(0.0));
-        if self.test_stage == 0 && self.playing && self.clock_start.is_some() && std::env::var_os("LUMEN_TEST_VIDEO").is_some() {
+        if self.test_stage == 0 && self.playing && self.clock_start.is_some() && std::env::var_os("BRACKHORN_TEST_VIDEO").is_some() {
             self.test_control_positions.push((Instant::now(), now));
         }
         let time=format!("{} / {}",fmt_time(now),fmt_time(duration));
@@ -719,14 +719,14 @@ impl App for Player {
 fn settings_path() -> Option<PathBuf> {
     let base = std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from)
         .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config")))?;
-    Some(base.join("lumen-videos/show-dropped-frames"))
+    Some(base.join("brackhorn-videos/show-dropped-frames"))
 }
 
 fn private_test_environment() -> bool {
     let Some(runtime) = std::env::var_os("XDG_RUNTIME_DIR").map(PathBuf::from) else { return false };
     let Some(root) = runtime.parent() else { return false };
     root.parent() == Some(std::path::Path::new("/tmp"))
-        && root.file_name().is_some_and(|n| n.to_string_lossy().starts_with("lumen-test-"))
+        && root.file_name().is_some_and(|n| n.to_string_lossy().starts_with("brackhorn-test-"))
         && ["XDG_CONFIG_HOME", "XDG_DATA_HOME", "XDG_CACHE_HOME", "XDG_STATE_HOME"]
             .iter().all(|key| std::env::var_os(key).map(PathBuf::from).is_some_and(|p| p.parent() == Some(root)))
         && std::env::var_os("WAYLAND_DISPLAY").is_some_and(|v| {
@@ -739,15 +739,15 @@ fn private_test_environment() -> bool {
 }
 
 fn main() {
-    if std::env::var_os("LUMEN_TEST_VIDEO").is_some() && !private_test_environment() {
+    if std::env::var_os("BRACKHORN_TEST_VIDEO").is_some() && !private_test_environment() {
         eprintln!("video regression: refused non-private XDG environment");
         return;
     }
     let path = std::env::args().nth(1).map(|a| PathBuf::from(a.strip_prefix("file://").unwrap_or(&a).to_string()));
     let (info,error)=(None,None);
-    lumen_app::run(Player {
+    brackhorn_app::run(Player {
         palette: AppPalette::load(),
-        fonts: lumen_app::fonts(),
+        fonts: brackhorn_app::fonts(),
         path,
         info,
         error,
@@ -770,7 +770,7 @@ fn main() {
         test_control_positions: Vec::new(),
         stats_refresh: Instant::now(),
         volume: Arc::new(AtomicU32::new(
-            std::env::var("LUMEN_VIDEOS_VOLUME").ok().and_then(|v| v.parse::<f32>().ok()).map(|v| (v.clamp(0.0, 1.0) * 1000.0) as u32).unwrap_or(1000),
+            std::env::var("BRACKHORN_VIDEOS_VOLUME").ok().and_then(|v| v.parse::<f32>().ok()).map(|v| (v.clamp(0.0, 1.0) * 1000.0) as u32).unwrap_or(1000),
         )),
         muted: false,
         fullscreen: false,

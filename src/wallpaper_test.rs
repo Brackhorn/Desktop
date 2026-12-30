@@ -1,13 +1,13 @@
 //! Opt-in GPU regression; writes only inside the private nested test directory.
-use crate::{state::Lumen, ui::settings::{Page, SetHit, ToggleId}};
+use crate::{state::Brackhorn, ui::settings::{Page, SetHit, ToggleId}};
 use smithay::{input::pointer::MotionEvent, reexports::calloop::timer::{Timer, TimeoutAction}, utils::SERIAL_COUNTER};
 use std::{path::Path, time::Duration};
 
-pub fn install(state: &mut Lumen) {
+pub fn install(state: &mut Brackhorn) {
     if !matches!(state.backend, crate::backend::Backend::Winit(_))
-        || std::env::var_os("LUMEN_TEST_WALLPAPER").is_none() { return; }
-    assert!(std::env::var("XDG_CONFIG_HOME").unwrap_or_default().starts_with("/tmp/lumen-test-"), "use tools/test-nested.py");
-    assert!(std::env::var("XDG_STATE_HOME").unwrap_or_default().starts_with("/tmp/lumen-test-"));
+        || std::env::var_os("BRACKHORN_TEST_WALLPAPER").is_none() { return; }
+    assert!(std::env::var("XDG_CONFIG_HOME").unwrap_or_default().starts_with("/tmp/brackhorn-test-"), "use tools/test-nested.py");
+    assert!(std::env::var("XDG_STATE_HOME").unwrap_or_default().starts_with("/tmp/brackhorn-test-"));
     let mut step = 0;
     let mut previous = None;
     let started = std::time::Instant::now();
@@ -27,7 +27,7 @@ pub fn install(state: &mut Lumen) {
     });
 }
 
-fn capture(state: &mut Lumen, path: &Path) -> Result<image::RgbaImage, String> {
+fn capture(state: &mut Brackhorn, path: &Path) -> Result<image::RgbaImage, String> {
     let output = state.outputs[0].clone();
     let settings = state.ui.settings.take();
     let result = crate::backend::screenshot_to(state, &output, path);
@@ -36,7 +36,7 @@ fn capture(state: &mut Lumen, path: &Path) -> Result<image::RgbaImage, String> {
     image::open(path).map(|i| i.to_rgba8()).map_err(|e| e.to_string())
 }
 
-fn ready(state: &Lumen) -> bool {
+fn ready(state: &Brackhorn) -> bool {
     let output = &state.outputs[0];
     let geo = state.output_geometry(output).unwrap();
     let scale = smithay::utils::Scale::from(output.current_scale().fractional_scale());
@@ -45,7 +45,7 @@ fn ready(state: &Lumen) -> bool {
         w.generation == state.wallpaper_generation && w.size == (size.w, size.h))
 }
 
-fn exercise(state: &mut Lumen, step: usize, previous: &mut Option<image::RgbaImage>) -> Result<bool, String> {
+fn exercise(state: &mut Brackhorn, step: usize, previous: &mut Option<image::RgbaImage>) -> Result<bool, String> {
     let dir = crate::config::state_dir().join("wallpaper-regression");
     let red = dir.join("red.png");
     let blue = dir.join("blue.png");

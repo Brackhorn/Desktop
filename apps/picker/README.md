@@ -1,4 +1,4 @@
-# Lumen picker
+# Brackhorn picker
 
 The native portal picker uses the actual Files [view](../files/src/ui.rs),
 [directory model](../files/src/model.rs), [file kinds](../files/src/kind.rs), and
@@ -35,7 +35,7 @@ portal-provided filters. Directories remain navigable under file filters.
 
 ## Portal contract
 
-[The protocol](src/protocol.rs) is unchanged: `lumen-picker --request JSON`
+[The protocol](src/protocol.rs) is unchanged: `brackhorn-picker --request JSON`
 receives the request in argv and emits one JSON response to stdout only on
 acceptance. Cancellation emits nothing. Paths remain raw Unix byte arrays;
 display labels never replace response paths. Acceptance revalidates the selected
@@ -47,8 +47,8 @@ session restart is needed to build or test.
 From the workspace root, inside the existing development toolbox:
 
 ```sh
-toolbox run -c lumen-dev cargo test -p lumen-picker -p lumen-portal
-toolbox run -c lumen-dev cargo build --release -p lumen-picker -p lumen-portal
+toolbox run -c brackhorn-dev cargo test -p brackhorn-picker -p brackhorn-portal
+toolbox run -c brackhorn-dev cargo build --release -p brackhorn-picker -p brackhorn-portal
 ```
 
 [Tests](src/tests.rs) cover glob/MIME filters, directory selection, missing
@@ -61,10 +61,10 @@ session against the release binaries.
 Render the actual UI without a compositor or any host input:
 
 ```sh
-toolbox run -c lumen-dev env \
-  LUMEN_PICKER_SHOTS=/tmp/lumen-picker-review \
-  XDG_CACHE_HOME=/tmp/lumen-picker-review/cache \
-  cargo test -p lumen-picker tests::offscreen_visual_review -- --ignored --exact
+toolbox run -c brackhorn-dev env \
+  BRACKHORN_PICKER_SHOTS=/tmp/brackhorn-picker-review \
+  XDG_CACHE_HOME=/tmp/brackhorn-picker-review/cache \
+  cargo test -p brackhorn-picker tests::offscreen_visual_review -- --ignored --exact
 ```
 
 This opt-in test writes grid, list, minimum-window, HiDPI, and long-location PNGs

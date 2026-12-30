@@ -45,7 +45,7 @@ impl Dispatch<xdg_surface::XdgSurface, ()> for App {
             if s.mapped { std::thread::sleep(Duration::from_millis(s.delay)); }
             xdg.ack_configure(serial);
             let (w, h) = s.size;
-            let path = std::env::temp_dir().join(format!("lumen-anim-buffer-{}", std::process::id()));
+            let path = std::env::temp_dir().join(format!("brackhorn-anim-buffer-{}", std::process::id()));
             let mut file = File::create(&path).unwrap();
             file.write_all(&[0x40, 0x60, 0x90, 0xff].repeat((w * h) as usize)).unwrap();
             let file = std::fs::OpenOptions::new().read(true).write(true).open(&path).unwrap();
@@ -69,17 +69,17 @@ delegate_noop!(App: ignore wl_buffer::WlBuffer);
 delegate_noop!(App: ignore wl_surface::WlSurface);
 
 fn main() -> Result<(), Box<dyn Error>> {
-    assert!(std::env::var_os("LUMEN_TEST_ANIM").is_some(), "use tools/test-anim.sh on a private display");
+    assert!(std::env::var_os("BRACKHORN_TEST_ANIM").is_some(), "use tools/test-anim.sh on a private display");
     let conn = Connection::connect_to_env()?;
     let mut queue = conn.new_event_queue();
     let qh = queue.handle();
     conn.display().get_registry(&qh, ());
-    let mut app = App { delay: std::env::var("LUMEN_ANIM_DELAY_MS").ok().and_then(|v| v.parse().ok()).unwrap_or(0), ..App::default() };
+    let mut app = App { delay: std::env::var("BRACKHORN_ANIM_DELAY_MS").ok().and_then(|v| v.parse().ok()).unwrap_or(0), ..App::default() };
     queue.roundtrip(&mut app)?;
     let surface = app.compositor.as_ref().unwrap().create_surface(&qh, ());
     let xdg = app.wm.as_ref().unwrap().get_xdg_surface(&surface, &qh, ());
     let top = xdg.get_toplevel(&qh, ());
-    top.set_title("Lumen animation fixture".into());
+    top.set_title("Brackhorn animation fixture".into());
     surface.commit();
     app.surface = Some(surface);
     loop { queue.blocking_dispatch(&mut app)?; }

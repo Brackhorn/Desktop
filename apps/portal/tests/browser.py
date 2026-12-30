@@ -52,15 +52,15 @@ class CDP:
 
 
 def smoke(root, driver, pump):
-    chrome = os.environ.get("LUMEN_TEST_CHROMIUM", "/var/lib/flatpak/app/org.chromium.Chromium/current/active/files/chromium/chrome")
+    chrome = os.environ.get("BRACKHORN_TEST_CHROMIUM", "/var/lib/flatpak/app/org.chromium.Chromium/current/active/files/chromium/chrome")
     profile = root / "browser-profile"
     page_dir = root / "browser-page"
     page_dir.mkdir()
     page = page_dir / "upload.html"
     page.write_text('<input id="upload" type="file"><p id="result"></p><script>upload.onchange=async()=>result.textContent=upload.files[0].name+":"+await upload.files[0].text();</script>')
-    (Path(os.environ["HOME"]) / "upload.txt").write_text("Chromium upload through Lumen portal")
+    (Path(os.environ["HOME"]) / "upload.txt").write_text("Chromium upload through Brackhorn portal")
     log = open(root / "chromium.log", "w")
-    flatpak = bool(os.environ.get("LUMEN_TEST_FLATPAK"))
+    flatpak = bool(os.environ.get("BRACKHORN_TEST_FLATPAK"))
     profile.mkdir()
     command = [chrome, "--no-sandbox"]
     if flatpak:
@@ -82,8 +82,8 @@ def smoke(root, driver, pump):
         pump(1)
         client.call("Runtime.evaluate", {"expression": "document.getElementById('upload').click()", "userGesture": True})
         pump(1)
-        pickers = subprocess.run(["pgrep", "-x", "lumen-picker"], capture_output=True, text=True)
-        assert pickers.returncode == 0, "Chromium did not launch the native Lumen picker"
+        pickers = subprocess.run(["pgrep", "-x", "brackhorn-picker"], capture_output=True, text=True)
+        assert pickers.returncode == 0, "Chromium did not launch the native Brackhorn picker"
         if flatpak:
             # Flatpak supplies its own HOME/current_folder. Navigate the native
             # host picker to the isolated fixture, outside the browser's grants.
@@ -98,10 +98,10 @@ def smoke(root, driver, pump):
         while time.monotonic() < end:
             pump(0.1)
             name = client.call("Runtime.evaluate", {"expression": "document.getElementById('result').textContent", "returnByValue": True})["result"].get("value")
-            if name == "upload.txt:Chromium upload through Lumen portal":
+            if name == "upload.txt:Chromium upload through Brackhorn portal":
                 break
-        assert name == "upload.txt:Chromium upload through Lumen portal", name
-        print("PASS real Chromium" + (" Flatpak sandbox" if flatpak else " native") + " file input -> native Lumen picker -> read upload.txt contents", flush=True)
+        assert name == "upload.txt:Chromium upload through Brackhorn portal", name
+        print("PASS real Chromium" + (" Flatpak sandbox" if flatpak else " native") + " file input -> native Brackhorn picker -> read upload.txt contents", flush=True)
     finally:
         # Browser.close reaches the disposable instance even when flatpak's
         # process is a sandbox wrapper; never target the user's browser by name.

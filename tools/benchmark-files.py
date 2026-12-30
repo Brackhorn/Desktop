@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Measure release Files launch to first-buffer mapping in nested Lumen.
+"""Measure release Files launch to first-buffer mapping in nested Brackhorn.
 
 Run on an existing Wayland display (or a private virtual compositor). This
 does not clear filesystem caches or measure final physical scanout latency.
@@ -18,10 +18,10 @@ def main():
     repo = Path(__file__).resolve().parents[1]
     binary = repo / "target/release"
     events = queue.Queue()
-    env = dict(os.environ, LUMEN_DEV_SPAWN="", LUMEN_LOG="info,smithay=warn")
-    for key in ("LUMEN_TEST_RESIZE", "LUMEN_TEST_CAPTURE_DIR", "LUMEN_TEST_EXIT"):
+    env = dict(os.environ, BRACKHORN_DEV_SPAWN="", BRACKHORN_LOG="info,smithay=warn")
+    for key in ("BRACKHORN_TEST_RESIZE", "BRACKHORN_TEST_CAPTURE_DIR", "BRACKHORN_TEST_EXIT"):
         env.pop(key, None)
-    compositor = subprocess.Popen([str(binary / "lumen"), "--nested"], cwd=repo,
+    compositor = subprocess.Popen([str(binary / "brackhorn"), "--nested"], cwd=repo,
                                   env=env, stdout=subprocess.PIPE,
                                   stderr=subprocess.STDOUT, text=True)
 
@@ -52,7 +52,7 @@ def main():
             while not events.empty():
                 events.get_nowait()
             start = time.perf_counter_ns()
-            app = subprocess.Popen([str(binary / "lumen-files")], cwd=repo,
+            app = subprocess.Popen([str(binary / "brackhorn-files")], cwd=repo,
                                    env=app_env, stdout=subprocess.DEVNULL,
                                    stderr=subprocess.DEVNULL)
             mapped, _ = await_line(lambda line: "window mapped" in line and "Files" in line)

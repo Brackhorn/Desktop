@@ -1,7 +1,7 @@
-//! Windows 10-style task manager, using Lumen's native application framework.
+//! Windows 10-style task manager, using Brackhorn's native application framework.
 mod backend;
 use backend::{Process, Sample, Sampler, Service};
-use lumen_app::{
+use brackhorn_app::{
     Align, App, AppPalette, BTN_LEFT, Canvas, Color, Ctx, Fonts, KeyEvent, Keysym, Pointer, Weight,
 };
 use std::{
@@ -1233,7 +1233,7 @@ fn uptime(seconds: f64) -> String {
 }
 impl App for Monitor {
     fn app_id(&self) -> &'static str {
-        "lumen-monitor"
+        "brackhorn-monitor"
     }
     fn title(&self) -> String {
         "Task Manager".into()
@@ -1252,7 +1252,7 @@ impl App for Monitor {
         self.worker = Some(tx);
         let sender = ctx.sender();
         std::thread::Builder::new()
-            .name("lumen-system-monitor".into())
+            .name("brackhorn-system-monitor".into())
             .spawn(move || {
                 let mut sampler = Sampler::new();
                 let mut watch_services = false;
@@ -1516,7 +1516,7 @@ impl Monitor {
     }
 }
 fn main() {
-    let mut app = Monitor::new(AppPalette::load(), lumen_app::fonts());
+    let mut app = Monitor::new(AppPalette::load(), brackhorn_app::fonts());
     for arg in std::env::args().skip(1) {
         app.tab = match arg.as_str() {
             "--performance" => Tab::Performance,
@@ -1525,7 +1525,7 @@ fn main() {
             _ => app.tab,
         };
     }
-    lumen_app::run(app);
+    brackhorn_app::run(app);
 }
 
 #[cfg(test)]
@@ -1534,7 +1534,7 @@ mod tests {
     #[test]
     #[ignore = "writes optional light and dark native UI review images"]
     fn review_views() {
-        let directory = std::env::var_os("LUMEN_MONITOR_REVIEW_DIR").unwrap();
+        let directory = std::env::var_os("BRACKHORN_MONITOR_REVIEW_DIR").unwrap();
         let directory = std::path::Path::new(&directory);
         std::fs::create_dir_all(directory).unwrap();
         for dark in [false, true] {
@@ -1551,7 +1551,7 @@ mod tests {
             palette.on_surface = rgb(if dark { 0xffffff } else { 0x000000 });
             palette.on_surface_variant = rgb(if dark { 0xb4b4b4 } else { 0x5d5d5d });
             palette.outline_variant = rgb(if dark { 0x3f3f3f } else { 0xcccccc });
-            let mut app = Monitor::new(palette, lumen_app::fonts());
+            let mut app = Monitor::new(palette, brackhorn_app::fonts());
             app.sample = Sample {
                 cpu: 17.4,
                 cores: 16,
@@ -1569,12 +1569,12 @@ mod tests {
             };
             for (i, name) in [
                 "firefox",
-                "lumen",
+                "brackhorn",
                 "code",
-                "lumen-monitor",
+                "brackhorn-monitor",
                 "wireplumber",
                 "NetworkManager",
-                "lumen-files",
+                "brackhorn-files",
             ]
             .into_iter()
             .enumerate()
@@ -1588,7 +1588,7 @@ mod tests {
                     cpu: (12 - i) as f32 / 2.0,
                     memory: (700 - i * 80) as u64 * 1048576,
                     disk: Some(100000.0),
-                    protected: name == "lumen",
+                    protected: name == "brackhorn",
                 });
             }
             app.services = vec![

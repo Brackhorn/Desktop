@@ -1,4 +1,4 @@
-//! Lumen's polkit authentication agent: when an app asks for administrator
+//! Brackhorn's polkit authentication agent: when an app asks for administrator
 //! rights, polkit calls us and the shell shows a password dialog.
 //!
 //! zbus serves the agent object on the system bus; `BeginAuthentication`
@@ -19,7 +19,7 @@ use zbus::{
     zvariant::{OwnedValue, Value},
 };
 
-const PATH: &str = "/org/lumen/PolicyKit1/AuthenticationAgent";
+const PATH: &str = "/org/brackhorn/PolicyKit1/AuthenticationAgent";
 const HELPER_SOCKET: &str = "/run/polkit/agent-helper.socket";
 const HELPER: [&str; 2] = ["/usr/lib/polkit-1/polkit-agent-helper-1", "/usr/libexec/polkit-agent-helper-1"];
 
@@ -230,7 +230,7 @@ fn converse(reader: impl BufRead, mut writer: impl Write, opening: &str, passwor
     Err(message.unwrap_or_else(|| "Incorrect password".into()))
 }
 
-impl crate::state::Lumen {
+impl crate::state::Brackhorn {
     /// Registers the agent and routes its requests into the shell.
     pub fn start_polkit_agent(&mut self) {
         use smithay::reexports::calloop::channel::{self, Event};

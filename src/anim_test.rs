@@ -6,11 +6,11 @@ use smithay::{
     reexports::calloop::timer::{Timer, TimeoutAction},
     utils::{Logical, Point, Rectangle, SERIAL_COUNTER},
 };
-use crate::state::{Lumen, WindowMode, wstate};
+use crate::state::{Brackhorn, WindowMode, wstate};
 
-pub fn install(state: &mut Lumen) {
+pub fn install(state: &mut Brackhorn) {
     if !matches!(state.backend, crate::backend::Backend::Winit(_))
-        || std::env::var_os("LUMEN_TEST_ANIM").is_none() { return; }
+        || std::env::var_os("BRACKHORN_TEST_ANIM").is_none() { return; }
     let mut step = 0;
     let mut case = 0;
     let mut passed = true;
@@ -18,7 +18,7 @@ pub fn install(state: &mut Lumen) {
     let mut pointer_origin: Point<f64, Logical> = (0.0, 0.0).into();
     let mut fx = 0.0;
     let mut grab_y = 0.0;
-    let late = std::env::var("LUMEN_ANIM_DELAY_MS").ok().and_then(|v| v.parse::<u64>().ok()).is_some_and(|ms| ms > 350);
+    let late = std::env::var("BRACKHORN_ANIM_DELAY_MS").ok().and_then(|v| v.parse::<u64>().ok()).is_some_and(|ms| ms > 350);
     let mut checked_late = false;
     let _ = state.loop_handle.insert_source(Timer::from_duration(Duration::from_secs(3)), move |_, _, state| {
         let Some(window) = state.focused_window() else {
@@ -163,14 +163,14 @@ pub fn install(state: &mut Lumen) {
     });
 }
 
-fn motion(state: &mut Lumen, location: Point<f64, Logical>) {
+fn motion(state: &mut Brackhorn, location: Point<f64, Logical>) {
     let pointer = state.pointer.clone();
     let focus = state.focus_under(location);
     pointer.motion(state, focus, &MotionEvent { location, serial: SERIAL_COUNTER.next_serial(), time: InputTime::from_millis(100) });
     pointer.frame(state);
 }
 
-fn transition_origin(state: &Lumen, window: &smithay::desktop::Window, frame: Rectangle<i32, Logical>) -> Rectangle<f64, Logical> {
+fn transition_origin(state: &Brackhorn, window: &smithay::desktop::Window, frame: Rectangle<i32, Logical>) -> Rectangle<f64, Logical> {
     let animation = wstate(window).anim.get().unwrap();
     if animation.start.is_none()
         && let Some(ghost) = state.ghosts.iter().find(|g| g.window_id == window.id()

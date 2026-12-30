@@ -2,7 +2,7 @@
 Type=Application
 Name=Notepad
 Comment=Edit plain text files
-Exec=lumen-notepad %f
+Exec=brackhorn-notepad %f
 Icon=accessories-text-editor
 Terminal=false
 Categories=Utility;TextEditor;

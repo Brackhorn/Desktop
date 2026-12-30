@@ -1,67 +1,14 @@
-# Lumen
+# Brackhorn Desktop
 
-[![Lumen desktop with its blue wallpaper, Personalization settings, Files app, and bottom taskbar](assets/lumen-desktop.png)](assets/lumen-desktop.png)
+The desktop of Brackhorn OS, all in Rust: the window manager, the bar, the app menu, Settings and the everyday apps.
 
-[View the original full-resolution screenshot (3838 × 2158)](assets/lumen-desktop.png).
+Based on [Lumen](https://gitea.com/slycat555/lumen) by slycat555 (GPL-3.0-or-later). See [CREDITS.md](CREDITS.md).
 
-**A familiar desktop, built for Linux.**
-
-Lumen is a Wayland desktop written in Rust and built on Smithay. It brings
-together a compositor, desktop shell, and a growing collection of native apps
-with one consistent design. A bottom taskbar, searchable app menu, rounded
-windows, and straightforward settings make it feel familiar from the start.
-
-The goal is a responsive everyday desktop for browsing, managing files, and
-gaming—without making native Wayland and older X11 apps feel like separate
-worlds.
-
-## A desktop that feels connected
-
-- **Your colours, throughout the desktop.** Wallpaper-derived Material You
-  palettes, selectable accents, light and dark appearances, and optional
-  window and workspace animations. Solid controls use the exact selected accent
-  in both appearances; menu and selection highlights use soft accent shading
-  in both light and dark modes.
-- **Familiar window management.** Move, resize, maximize, snap, and switch
-  between windows and workspaces. Fading snapshot ghosts keep transitions
-  smooth while live windows redraw at their native size, without stretched UI.
-- **Native apps with a shared design.** Files, Terminal, Calculator, an image
-  viewer, video player, archive manager, and screenshot tool.
-- **Files and file picking that match.** The native open-file picker reuses
-  Files' actual interface, including its icons, navigation, and thumbnails.
-- **Built-in screenshots.** Capture a screen, window, or selected area with
-  an adjustable crop outline.
-- **Audio settings.** Speaker volume, microphone gain and mute, and a live
-  microphone level bar. Microphone testing is active only while the Audio page
-  is open; samples are not saved as a recording.
-- **Recorder.** Native desktop WebM recording at 30/60/120 fps, VP9 quality
-  controls, optional desktop or microphone audio, and a global stop shortcut.
-  See the [Recorder guide](apps/recorder/README.md).
-- **Task Manager.** A native Windows 10-style system monitor with processes,
-  live performance graphs, system services and End task. Open it from Start or
-  press Ctrl+Shift+Esc. See the [Task Manager guide](apps/monitor/README.md).
-- **Connectivity tools.** Native Wi-Fi and Bluetooth managers share the app
-  colors and controls. Open them from Settings or the launcher to choose a
-  network, pair a device, and manage connections.
-- **GNOME cursors.** The system Adwaita cursor theme is shared by the desktop,
-  native apps, and Xwayland applications.
-- **Wayland and X11 together.** Xwayland integration for applications such as
-  Steam, with dedicated resize handling and scaling support. Scaled X11 moves
-  preserve client shadows, dialogs retain their requested title bars, and
-  client-side close buttons remain clickable. Proton game icons come from
-  native or Flatpak Steam's icon folders, game artwork cache, or the game's own
-  X11 window icon. Steam's `STEAM_GAME` ID also identifies games with ordinary
-  window classes. Icon loading and application discovery run in background
-  workers; fullscreen desktop updates follow the display refresh period.
-- **Mouse defaults.** Neutral speed and adaptive acceleration approximate the
-  Windows pointer-precision behavior. Existing saved speed settings take precedence.
-- **Display controls.** Per-display scaling, VRR modes, and HDR controls for
-  supported hardware. Displays reconnect automatically after a disconnect;
-  open windows stay in the session and move to a remaining screen when available.
+**Early days:** it is being built into Brackhorn OS now and is not ready for everyday use yet.
 
 ## Shared controls
 
-The desktop and native applications use [shared control styling](crates/lumen-ui/src/controls.rs)
+The desktop and native applications use [shared control styling](crates/brackhorn-ui/src/controls.rs)
 for slider colors, 52×32 switches, disabled states, and button colors. Draw sliders
 with `Canvas::control_slider` and switches with `Canvas::toggle`, using the current
 palette's `controls()` roles. This keeps Settings, desktop sound, Videos, Network,
@@ -69,7 +16,7 @@ and Bluetooth consistent as the accent or light/dark theme changes. Native apps
 also load the desktop's configured font from `appearance.font`; reopen an app
 after changing that setting.
 
-`cargo run -p lumen-ui --example controls-preview -- /tmp/controls.png` renders a
+`cargo run -p brackhorn-ui --example controls-preview -- /tmp/controls.png` renders a
 light/dark comparison sheet for visual review.
 
 ## Files shortcuts and Trash
@@ -96,7 +43,7 @@ drops/duplicates are not included in this counter (see the
 
 ## Development status
 
-Lumen is under active development. Its appearance and behaviour are evolving,
+Brackhorn is under active development. Its appearance and behaviour are evolving,
 and it is not yet a production-ready replacement for an established desktop.
 Game compatibility, display behaviour, and application integration still need
 real-world testing; VRR and HDR depend on the GPU, driver, and monitor.
@@ -125,10 +72,10 @@ The video player uses `ffmpeg`, `ffprobe`, and PipeWire's `pw-cat` at runtime.
 cargo build --release --workspace --bins
 ```
 
-If using an already configured `lumen-dev` Toolbox, run the same build there:
+If using an already configured `brackhorn-dev` Toolbox, run the same build there:
 
 ```sh
-toolbox run -c lumen-dev cargo build --release --workspace --bins
+toolbox run -c brackhorn-dev cargo build --release --workspace --bins
 ```
 
 Linker errors such as `unable to find library -lgbm` indicate missing development
@@ -140,13 +87,13 @@ From an existing graphical desktop, launch the built compositor in nested mode:
 
 ```sh
 PATH="$PWD/target/release:$PATH" \
-  LUMEN_DEV_SPAWN=lumen-files \
-  target/release/lumen --nested
+  BRACKHORN_DEV_SPAWN=brackhorn-files \
+  target/release/brackhorn --nested
 ```
 
-This opens Lumen inside a window without replacing your current desktop.
+This opens Brackhorn inside a window without replacing your current desktop.
 The host may intercept shortcuts such as Alt+Tab; nested mode also provides
-Shift+Tab for Lumen's window switcher.
+Shift+Tab for Brackhorn's window switcher.
 
 For development with the configured Toolbox:
 
@@ -154,7 +101,7 @@ For development with the configured Toolbox:
 PROFILE=release sh tools/dev.sh
 ```
 
-The helper rebuilds the workspace, replaces existing nested Lumen previews,
+The helper rebuilds the workspace, replaces existing nested Brackhorn previews,
 and writes its log to `shots/nested.log`. It does not restart the installed
 desktop session.
 
@@ -166,16 +113,16 @@ After building, run:
 sh tools/install.sh --no-build
 ```
 
-The installer places Lumen and its apps in the user's data directory, installs
-portal registration, and adds a **Lumen** login-screen
+The installer places Brackhorn and its apps in the user's data directory, installs
+portal registration, and adds a **Brackhorn** login-screen
 entry. Adding that system session entry may request administrator authorization.
-It does not restart your current session. Log out, select Lumen at the login
+It does not restart your current session. Log out, select Brackhorn at the login
 screen, and sign in to use the installed version.
 
-Settings are stored in `~/.config/lumen/config.toml`; see the
+Settings are stored in `~/.config/brackhorn/config.toml`; see the
 [example configuration](config/default.toml). Session logs are written to
-`~/.local/state/lumen/lumen.log`. **Ctrl+Alt+Backspace** is the emergency exit
-shortcut for the Lumen session.
+`~/.local/state/brackhorn/brackhorn.log`. **Ctrl+Alt+Backspace** is the emergency exit
+shortcut for the Brackhorn session.
 
 ## Explore the project
 
@@ -189,7 +136,7 @@ shortcut for the Lumen session.
 
 Run the workspace tests with `cargo test --workspace`. The
 [nested test harness](tools/test-nested.py) supports isolated compositor tests;
-its virtual KWin host is test infrastructure, not a Lumen runtime dependency.
+its virtual KWin host is test infrastructure, not a Brackhorn runtime dependency.
 After building, `sh tools/test-layout.sh` checks live scale changes in all window
 modes and simulates losing and reconnecting the last output inside a nested
 Smithay window. Physical cable reconnection still needs a hardware test.
@@ -199,5 +146,5 @@ releases each move grab, and checks the committed geometry and pointer recovery.
 scaled X11 popup placement, modal closing, shadow-preserving movement and client
 button clicks. Run it at `--scale 1.25` for fractional scaling coverage too.
 
-Lumen's package metadata declares **GPL-3.0-or-later**. Bundled fonts carry
+Brackhorn's package metadata declares **GPL-3.0-or-later**. Bundled fonts carry
 their own license files in [assets/fonts](assets/fonts/).

@@ -1,4 +1,4 @@
-//! Keeps GTK and libadwaita apps matching Lumen. Watches the palette Lumen exports
+//! Keeps GTK and libadwaita apps matching Brackhorn. Watches the palette Brackhorn exports
 //! and applies its dark or light mode and accent colour to the GTK settings and
 //! stylesheets, so open apps change along with the desktop.
 //!
@@ -19,7 +19,7 @@ use std::{
 
 use serde_json::Value;
 
-/// Lumen draws the title bar of GTK 4 windows, so they drop their own buttons, corners and shadow.
+/// Brackhorn draws the title bar of GTK 4 windows, so they drop their own buttons, corners and shadow.
 const GTK4_CSS: &str = "\
 :root { --window-radius: 0; }
 window.csd, window.csd:backdrop { border-radius: 0; box-shadow: none; outline: none; }
@@ -33,7 +33,7 @@ windowcontrols button, windowcontrols button image {
 ";
 /// Only used if the kernel can't report file changes.
 const POLL: Duration = Duration::from_secs(1);
-const IMPORT: &str = "@import url(\"lumen.css\");";
+const IMPORT: &str = "@import url(\"brackhorn.css\");";
 /// How long each GTK 3 theme name stays set, so that apps see both.
 const THEME_FLIP: Duration = Duration::from_millis(150);
 const GTK3_THEMES: [&str; 2] = ["adw-gtk3", "adw-gtk3-dark"];
@@ -107,7 +107,7 @@ impl Theme {
 
     /// Older GTK and libadwaita use named colours.
     fn named_colors(&self) -> String {
-        let mut css = String::from("/* Written by lumen-gtk-theme. Changes here are replaced. */\n");
+        let mut css = String::from("/* Written by brackhorn-gtk-theme. Changes here are replaced. */\n");
         for (role, color) in self.roles() {
             css += &format!("@define-color {}_color {color};\n", role.replace('-', "_"));
         }
@@ -161,7 +161,7 @@ fn colors_path() -> PathBuf {
     env::var_os("XDG_STATE_HOME")
         .map(PathBuf::from)
         .unwrap_or_else(|| home().join(".local/state"))
-        .join("lumen/colors.json")
+        .join("brackhorn/colors.json")
 }
 
 fn config_home() -> PathBuf {
@@ -194,7 +194,7 @@ fn write_gtk_files(config: &Path, data: &Path, theme: &Theme) -> io::Result<()> 
         fs::create_dir_all(&dir)?;
         // Replacing the old file also clears colours written by earlier versions.
         let css = if version == "gtk-4.0" { theme.gtk4_css() } else { "/* See the adw-gtk3 theme in the user data folder. */\n".to_owned() };
-        write_atomic(&dir.join("lumen.css"), &css)?;
+        write_atomic(&dir.join("brackhorn.css"), &css)?;
         let gtk_css = dir.join("gtk.css");
         let existing = fs::read_to_string(&gtk_css).unwrap_or_default();
         if let Some(updated) = with_import(&existing) {
@@ -224,7 +224,7 @@ fn gtk3_theme(theme: &Theme) -> &'static str {
 fn gsettings(key: &str, value: &str) {
     let result = Command::new("gsettings").args(["set", "org.gnome.desktop.interface", key, value]).status();
     if !matches!(result, Ok(status) if status.success()) {
-        eprintln!("lumen-gtk-theme: couldn't set {key}");
+        eprintln!("brackhorn-gtk-theme: couldn't set {key}");
     }
 }
 
@@ -254,7 +254,7 @@ fn gtk3_theme_changes(previous: Option<&Theme>, theme: &Theme) -> Vec<&'static s
 
 fn apply(previous: Option<&Theme>, theme: &Theme) {
     if let Err(error) = write_gtk_files(&config_home(), &data_home(), theme) {
-        eprintln!("lumen-gtk-theme: couldn't write GTK files: {error}");
+        eprintln!("brackhorn-gtk-theme: couldn't write GTK files: {error}");
     }
     // Open apps restyle from this one, so it goes straight after the stylesheets.
     for scheme in scheme_changes(previous, theme) {
@@ -310,7 +310,7 @@ fn main() {
     thread::spawn(browsers::watch);
     let path = colors_path();
     let watch = path.parent().and_then(|dir| {
-        DirWatch::new(dir).inspect_err(|error| eprintln!("lumen-gtk-theme: polling instead of watching: {error}")).ok()
+        DirWatch::new(dir).inspect_err(|error| eprintln!("brackhorn-gtk-theme: polling instead of watching: {error}")).ok()
     });
     let mut applied = None;
     loop {
@@ -357,7 +357,7 @@ mod tests {
 
     #[test]
     fn watching_reports_a_finished_write() {
-        let dir = env::temp_dir().join(format!("lumen-gtk-theme-watch-{}", std::process::id()));
+        let dir = env::temp_dir().join(format!("brackhorn-gtk-theme-watch-{}", std::process::id()));
         let watch = DirWatch::new(&dir).unwrap();
         fs::write(dir.join("colors.json"), "{}").unwrap();
         watch.wait().unwrap();
@@ -365,7 +365,7 @@ mod tests {
     }
 
     #[test]
-    fn reads_lumen_palette() {
+    fn reads_brackhorn_palette() {
         let theme = theme();
         assert!(theme.dark);
         assert_eq!(theme.surface, "#1e1e1e");
@@ -418,7 +418,7 @@ mod tests {
 
     #[test]
     fn writes_files_and_keeps_user_settings() {
-        let dir = env::temp_dir().join(format!("lumen-gtk-theme-test-{}", std::process::id()));
+        let dir = env::temp_dir().join(format!("brackhorn-gtk-theme-test-{}", std::process::id()));
         let gtk3 = dir.join("gtk-3.0");
         fs::create_dir_all(&gtk3).unwrap();
         fs::write(gtk3.join("settings.ini"), "[Settings]\ngtk-font-name=Mine\n").unwrap();
@@ -428,10 +428,10 @@ mod tests {
 
         assert_eq!(fs::read_to_string(gtk3.join("settings.ini")).unwrap(), "[Settings]\ngtk-font-name=Mine\n");
         assert!(fs::read_to_string(gtk3.join("gtk.css")).unwrap().contains("/* mine */"));
-        assert!(fs::read_to_string(dir.join("gtk-4.0/lumen.css")).unwrap().contains("#1e1e1e"));
+        assert!(fs::read_to_string(dir.join("gtk-4.0/brackhorn.css")).unwrap().contains("#1e1e1e"));
         assert!(fs::read_to_string(dir.join("gtk-4.0/settings.ini")).unwrap().contains("adw-gtk3-dark"));
         // GTK 3 colours must stay out of gtk.css, which open apps never reread.
-        assert!(!fs::read_to_string(gtk3.join("lumen.css")).unwrap().contains("#1e1e1e"));
+        assert!(!fs::read_to_string(gtk3.join("brackhorn.css")).unwrap().contains("#1e1e1e"));
         for name in GTK3_THEMES {
             let css = fs::read_to_string(dir.join("themes").join(name).join("gtk-3.0/gtk.css")).unwrap();
             assert!(css.starts_with("@import url(\"file:///usr/share/themes/adw-gtk3-dark/"));

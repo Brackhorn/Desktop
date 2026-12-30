@@ -18,7 +18,7 @@ use smithay::{
 };
 use tracing::{info, warn};
 
-use crate::{color::Programs, render::LumenElement};
+use crate::{color::Programs, render::BrackhornElement};
 
 /// Composites into an FP16 texture and exposes it as one PQ-encoding element.
 pub struct HdrPipeline {
@@ -49,7 +49,7 @@ impl HdrPipeline {
     pub fn render(
         &mut self,
         renderer: &mut GlesRenderer,
-        elements: &[LumenElement],
+        elements: &[BrackhornElement],
         sdr_white: f32,
         peak: f32,
     ) -> Result<(HdrElement, RenderElementStates), GlesError> {

@@ -531,7 +531,7 @@ mod trash_tests {
     struct Fixture(PathBuf);
     impl Fixture {
         fn new() -> Self {
-            let root = std::env::temp_dir().join(format!("lumen-disposable-trash-{}-{}", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed)));
+            let root = std::env::temp_dir().join(format!("brackhorn-disposable-trash-{}-{}", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed)));
             fs::create_dir(&root).unwrap();
             fs::create_dir(root.join("files")).unwrap();
             fs::create_dir(root.join("info")).unwrap();

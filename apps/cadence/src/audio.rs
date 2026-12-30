@@ -123,7 +123,7 @@ pub fn play(source: &Source, start: f64, volume: Arc<AtomicU32>, event: impl Fn(
     let mut sink = Command::new("pw-cat")
         .args(["--playback", "--raw", "--format", "s16", "--rate", "48000", "--channels", "2", "--latency", "100ms"])
         .args(["--media-role", "Music", "--properties"])
-        .arg("{ media.name = Cadence application.name = Cadence application.icon-name = lumen-cadence node.name = cadence }")
+        .arg("{ media.name = Cadence application.name = Cadence application.icon-name = brackhorn-cadence node.name = cadence }")
         .arg("-")
         .stdin(Stdio::piped())
         .stdout(Stdio::null())

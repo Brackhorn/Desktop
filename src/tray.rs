@@ -404,7 +404,7 @@ mod tests {
         assert_eq!(menu_label("Exit Steam"), "Exit Steam");
     }
 
-    /// Needs a private bus: dbus-run-session -- cargo test -p lumen tray_menu_end_to_end -- --ignored
+    /// Needs a private bus: dbus-run-session -- cargo test -p brackhorn tray_menu_end_to_end -- --ignored
     #[test]
     #[ignore]
     fn tray_menu_end_to_end() {
@@ -429,7 +429,7 @@ mod tests {
         assert_eq!(*clicked.lock().unwrap(), [1]);
     }
 
-    /// Needs a private bus: dbus-run-session -- cargo test -p lumen tray_end_to_end -- --ignored
+    /// Needs a private bus: dbus-run-session -- cargo test -p brackhorn tray_end_to_end -- --ignored
     #[test]
     #[ignore]
     fn tray_end_to_end() {

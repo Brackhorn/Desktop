@@ -2,7 +2,7 @@
 """Live Flatpak routing/cancellation smoke; no input injection or user profile.
 
 Shows a disposable browser and native picker briefly. Does not select a file.
-For file-read/document-export assertions use integration.py with LUMEN_TEST_FLATPAK=1.
+For file-read/document-export assertions use integration.py with BRACKHORN_TEST_FLATPAK=1.
 """
 import json
 import os
@@ -16,16 +16,16 @@ from browser import CDP
 
 
 def main():
-    name = "org.freedesktop.impl.portal.desktop.lumen"
+    name = "org.freedesktop.impl.portal.desktop.brackhorn"
     owner = subprocess.check_output([
         "busctl", "--user", "call", "org.freedesktop.DBus", "/org/freedesktop/DBus",
         "org.freedesktop.DBus", "GetConnectionUnixProcessID", "s", name], text=True)
     backend = int(owner.split()[1])
     def children():
-        result = subprocess.run(["pgrep", "-P", str(backend), "-x", "lumen-picker"], capture_output=True, text=True)
+        result = subprocess.run(["pgrep", "-P", str(backend), "-x", "brackhorn-picker"], capture_output=True, text=True)
         return set(result.stdout.split())
     before = children()
-    with tempfile.TemporaryDirectory(prefix="lumen-live-flatpak-") as temp:
+    with tempfile.TemporaryDirectory(prefix="brackhorn-live-flatpak-") as temp:
         root = Path(temp)
         profile = root / "profile"
         profile.mkdir()

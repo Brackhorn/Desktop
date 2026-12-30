@@ -16,7 +16,7 @@ use smithay::{
 };
 
 use super::ResizeEdge;
-use crate::state::{Lumen, WindowMode, wstate};
+use crate::state::{Brackhorn, WindowMode, wstate};
 
 // Match Smithay's default sync timeout. Non-sync clients offer no authoritative
 // ACK, so a missing/mismatched buffer must not stall the grab indefinitely.
@@ -123,7 +123,7 @@ fn expected_size(rect: Rectangle<i32, Logical>, extents: FrameExtents<i32, Logic
     (Rectangle::from_size(buffer_size) - extents).size
 }
 
-impl Lumen {
+impl Brackhorn {
     pub(super) fn begin_x11_resize(
         &mut self,
         window: &Window,

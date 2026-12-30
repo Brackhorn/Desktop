@@ -5,7 +5,7 @@ static NEXT: AtomicUsize = AtomicUsize::new(0);
 struct Fixture(PathBuf);
 impl Fixture {
     fn new() -> Self {
-        let path = std::env::temp_dir().join(format!("lumen-picker-{}-{}", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed)));
+        let path = std::env::temp_dir().join(format!("brackhorn-picker-{}-{}", std::process::id(), NEXT.fetch_add(1, Ordering::Relaxed)));
         fs::create_dir_all(path.join("Documents")).unwrap();
         fs::write(path.join("a.txt"), "hello").unwrap();
         fs::write(path.join("b.txt"), "world").unwrap();
@@ -332,13 +332,13 @@ fn blit_clips_and_blends_premultiplied() {
 #[test]
 #[ignore]
 fn offscreen_visual_review() {
-    let output = PathBuf::from(std::env::var_os("LUMEN_PICKER_SHOTS").expect("set LUMEN_PICKER_SHOTS"));
+    let output = PathBuf::from(std::env::var_os("BRACKHORN_PICKER_SHOTS").expect("set BRACKHORN_PICKER_SHOTS"));
     fs::create_dir_all(&output).unwrap();
     let fixture = Fixture::new();
     for name in ["Downloads", "Music", "Pictures", "Videos"] { fs::create_dir(fixture.0.join(name)).unwrap(); }
     fs::write(fixture.0.join("Archive.zip"), "archive").unwrap();
     fs::write(fixture.0.join("Report.pdf"), "pdf").unwrap();
-    fs::write(fixture.0.join("Design notes.txt"), "Lumen\n\nA calm place for your files.\nShared icons and thumbnails.\n").unwrap();
+    fs::write(fixture.0.join("Design notes.txt"), "Brackhorn\n\nA calm place for your files.\nShared icons and thumbnails.\n").unwrap();
     let path = fixture.0.join("Landscape.png");
     image::RgbaImage::from_fn(240, 160, |x, y| image::Rgba([40 + (x / 2) as u8, 80 + (y / 2) as u8, 150, 255])).save(&path).unwrap();
     let mut p = fixture.picker(true, false);

@@ -1,12 +1,12 @@
 [package]
-name = "lumen-archives"
+name = "brackhorn-archives"
 version = "0.1.0"
 edition = "2024"
-description = "Lumen Archives: open, extract and create archives"
+description = "Brackhorn Archives: open, extract and create archives"
 license = "GPL-3.0-or-later"
 
 [dependencies]
-lumen-app = { path = "../../crates/lumen-app" }
+brackhorn-app = { path = "../../crates/brackhorn-app" }
 zip = { version = "6", default-features = false, features = ["deflate"] }
 tar = "0.4"
 flate2 = "1"

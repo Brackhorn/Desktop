@@ -6,7 +6,7 @@ import sys
 import time
 
 root = Path(os.environ.get("XDG_STATE_HOME", ""))
-if not str(root).startswith("/tmp/lumen-test-"):
+if not str(root).startswith("/tmp/brackhorn-test-"):
     raise SystemExit("Use tools/test-nested.py")
 total = 0
 start = time.monotonic()

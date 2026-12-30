@@ -1,7 +1,7 @@
 //! Input routing: keybindings, the shell UI, title bars and client focus.
 
 /// Settings-style apps where a second window would only duplicate the first.
-const SINGLE_INSTANCE_APPS: [&str; 2] = ["lumen-network", "lumen-bluetooth"];
+const SINGLE_INSTANCE_APPS: [&str; 2] = ["brackhorn-network", "brackhorn-bluetooth"];
 /// How long a started app has to show a window before another click may start it again.
 const SINGLE_LAUNCH_WAIT: std::time::Duration = std::time::Duration::from_secs(5);
 
@@ -56,7 +56,7 @@ use tracing::{info, warn};
 use crate::{
     focus::{KeyboardFocusTarget, PointerFocusTarget},
     shell::{TITLEBAR, grabs::ResizeEdge, is_managed, titlebar_height},
-    state::{Lumen, WindowMode, ostate, wstate},
+    state::{Brackhorn, WindowMode, ostate, wstate},
     ui::{
         Hit, PowerAction, RailItem, Switcher,
         canvas::Symbol,
@@ -108,7 +108,7 @@ enum Under {
     Nothing,
 }
 
-impl Lumen {
+impl Brackhorn {
     pub fn process_input_event<I: InputBackend>(&mut self, event: InputEvent<I>) {
         // Selection owns the seat; gestures must not reach a client behind it.
         if self.screenshot_active() && !matches!(&event,
@@ -678,7 +678,7 @@ impl Lumen {
             return;
         }
         self.single_launches.insert(app_id.to_string(), now);
-        let path = crate::config::lumen_binary(app_id).unwrap_or_else(|| app_id.to_string());
+        let path = crate::config::brackhorn_binary(app_id).unwrap_or_else(|| app_id.to_string());
         crate::session::spawn(&path);
     }
 
@@ -701,21 +701,21 @@ impl Lumen {
             return;
         }
         match app.exec.as_str() {
-            "lumen:lumen-settings" => {
+            "brackhorn:brackhorn-settings" => {
                 self.ui.open_settings(crate::ui::settings::Page::Display);
                 return;
             }
-            "lumen:lumen-terminal" => {
+            "brackhorn:brackhorn-terminal" => {
                 crate::session::spawn(&self.config.terminal());
                 return;
             }
-            "lumen:lumen-files" => {
+            "brackhorn:brackhorn-files" => {
                 crate::session::spawn(&self.config.files());
                 return;
             }
-            exec if exec.starts_with("lumen:") => {
-                let bin = &exec["lumen:".len()..];
-                let path = crate::config::lumen_binary(bin).unwrap_or_else(|| bin.to_string());
+            exec if exec.starts_with("brackhorn:") => {
+                let bin = &exec["brackhorn:".len()..];
+                let path = crate::config::brackhorn_binary(bin).unwrap_or_else(|| bin.to_string());
                 crate::session::spawn(&path);
                 return;
             }
@@ -1462,11 +1462,11 @@ impl Lumen {
             }
             Hit::Network => {
                 self.ui.close_all();
-                self.open_single_instance("lumen-network");
+                self.open_single_instance("brackhorn-network");
             }
             Hit::Bluetooth => {
                 self.ui.close_all();
-                self.open_single_instance("lumen-bluetooth");
+                self.open_single_instance("brackhorn-bluetooth");
             }
             Hit::Tray(index) => {
                 self.ui.close_all();
@@ -1763,7 +1763,7 @@ fn binding(mods: &ModifiersState, raw: Keysym, config: &crate::config::Config) -
         return Some(Action::StopRecording);
     }
     if mods.ctrl && mods.shift && !mods.alt && !mods.logo && raw == K::Escape {
-        return Some(Action::Spawn("lumen-monitor".into()));
+        return Some(Action::Spawn("brackhorn-monitor".into()));
     }
     if mods.alt && !mods.logo && raw == K::Tab {
         return Some(if mods.shift { Action::SwitcherPrev } else { Action::SwitcherNext });

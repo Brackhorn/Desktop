@@ -1,8 +1,8 @@
 [workspace]
-members = [".", "apps/terminal", "apps/files", "apps/calculator", "apps/notepad", "apps/viewer", "apps/archives", "apps/videos", "apps/music", "apps/cadence", "apps/screenshot", "apps/picker", "apps/portal", "apps/bluetooth", "apps/network", "apps/monitor", "apps/recorder", "apps/gtk-theme", "crates/lumen-ui", "crates/lumen-app"]
+members = [".", "apps/terminal", "apps/files", "apps/calculator", "apps/notepad", "apps/viewer", "apps/archives", "apps/videos", "apps/music", "apps/cadence", "apps/screenshot", "apps/picker", "apps/portal", "apps/bluetooth", "apps/network", "apps/monitor", "apps/recorder", "apps/gtk-theme", "crates/brackhorn-ui", "crates/brackhorn-app"]
 
 [package]
-name = "lumen"
+name = "brackhorn"
 version = "0.1.0"
 edition = "2024"
 description = "A minimal Wayland desktop with Material You theming, VRR and HDR"
@@ -38,7 +38,7 @@ chrono = "0.4"
 async-channel = "2"
 zbus = { version = "5", default-features = false, features = ["blocking-api", "async-io"] }
 thiserror = "2"
-lumen-ui = { path = "crates/lumen-ui" }
+brackhorn-ui = { path = "crates/brackhorn-ui" }
 
 [dev-dependencies]
 wayland-client = "0.31"

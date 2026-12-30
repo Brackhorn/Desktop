@@ -1,4 +1,4 @@
-//! Lumen's login screen. Lumen runs it as the greetd greeter (`lumen --greeter`),
+//! Brackhorn's login screen. Brackhorn runs it as the greetd greeter (`brackhorn --greeter`),
 //! dressed in the same colours and wallpaper as the desktop of whoever last
 //! changed them, and talks to greetd over its JSON IPC to sign people in.
 
@@ -20,11 +20,11 @@ use super::{
     canvas::{Align, Canvas, Symbol, Weight},
     hash_of, solid,
 };
-use crate::{render::LumenElement, theme::Color};
+use crate::{render::BrackhornElement, theme::Color};
 
 /// Where the desktop leaves its theme for the greeter, and where the greeter
 /// remembers the last user and session.
-pub const SHARED_DIR: &str = "/var/lib/lumen";
+pub const SHARED_DIR: &str = "/var/lib/brackhorn";
 const LAST_FILE: &str = "greeter-last";
 
 const FIELD_W: f32 = 340.0;
@@ -94,7 +94,7 @@ impl Greeter {
         let session = sessions
             .iter()
             .position(|s| s.id == last_session)
-            .or_else(|| sessions.iter().position(|s| s.id == "lumen"))
+            .or_else(|| sessions.iter().position(|s| s.id == "brackhorn"))
             .unwrap_or(0);
         Greeter {
             users,
@@ -253,7 +253,7 @@ fn read_users() -> Vec<User> {
     users
 }
 
-/// Wayland sessions from the usual .desktop locations, Lumen first.
+/// Wayland sessions from the usual .desktop locations, Brackhorn first.
 fn read_sessions() -> Vec<SessionEntry> {
     let mut out: Vec<SessionEntry> = Vec::new();
     for dir in ["/usr/local/share/wayland-sessions", "/usr/share/wayland-sessions"] {
@@ -273,7 +273,7 @@ fn read_sessions() -> Vec<SessionEntry> {
             }
         }
     }
-    out.sort_by_key(|s| s.id != "lumen");
+    out.sort_by_key(|s| s.id != "brackhorn");
     out
 }
 
@@ -361,9 +361,9 @@ fn recv(stream: &mut UnixStream) -> Result<serde_json::Value, String> {
 
 fn sign_in(username: &str, password: &str, cmd: Vec<String>, env: Vec<String>) -> Result<(), String> {
     let Some(sock) = std::env::var_os("GREETD_SOCK") else {
-        // Not under greetd (nested testing): accept the password "lumen".
+        // Not under greetd (nested testing): accept the password "brackhorn".
         std::thread::sleep(Duration::from_millis(600));
-        return if password == "lumen" { Ok(()) } else { Err("Incorrect password".into()) };
+        return if password == "brackhorn" { Ok(()) } else { Err("Incorrect password".into()) };
     };
     let mut stream = UnixStream::connect(sock).map_err(|e| format!("Can't reach the login service: {e}"))?;
     send(&mut stream, &serde_json::json!({"type": "create_session", "username": username}))?;
@@ -510,7 +510,7 @@ impl Ui {
         output: Rectangle<i32, Logical>,
         scale: f64,
         hover: Option<GreetHit>,
-        out: &mut Vec<LumenElement>,
+        out: &mut Vec<BrackhornElement>,
     ) {
         let (w, h) = (output.size.w as f32, output.size.h as f32);
         let clock = chrono::Local::now();
@@ -719,19 +719,19 @@ mod tests {
     #[test]
     #[ignore = "writes optional prompt review images and reports raster timings"]
     fn review_layers() {
-        let directory = std::env::var_os("LUMEN_PROMPT_REVIEW_DIR").unwrap();
+        let directory = std::env::var_os("BRACKHORN_PROMPT_REVIEW_DIR").unwrap();
         let directory = std::path::Path::new(&directory);
         std::fs::create_dir_all(directory).unwrap();
         let mut ui = review_ui();
         let mut g = Greeter::new();
         g.users = vec![User { name: "test".into(), full_name: "Test user".into() }, User { name: "other".into(), full_name: "Other user".into() }];
         g.user = 0; g.session = 0;
-        g.sessions = vec![SessionEntry { id: "lumen".into(), name: "Lumen".into(), exec: vec![], desktop_names: "Lumen".into() }];
+        g.sessions = vec![SessionEntry { id: "brackhorn".into(), name: "Brackhorn".into(), exec: vec![], desktop_names: "Brackhorn".into() }];
         for (name, status) in [("idle", Status::Idle), ("busy", Status::Busy), ("error", Status::Error("Incorrect password".into()))] {
             g.status = status; g.password = "test".into();
             let mut image = resvg::tiny_skia::Pixmap::new(3840, 2160).unwrap();
             image.fill(resvg::tiny_skia::Color::from_rgba8(30, 35, 48, 255));
-            let sw = session_chip_w(&ui, "Lumen");
+            let sw = session_chip_w(&ui, "Brackhorn");
             for part in GreeterPart::ALL {
                 let rect = part.rect(1920.0, 1080.0, sw, g.users.len());
                 let c = ui.draw_greeter(&g, 1920.0, 1080.0, 2.0, "1:23", "Tuesday, October 27", (g.status == Status::Busy).then_some(2), None, part);
@@ -753,6 +753,6 @@ mod tests {
             split_exec("/usr/libexec/plasma-dbus-run-session-if-needed /usr/bin/startplasma-wayland %U"),
             vec!["/usr/libexec/plasma-dbus-run-session-if-needed", "/usr/bin/startplasma-wayland"]
         );
-        assert_eq!(split_exec(r#"sh -c "exec \"lumen\" --tty""#), vec!["sh", "-c", r#"exec "lumen" --tty"#]);
+        assert_eq!(split_exec(r#"sh -c "exec \"brackhorn\" --tty""#), vec!["sh", "-c", r#"exec "brackhorn" --tty"#]);
     }
 }

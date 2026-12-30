@@ -2,8 +2,8 @@
 Type=Application
 Name=Music
 Comment=Play music files
-Exec=lumen-music %f
-Icon=lumen-music
+Exec=brackhorn-music %f
+Icon=brackhorn-music
 Terminal=false
 Categories=AudioVideo;Audio;Player;
 Keywords=Music;Songs;Player;Audio;

@@ -7,7 +7,7 @@ use std::{
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
-use lumen_app::{Align, App, AppPalette, BTN_LEFT, Canvas, Color, Ctx, Fonts, KeyEvent, Keysym, Placement, Pointer, Symbol, Weight};
+use brackhorn_app::{Align, App, AppPalette, BTN_LEFT, Canvas, Color, Ctx, Fonts, KeyEvent, Keysym, Placement, Pointer, Symbol, Weight};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 enum Mode {
@@ -169,7 +169,7 @@ fn state_dir() -> PathBuf {
     std::env::var_os("XDG_STATE_HOME")
         .map(PathBuf::from)
         .unwrap_or_else(|| PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".local/state"))
-        .join("lumen")
+        .join("brackhorn")
 }
 
 fn screenshot_path() -> PathBuf {
@@ -210,15 +210,15 @@ fn response(text: &str, elapsed: Duration, selecting: bool) -> Response {
         Some("error") => Response::Error(text.lines().nth(1).filter(|line| !line.trim().is_empty()).unwrap_or("Unknown screenshot service error").into()),
         Some("selecting") => Response::Selecting,
         // Once acknowledged, drawing and reviewing have no arbitrary time limit.
-        _ if !selecting && elapsed >= Duration::from_secs(10) => Response::Error("No response from Lumen’s screenshot service. Try Capture again.".into()),
+        _ if !selecting && elapsed >= Duration::from_secs(10) => Response::Error("No response from Brackhorn’s screenshot service. Try Capture again.".into()),
         _ => Response::Waiting,
     }
 }
 
 fn native_command(executable: &Path, hit: Hit, path: &Path) -> Result<Command, String> {
     let (name, target) = match hit {
-        Hit::OpenImage => ("lumen-viewer", path),
-        Hit::OpenFolder => ("lumen-files", path.parent().ok_or("The image has no folder")?),
+        Hit::OpenImage => ("brackhorn-viewer", path),
+        Hit::OpenFolder => ("brackhorn-files", path.parent().ok_or("The image has no folder")?),
         _ => return Err("Not an open action".into()),
     };
     let sibling = executable.parent().ok_or("Cannot locate native apps")?.join(name);
@@ -405,7 +405,7 @@ impl Screenshot {
 }
 
 impl App for Screenshot {
-    fn app_id(&self) -> &'static str { "lumen-screenshot" }
+    fn app_id(&self) -> &'static str { "brackhorn-screenshot" }
     fn title(&self) -> String { "Screenshot".into() }
     fn initial_size(&self) -> (u32, u32) { (680, 760) }
     fn min_size(&self) -> (u32, u32) { (560, 680) }
@@ -506,8 +506,8 @@ impl App for Screenshot {
 }
 
 fn main() {
-    lumen_app::run(Screenshot {
-        palette: AppPalette::load(), fonts: lumen_app::fonts(), input: Input::default(),
+    brackhorn_app::run(Screenshot {
+        palette: AppPalette::load(), fonts: brackhorn_app::fonts(), input: Input::default(),
         status: "Ready. Select a mode, then choose Capture.".into(), error: false, pending: None, saved: None,
     });
 }
@@ -547,7 +547,7 @@ mod tests {
         input.pointer(press, 680.0, 760.0);
         input.pointer(Pointer::Leave, 680.0, 760.0);
         assert_eq!(input.pointer(release, 680.0, 760.0), None);
-        input.pointer(Pointer::Press { x: 30.0, y: 270.0, button: lumen_app::BTN_RIGHT }, 680.0, 760.0);
+        input.pointer(Pointer::Press { x: 30.0, y: 270.0, button: brackhorn_app::BTN_RIGHT }, 680.0, 760.0);
         assert_eq!(input.pointer(release, 680.0, 760.0), None);
         input.pointer(press, 680.0, 760.0);
         assert_eq!(input.pointer(release, 680.0, 760.0), Some(Hit::Capture));
@@ -627,12 +627,12 @@ mod tests {
         assert_eq!(Mode::ALL.map(Mode::protocol), ["selection", "window", "full"]);
         assert!(request_text(Path::new("relative.png"), Mode::Area).is_err());
         assert!(request_text(Path::new("/tmp/new\nline.png"), Mode::Area).is_err());
-        let exe = Path::new("/opt/Lumen Apps/lumen-screenshot");
+        let exe = Path::new("/opt/Brackhorn Apps/brackhorn-screenshot");
         let image = native_command(exe, Hit::OpenImage, path).unwrap();
-        assert_eq!(image.get_program(), "/opt/Lumen Apps/lumen-viewer");
+        assert_eq!(image.get_program(), "/opt/Brackhorn Apps/brackhorn-viewer");
         assert_eq!(image.get_args().collect::<Vec<_>>(), vec![path.as_os_str()]);
         let folder = native_command(exe, Hit::OpenFolder, path).unwrap();
-        assert_eq!(folder.get_program(), "/opt/Lumen Apps/lumen-files");
+        assert_eq!(folder.get_program(), "/opt/Brackhorn Apps/brackhorn-files");
         assert_eq!(folder.get_args().collect::<Vec<_>>(), vec![path.parent().unwrap().as_os_str()]);
     }
 }

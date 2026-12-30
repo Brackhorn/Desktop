@@ -19,10 +19,10 @@ mod ui;
 pub enum MenuCmd {}
 
 use std::{collections::{BTreeSet, HashMap}, ffi::CString, fs, io::Write, os::unix::ffi::OsStrExt, path::{Path, PathBuf}, sync::Arc, time::{Duration, Instant}};
-use lumen_app::{Align, App, AppPalette, BTN_LEFT, Canvas, Ctx, Fonts, KeyEvent, Keysym, Pointer, Symbol, Weight};
+use brackhorn_app::{Align, App, AppPalette, BTN_LEFT, Canvas, Ctx, Fonts, KeyEvent, Keysym, Pointer, Symbol, Weight};
 use smithay_client_toolkit::reexports::calloop::channel;
 use tiny_skia::Pixmap;
-use lumen_app::Editor;
+use brackhorn_app::Editor;
 use model::{Entry, SortBy};
 use protocol::{Request, Response};
 use ui::{Hit, SideItem, ViewMode};
@@ -109,7 +109,7 @@ impl Picker {
         let name = (request.save && !request.directory).then(|| Editor::stem_selected(suggested.clone()));
         let raw_name = Some(std::ffi::OsStr::from_bytes(&request.name).to_owned());
         let mut picker = Self {
-            palette: AppPalette::load(), fonts: lumen_app::fonts(), request, folder,
+            palette: AppPalette::load(), fonts: brackhorn_app::fonts(), request, folder,
             entries: Vec::new(), selected: BTreeSet::new(), focus: None, anchor: None,
             scroll: 0.0, hidden: false, location: None, search: None, query: String::new(),
             error: String::new(), last_click: None, mime_globs, mode: ViewMode::Grid,
@@ -518,7 +518,7 @@ impl Picker {
 }
 
 impl App for Picker {
-    fn app_id(&self) -> &'static str { "lumen-picker" }
+    fn app_id(&self) -> &'static str { "brackhorn-picker" }
     fn title(&self) -> String { if self.request.title.is_empty() { if self.request.save { "Save file".into() } else { "Choose a file".into() } } else { self.request.title.clone() } }
     fn initial_size(&self) -> (u32,u32) { (1060, 720) }
     fn min_size(&self) -> (u32,u32) { (720, 460) }
@@ -666,9 +666,9 @@ fn main() {
             Some(r) => r, None => { eprintln!("Invalid picker request"); std::process::exit(2); }
         },
         None => Request { title: "Choose a file".into(), accept_label: "Open".into(), ..Request::default() },
-        _ => { eprintln!("Usage: lumen-picker [--request JSON]"); std::process::exit(2); }
+        _ => { eprintln!("Usage: brackhorn-picker [--request JSON]"); std::process::exit(2); }
     };
-    lumen_app::run(Picker::new(request));
+    brackhorn_app::run(Picker::new(request));
 }
 
 #[cfg(test)]

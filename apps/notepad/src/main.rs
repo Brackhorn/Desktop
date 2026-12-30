@@ -1,10 +1,10 @@
-//! Lumen Notepad: a simple plain text editor with word wrap, undo, and
-//! protection against losing unsaved work. `lumen-notepad [FILE]`.
+//! Brackhorn Notepad: a simple plain text editor with word wrap, undo, and
+//! protection against losing unsaved work. `brackhorn-notepad [FILE]`.
 
 mod buffer;
 
 use buffer::{Buffer, Kind};
-use lumen_app::{Align, App, AppPalette, BTN_LEFT, Canvas, Ctx, Editor, Fonts, KeyEvent, Keysym, Pointer, Weight};
+use brackhorn_app::{Align, App, AppPalette, BTN_LEFT, Canvas, Ctx, Editor, Fonts, KeyEvent, Keysym, Pointer, Weight};
 use std::{borrow::Cow, collections::HashMap, ops::Range, os::unix::{ffi::{OsStrExt, OsStringExt}}, path::{Path, PathBuf}, process::Command, sync::Arc, time::{Duration, Instant}};
 
 const SIZE: f32 = 14.0;
@@ -93,7 +93,7 @@ fn pick(title: &str, accept: &str, directory: bool, folder: &Path) -> Result<Opt
         "title": title, "accept_label": accept, "multiple": false, "directory": directory,
         "folder": folder.as_os_str().as_bytes(), "filters": filters, "filter": 0,
     });
-    let output = Command::new("lumen-picker").arg("--request").arg(request.to_string()).output()
+    let output = Command::new("brackhorn-picker").arg("--request").arg(request.to_string()).output()
         .map_err(|e| format!("Could not open the file chooser: {e}"))?;
     if !output.status.success() { return Ok(None); }
     let value: serde_json::Value = serde_json::from_slice(&output.stdout).map_err(|e| e.to_string())?;
@@ -108,7 +108,7 @@ fn view_h(h: f32) -> f32 { (h - TOP - STATUS).max(LINE) }
 impl Notepad {
     fn new(initial: Option<PathBuf>) -> Self {
         Self {
-            palette: AppPalette::load(), fonts: lumen_app::fonts(), buffer: Buffer::new(String::new()), path: None,
+            palette: AppPalette::load(), fonts: brackhorn_app::fonts(), buffer: Buffer::new(String::new()), path: None,
             saved: String::new(), modified: false, crlf: false, bom: false, rows: vec![0..0], rows_width: 0.0,
             rows_stale: true, advances: HashMap::new(), scroll: 0.0, desired_x: None, prompt: Prompt::None,
             picking: false, hover: None, drag: Drag::None, last_click: None, message: None, initial,
@@ -477,7 +477,7 @@ impl Notepad {
 
 impl App for Notepad {
     fn palette_changed(&mut self, palette: AppPalette) { self.palette = palette; }
-    fn app_id(&self) -> &'static str { "lumen-notepad" }
+    fn app_id(&self) -> &'static str { "brackhorn-notepad" }
     fn title(&self) -> String { self.window_title() }
     fn initial_size(&self) -> (u32, u32) { (760, 560) }
     fn min_size(&self) -> (u32, u32) { (420, 240) }
@@ -694,5 +694,5 @@ impl App for Notepad {
 }
 
 fn main() {
-    lumen_app::run(Notepad::new(std::env::args_os().nth(1).map(PathBuf::from)));
+    brackhorn_app::run(Notepad::new(std::env::args_os().nth(1).map(PathBuf::from)));
 }

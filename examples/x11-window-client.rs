@@ -2,7 +2,7 @@
 use std::{error::Error, time::Duration};
 use smithay::reexports::x11rb::{self, connection::Connection, protocol::{Event, xproto::*}, wrapper::ConnectionExt as _};
 fn main() -> Result<(), Box<dyn Error>> {
-    assert!(std::env::var_os("LUMEN_TEST_X11_WINDOWS").is_some());
+    assert!(std::env::var_os("BRACKHORN_TEST_X11_WINDOWS").is_some());
     let (conn, screen) = x11rb::connect(None)?;
     let root = &conn.setup().roots[screen];
     let atom = |name: &str| -> Result<u32, Box<dyn Error>> { Ok(conn.intern_atom(false, name.as_bytes())?.reply()?.atom) };
@@ -25,7 +25,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     }
     // Native Steam games need not identify themselves as steam_app_<id>.
     conn.change_property8(PropMode::REPLACE, main, AtomEnum::WM_CLASS, AtomEnum::STRING, b"geometry-fixture\0Arctic Eggs\0")?;
-    let game_id = std::env::var("LUMEN_TEST_STEAM_ID").ok().and_then(|s| s.parse::<u32>().ok()).unwrap_or(4294967);
+    let game_id = std::env::var("BRACKHORN_TEST_STEAM_ID").ok().and_then(|s| s.parse::<u32>().ok()).unwrap_or(4294967);
     conn.change_property32(PropMode::REPLACE, main, atom("STEAM_GAME")?, AtomEnum::CARDINAL, &[game_id])?;
     let mut icon = vec![32, 32]; icon.extend([0xff12ab34; 32 * 32]);
     conn.change_property32(PropMode::REPLACE, main, atom("_NET_WM_ICON")?, AtomEnum::CARDINAL, &icon)?;
@@ -47,7 +47,7 @@ fn main() -> Result<(), Box<dyn Error>> {
                 Event::ButtonPress(e) if e.event == main => {
                     let ok = (i32::from(e.event_x) - (i32::from(size.0) - 40)).abs() <= 3
                         && (i32::from(e.event_y) - 40).abs() <= 3;
-                    std::fs::write(std::env::var("LUMEN_X11_CLICK_RESULT")?, if ok { "passed" } else { "failed" })?;
+                    std::fs::write(std::env::var("BRACKHORN_X11_CLICK_RESULT")?, if ok { "passed" } else { "failed" })?;
                     eprintln!("X11 CSD click: passed={ok} x={} y={} size={size:?}", e.event_x, e.event_y);
                 }
                 Event::ButtonPress(e) => eprintln!("other X11 click window={} main={main} x={} y={}", e.event, e.event_x, e.event_y),

@@ -2,7 +2,7 @@
 Type=Application
 Name=Network Manager
 Comment=Manage Wi-Fi connections
-Exec=lumen-network
+Exec=brackhorn-network
 Icon=network-wireless
 Terminal=false
 Categories=Settings;Network;

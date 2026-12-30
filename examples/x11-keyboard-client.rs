@@ -2,12 +2,12 @@
 use std::{error::Error, time::Duration};
 use smithay::reexports::x11rb::{self, connection::Connection, protocol::{Event, xproto::*}, wrapper::ConnectionExt as _};
 fn main() -> Result<(), Box<dyn Error>> {
-    assert_eq!(std::env::var("LUMEN_TEST_KEYBOARD").as_deref(), Ok("x11"));
+    assert_eq!(std::env::var("BRACKHORN_TEST_KEYBOARD").as_deref(), Ok("x11"));
     let (conn, screen) = x11rb::connect(None)?;
     let root = &conn.setup().roots[screen];
     let atom = |name: &str| -> Result<u32, Box<dyn Error>> { Ok(conn.intern_atom(false, name.as_bytes())?.reply()?.atom) };
     let mut windows = vec![];
-    for title in ["Lumen keyboard desktop", "Lumen keyboard game"] {
+    for title in ["Brackhorn keyboard desktop", "Brackhorn keyboard game"] {
         let w = conn.generate_id()?;
         conn.create_window(root.root_depth, w, root.root, 0, 0, 480, 320, 0, WindowClass::INPUT_OUTPUT, 0,
             &CreateWindowAux::new().background_pixel(0x346080).event_mask(EventMask::EXPOSURE | EventMask::KEY_PRESS | EventMask::KEY_RELEASE | EventMask::FOCUS_CHANGE))?;

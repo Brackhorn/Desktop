@@ -1,4 +1,4 @@
-# Lumen configuration. Changes apply on next login (or restart of the nested window).
+# Brackhorn configuration. Changes apply on next login (or restart of the nested window).
 
 workspaces = 4
 
@@ -14,9 +14,9 @@ xwayland_native_scaling = true
 [appearance]
 # The Material You palette is generated from the wallpaper unless `accent` is set.
 # wallpaper = "~/Pictures/wallpaper.jpg"
-accent = "#FFB900"
+accent = "#F7630C"
 scheme = "tonal-spot"   # tonal-spot, vibrant, expressive, neutral, fidelity, content, monochrome
-dark = false
+dark = true
 animations = true       # window, menu and workspace animations
 corner_radius = 12
 cursor_theme = "Adwaita" # GNOME's default; other installed XCursor themes also work

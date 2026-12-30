@@ -12,7 +12,7 @@ use super::{
     canvas::{Align, Canvas, Symbol, Weight},
     hash_of, solid,
 };
-use crate::{polkit_agent::AuthRequest, render::LumenElement, theme::Color};
+use crate::{polkit_agent::AuthRequest, render::BrackhornElement, theme::Color};
 
 const CARD_W: f32 = 440.0;
 const CARD_H: f32 = 300.0;
@@ -112,7 +112,7 @@ impl Ui {
         output: Rectangle<i32, Logical>,
         scale: f64,
         hover: Option<AuthHit>,
-        out: &mut Vec<LumenElement>,
+        out: &mut Vec<BrackhornElement>,
     ) {
         let shake = dialog
             .error_at
@@ -246,7 +246,7 @@ mod tests {
         let canvas = ui.draw_auth(&d, 2.0, None, AuthPart::Field);
         assert_eq!(canvas.physical_size(), (784, 160));
         assert!(canvas.pixmap.width() * canvas.pixmap.height() < 3840 * 2160 / 10);
-        if let Some(directory) = std::env::var_os("LUMEN_PROMPT_REVIEW_DIR") {
+        if let Some(directory) = std::env::var_os("BRACKHORN_PROMPT_REVIEW_DIR") {
             std::fs::create_dir_all(&directory).unwrap();
             let mut image = ui.draw_auth(&d, 2.0, None, AuthPart::Card).pixmap;
             for part in [AuthPart::Field, AuthPart::Buttons] {

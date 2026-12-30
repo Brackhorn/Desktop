@@ -222,7 +222,7 @@ impl IconLoader {
         self.drain_warmed();
         let key = (name.to_string(), px);
         if !self.cache.contains_key(&key) {
-            let pixmap = if let Some(builtin) = name.strip_prefix("lumen:") {
+            let pixmap = if let Some(builtin) = name.strip_prefix("brackhorn:") {
                 builtin_icon(builtin, px)
             } else {
                 self.find(name).and_then(|path| rasterize(&path, px))
@@ -331,7 +331,7 @@ fn area_resize(src: &Pixmap, w: u32, h: u32) -> Option<Pixmap> {
     Some(out)
 }
 
-/// Icons for Lumen's own apps, drawn rather than loaded from a theme.
+/// Icons for Brackhorn's own apps, drawn rather than loaded from a theme.
 fn builtin_icon(name: &str, px: u32) -> Option<Pixmap> {
     use resvg::tiny_skia::{FillRule, LineCap, LineJoin, Paint, PathBuilder, Stroke, Transform};
     let mut pm = Pixmap::new(px, px)?;
@@ -340,7 +340,7 @@ fn builtin_icon(name: &str, px: u32) -> Option<Pixmap> {
     let mut paint = Paint::default();
     paint.anti_alias = true;
     let rounded = |x: f32, y: f32, w: f32, h: f32, r: f32| crate::ui::canvas::rounded_rect_path(x, y, w, h, r);
-    match name.trim_start_matches("lumen-") {
+    match name.trim_start_matches("brackhorn-") {
         "monitor" => {
             paint.set_color_rgba8(0x00, 0x78, 0xd7, 255);
             pm.fill_path(&rounded(4.0, 7.0, 40.0, 29.0, 3.0)?, &paint, FillRule::Winding, t, None);
@@ -356,7 +356,7 @@ fn builtin_icon(name: &str, px: u32) -> Option<Pixmap> {
             pm.stroke_path(&path.finish()?, &paint, &Stroke { width: 2.5, line_cap: LineCap::Round, line_join: LineJoin::Round, ..Stroke::default() }, t, None);
         }
         "network" | "bluetooth" => {
-            let bluetooth = name.trim_start_matches("lumen-") == "bluetooth";
+            let bluetooth = name.trim_start_matches("brackhorn-") == "bluetooth";
             if bluetooth { paint.set_color_rgba8(0x08, 0x74, 0xd0, 255); }
             else { paint.set_color_rgba8(0x00, 0x80, 0x80, 255); }
             pm.fill_path(&rounded(4.0, 4.0, 40.0, 40.0, 10.0)?, &paint, FillRule::Winding, t, None);

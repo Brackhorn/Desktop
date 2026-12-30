@@ -491,7 +491,7 @@ mod tests {
 
     #[test]
     fn roundtrip_formats() {
-        let dir = std::env::temp_dir().join(format!("lumen-archives-test-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("brackhorn-archives-test-{}", std::process::id()));
         let src = dir.join("src");
         std::fs::create_dir_all(src.join("sub")).unwrap();
         std::fs::write(src.join("a.txt"), b"hello").unwrap();

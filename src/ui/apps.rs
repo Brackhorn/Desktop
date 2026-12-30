@@ -117,34 +117,34 @@ pub fn clean_exec(exec: &str) -> String {
     out.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-/// Lumen's own apps, always present in the start menu.
+/// Brackhorn's own apps, always present in the start menu.
 fn builtin() -> Vec<App> {
     let app = |id: &str, name: &str, generic: &str, keywords: &[&str]| App {
         id: id.into(),
         name: name.into(),
         generic_name: Some(generic.into()),
         keywords: keywords.iter().map(|k| k.to_string()).collect(),
-        exec: format!("lumen:{id}"),
-        icon: Some(format!("lumen:{id}")),
+        exec: format!("brackhorn:{id}"),
+        icon: Some(format!("brackhorn:{id}")),
         terminal: false,
         wm_class: Some(id.into()),
     };
     vec![
-        app("lumen-terminal", "Lumen Terminal", "Terminal", &["terminal", "shell", "console", "command"]),
-        app("lumen-files", "Files", "File manager", &["files", "folders", "explorer", "browse"]),
-        app("lumen-calculator", "Calculator", "Calculator", &["calculator", "math", "calc"]),
-        app("lumen-notepad", "Notepad", "Text editor", &["notepad", "text", "editor", "notes", "write"]),
-        app("lumen-viewer", "Photos", "Image and PDF viewer", &["photos", "images", "pictures", "pdf", "viewer"]),
-        app("lumen-videos", "Videos", "Video player", &["videos", "movies", "player", "media"]),
-        app("lumen-music", "Music", "Music player", &["music", "audio", "songs", "player", "mp3"]),
-        app("lumen-cadence", "Cadence", "Music streaming", &["cadence", "music", "spotify", "youtube", "stream", "playlist"]),
-        app("lumen-archives", "Archives", "Archive manager", &["archive", "zip", "tar", "extract", "compress", "7z"]),
-        app("lumen-screenshot", "Screenshot", "Capture your screen", &["screenshot", "capture", "screen", "snip"]),
-        app("lumen-recorder", "Recorder", "Desktop video recorder", &["record", "screen", "capture", "webm", "video"]),
-        app("lumen-monitor", "Task Manager", "System monitor", &["task", "manager", "monitor", "processes", "cpu", "memory", "performance"]),
-        app("lumen-network", "Network", "Wi-Fi and network connections", &["network", "wifi", "wi-fi", "internet", "wireless"]),
-        app("lumen-bluetooth", "Bluetooth", "Bluetooth devices", &["bluetooth", "pair", "headphones", "wireless"]),
-        app("lumen-settings", "Settings", "Lumen Settings", &["settings", "display", "hdr", "vrr", "wallpaper", "theme"]),
+        app("brackhorn-terminal", "Brackhorn Terminal", "Terminal", &["terminal", "shell", "console", "command"]),
+        app("brackhorn-files", "Files", "File manager", &["files", "folders", "explorer", "browse"]),
+        app("brackhorn-calculator", "Calculator", "Calculator", &["calculator", "math", "calc"]),
+        app("brackhorn-notepad", "Notepad", "Text editor", &["notepad", "text", "editor", "notes", "write"]),
+        app("brackhorn-viewer", "Photos", "Image and PDF viewer", &["photos", "images", "pictures", "pdf", "viewer"]),
+        app("brackhorn-videos", "Videos", "Video player", &["videos", "movies", "player", "media"]),
+        app("brackhorn-music", "Music", "Music player", &["music", "audio", "songs", "player", "mp3"]),
+        app("brackhorn-cadence", "Cadence", "Music streaming", &["cadence", "music", "spotify", "youtube", "stream", "playlist"]),
+        app("brackhorn-archives", "Archives", "Archive manager", &["archive", "zip", "tar", "extract", "compress", "7z"]),
+        app("brackhorn-screenshot", "Screenshot", "Capture your screen", &["screenshot", "capture", "screen", "snip"]),
+        app("brackhorn-recorder", "Recorder", "Desktop video recorder", &["record", "screen", "capture", "webm", "video"]),
+        app("brackhorn-monitor", "Task Manager", "System monitor", &["task", "manager", "monitor", "processes", "cpu", "memory", "performance"]),
+        app("brackhorn-network", "Network", "Wi-Fi and network connections", &["network", "wifi", "wi-fi", "internet", "wireless"]),
+        app("brackhorn-bluetooth", "Bluetooth", "Bluetooth devices", &["bluetooth", "pair", "headphones", "wireless"]),
+        app("brackhorn-settings", "Settings", "Brackhorn Settings", &["settings", "display", "hdr", "vrr", "wallpaper", "theme"]),
     ]
 }
 
@@ -210,7 +210,7 @@ pub fn discover() -> Vec<App> {
                 if not.iter().any(|d| desktops.contains(d)) {
                     continue;
                 }
-                // Lumen is self-contained: KDE's apps and helpers stay out of the menu.
+                // Brackhorn is self-contained: KDE's apps and helpers stay out of the menu.
                 if is_kde(&id, &list("Categories"), &only) {
                     continue;
                 }
@@ -237,7 +237,7 @@ pub fn discover() -> Vec<App> {
 
 // Native entries have canonical ids and built-in launch handling. Installed
 // .desktop files register those same apps for other desktops, not extra menu
-// entries inside Lumen. Keep the built-in metadata and merge by identity.
+// entries inside Brackhorn. Keep the built-in metadata and merge by identity.
 fn merge_builtin(apps: &mut Vec<App>) {
     let native = builtin();
     apps.retain(|app| !native.iter().any(|builtin| builtin.id == app.id));

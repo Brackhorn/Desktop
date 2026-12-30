@@ -8,7 +8,7 @@ const VLC: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24
 
 const STICKIES: &str = r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path fill="#fff" fill-rule="evenodd" d="M5 3h14a2 2 0 0 1 2 2v9.5L14.5 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zm2 4.5v1.8h10V7.5zm0 4v1.8h10v-1.8zm0 4v1.8h5v-1.8zM14.5 21v-4.5a2 2 0 0 1 2-2H21z"/></svg>"##;
 
-/// The glyph drawn for the tray item with this icon name or app id, if Lumen has one.
+/// The glyph drawn for the tray item with this icon name or app id, if Brackhorn has one.
 pub fn svg_for(name: &str) -> Option<&'static str> {
     let stem = name.rsplit('/').next().unwrap_or(name);
     let stem = stem.split('.').filter(|part| !matches!(*part, "svg" | "png")).last().unwrap_or(stem);

@@ -303,7 +303,7 @@ static INTER_REGULAR: &[u8] = include_bytes!("../../../assets/fonts/Inter-Regula
 static INTER_MEDIUM: &[u8] = include_bytes!("../../../assets/fonts/Inter-Medium.ttf");
 
 impl Fonts {
-    /// Lumen ships its own typeface (Inter); a configured font family overrides it.
+    /// Brackhorn ships its own typeface (Inter); a configured font family overrides it.
     pub fn load(preferred: Option<&str>) -> Arc<Fonts> {
         let embedded = || {
             Fonts::new(
@@ -464,7 +464,7 @@ impl Canvas {
         }
     }
 
-    /// Shared Lumen slider used by shell flyouts and Settings.
+    /// Shared Brackhorn slider used by shell flyouts and Settings.
     /// `y` is the vertical center; `value` is clamped to 0..1.
     pub fn slider(&mut self, x: f32, y: f32, width: f32, value: f32, active: Color, inactive: Color, thumb: Color) {
         let value = value.clamp(0.0, 1.0);
@@ -1145,10 +1145,35 @@ impl Canvas {
                 self.circle(x, y, 2.0 * u, color);
             }
             Symbol::Start => {
-                // Four panes, a neutral start glyph.
-                for (gx, gy) in [(4.0, 4.0), (13.0, 4.0), (4.0, 13.0), (13.0, 13.0)] {
-                    let (x, y) = p(gx, gy);
-                    self.rounded_rect(x, y, 7.5 * u, 7.5 * u, 1.5 * u, color);
+                // The Brackhorn: a horned head, front on. One half, then the other, on a 200 by 200 grid.
+                for mirror in [false, true] {
+                    let at = |x: f32, y: f32| {
+                        let x = if mirror { 200.0 - x } else { x };
+                        p(x * 0.144 - 2.4, y * 0.144 - 1.4)
+                    };
+                    let mut path = PathBuilder::new();
+                    let (x, y) = at(78.0, 84.0);
+                    path.move_to(x, y);
+                    for [a, b, c, d, e, f] in [
+                        [50.0, 88.0, 24.0, 72.0, 18.0, 38.0],
+                        [17.0, 28.0, 20.0, 18.0, 26.0, 10.0],
+                        [28.0, 36.0, 42.0, 54.0, 66.0, 58.0],
+                        [76.0, 60.0, 84.0, 62.0, 90.0, 66.0],
+                    ] {
+                        let ((x1, y1), (x2, y2), (x, y)) = (at(a, b), at(c, d), at(e, f));
+                        path.cubic_to(x1, y1, x2, y2, x, y);
+                    }
+                    path.close();
+                    let (x, y) = at(97.0, 66.0);
+                    path.move_to(x, y);
+                    for (x, y) in [(72.0, 78.0), (50.0, 96.0), (70.0, 106.0), (78.0, 134.0), (88.0, 164.0), (97.0, 176.0)] {
+                        let (x, y) = at(x, y);
+                        path.line_to(x, y);
+                    }
+                    path.close();
+                    if let Some(path) = path.finish() {
+                        self.fill_path(&path, color);
+                    }
                 }
             }
             Symbol::TaskView => {
@@ -1451,7 +1476,7 @@ mod bench {
         }
     }
 
-    /// `cargo test -p lumen-ui --release -- --nocapture text_speed`
+    /// `cargo test -p brackhorn-ui --release -- --nocapture text_speed`
     #[test]
     fn text_speed() {
         let fonts = Fonts::load(None);
@@ -1529,7 +1554,7 @@ mod fallback_tests {
         }
         // Variation selectors take no room and draw nothing.
         assert_eq!(Canvas::text_width(&fonts, "a\u{fe0f}", 14.0, Weight::Regular), Canvas::text_width(&fonts, "a", 14.0, Weight::Regular));
-        if let Ok(path) = std::env::var("LUMEN_FALLBACK_PNG") {
+        if let Ok(path) = std::env::var("BRACKHORN_FALLBACK_PNG") {
             let mut c = Canvas::new(520.0, 120.0, 1.5);
             c.clear(Color::rgba(1.0, 1.0, 1.0, 1.0));
             let black = Color::rgba(0.0, 0.0, 0.0, 1.0);

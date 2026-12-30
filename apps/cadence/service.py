@@ -438,7 +438,7 @@ YDL_OPTS = {
     "format": "bestaudio/best",
     "skip_download": True,
     "noplaylist": True,
-    "cachedir": os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache"), "lumen-cadence/yt-dlp"),
+    "cachedir": os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache"), "brackhorn-cadence/yt-dlp"),
 }
 COOKIES = None  # a --cookies-from-browser spec, set by the app
 # After YouTube has asked for a sign-in, go straight to the signed-in way for a while.
@@ -734,7 +734,7 @@ def op_prefetch(req):
 
 # ------------------------------------------------------------- audio cache
 
-AUDIO_DIR = os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache"), "lumen-cadence/audio")
+AUDIO_DIR = os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache"), "brackhorn-cadence/audio")
 AUDIO_BUDGET = 4 * 1024 ** 3
 AUDIO_EXTS = ("webm", "m4a", "opus", "mp4", "mp3", "ogg")
 # Songs about to play come first; the library fills in slowly behind them.
@@ -824,7 +824,7 @@ def op_cache(req):
 # once and joins the stream behind them, so nothing has to load first. Getting
 # one also leaves the song's stream looked up and ready for that click.
 
-INTRO_DIR = os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache"), "lumen-cadence/intro")
+INTRO_DIR = os.path.join(os.environ.get("XDG_CACHE_HOME") or os.path.expanduser("~/.cache"), "brackhorn-cadence/intro")
 INTRO_SECONDS = 10.5  # a little over what the app plays from it (10 s)
 INTRO_BUDGET = 400 * 1024 ** 2
 # Songs on screen come first; the library fills in slowly behind them.

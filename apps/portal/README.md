@@ -1,6 +1,6 @@
-# Lumen file chooser portal
+# Brackhorn file chooser portal
 
-Lumen implements native `OpenFile` with browsing, a location field, scrolling,
+Brackhorn implements native `OpenFile` with browsing, a location field, scrolling,
 single/multiple file or directory selection, hidden files, thumbnail previews,
 glob filters and MIME filters. Each request has its own child process and pipe.
 Escape/window close cancels immediately; frontend `Request.Close` kills and reaps
@@ -8,7 +8,7 @@ that request's picker. Filenames remain raw Unix bytes through IPC and become
 percent-encoded `file://` URIs at the portal boundary.
 
 `SaveFile`, `SaveFiles`, and open requests containing application-specific
-`choices` are delegated to **xdg-desktop-portal-gtk**. Lumen forwards the original
+`choices` are delegated to **xdg-desktop-portal-gtk**. Brackhorn forwards the original
 options and results and bridges `Request.Close` to GTK's request object. This
 requires the GTK backend to be installed. The chooser never creates or overwrites
 the selected destination itself. Saving uses GTK UI, not the native picker.
@@ -18,9 +18,9 @@ the selected destination itself. Saving uses GTK UI, not the native picker.
 The [installer](../../tools/install.sh) supports `--portal-only --no-build` to
 install just the two existing release binaries and their registration files.
 It honors `XDG_DATA_HOME` and `XDG_CONFIG_HOME`, writes the user D-Bus activation
-service and `lumen.portal`, and selects it only in `lumen-portals.conf`. It does
+service and `brackhorn.portal`, and selects it only in `brackhorn-portals.conf`. It does
 not overwrite other desktops' config. Only the exact global override generated
-by the old Lumen installer is removed during migration.
+by the old Brackhorn installer is removed during migration.
 
 The installed xdg-desktop-portal 1.22.1 was verified to discover this user data
 path without `XDG_DESKTOP_PORTAL_DIR`. Older portal frontend versions were not
@@ -28,17 +28,17 @@ tested. Backend activation locates the picker beside its executable rather than
 relying on D-Bus's PATH.
 
 [Session startup](../../src/session.rs) exports the installed application PATH,
-Wayland socket, desktop and XDG paths before invoking `lumen-portal
+Wayland socket, desktop and XDG paths before invoking `brackhorn-portal
 --start-frontend`. The helper first requests normal D-Bus activation. If that
 fails (including an inactive `graphical-session.target` Requisite), it execs the
 frontend directly, without `--replace`. `setpriv --pdeathsig TERM` ties this
-direct fallback to Lumen's lifetime. It does not start/stop the shared graphical
+direct fallback to Brackhorn's lifetime. It does not start/stop the shared graphical
 target or replace another session's active portal.
 
 Installing binaries does **not** refresh already running daemons. Verify the
 backend bus owner's executable and outstanding requests before refreshing an old
 backend. A backend-only refresh suffices when the frontend already routes to
-Lumen; do not restart other portals or the compositor without separate evidence.
+Brackhorn; do not restart other portals or the compositor without separate evidence.
 The backend now holds a connection to its original Wayland display and releases
 its bus name when that display disconnects, including after D-Bus activation.
 It never replaces another live backend. No host daemon refresh is performed by
@@ -47,12 +47,12 @@ the installer or tests.
 ## Verification
 
 ```sh
-cargo test -p lumen-portal -p lumen-picker
-cargo build -p lumen-portal -p lumen-picker
+cargo test -p brackhorn-portal -p brackhorn-picker
+cargo build -p brackhorn-portal -p brackhorn-picker
 python3 apps/portal/tests/integration.py
-LUMEN_TEST_DIRECT_START=1 python3 apps/portal/tests/integration.py
-LUMEN_TEST_BROWSER=1 LUMEN_TEST_DIRECT_START=1 python3 apps/portal/tests/integration.py
-LUMEN_TEST_FLATPAK=1 LUMEN_TEST_DIRECT_START=1 python3 apps/portal/tests/integration.py
+BRACKHORN_TEST_DIRECT_START=1 python3 apps/portal/tests/integration.py
+BRACKHORN_TEST_BROWSER=1 BRACKHORN_TEST_DIRECT_START=1 python3 apps/portal/tests/integration.py
+BRACKHORN_TEST_FLATPAK=1 BRACKHORN_TEST_DIRECT_START=1 python3 apps/portal/tests/integration.py
 python3 apps/portal/tests/live.py
 ```
 
@@ -76,12 +76,12 @@ The optional [browser smoke test](tests/browser.py) uses an installed Chromium
 binary with a disposable profile and local HTML file input. CDP opens the input;
 real keyboard input selects a file through the native picker; the page must
 receive `upload.txt`. This test uses `--no-sandbox` on the isolated test profile,
-not a production browser session. `LUMEN_TEST_CHROMIUM` overrides the binary path.
-`LUMEN_TEST_FLATPAK=1` instead launches the installed system Chromium Flatpak
+not a production browser session. `BRACKHORN_TEST_CHROMIUM` overrides the binary path.
+`BRACKHORN_TEST_FLATPAK=1` instead launches the installed system Chromium Flatpak
 with its sandbox enabled and a disposable profile. Only the profile and HTML
 page are shared; the native picker selects an unshared host fixture. Assertions
 require a document-portal URI and that the browser reads the fixture's contents.
-`LUMEN_TEST_BUILD_DIR` selects an alternative binary directory (e.g. release).
+`BRACKHORN_TEST_BUILD_DIR` selects an alternative binary directory (e.g. release).
 
 The [live routing smoke](tests/live.py) briefly shows a disposable Flatpak browser
 and picker on the current desktop. It verifies that the current backend owns the

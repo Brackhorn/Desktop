@@ -11,6 +11,6 @@ fn main() {
     build
         .file("src/decoder.c")
         .warnings(true)
-        .compile("lumen_video_decoder");
+        .compile("brackhorn_video_decoder");
     println!("cargo:rerun-if-changed=src/decoder.c");
 }

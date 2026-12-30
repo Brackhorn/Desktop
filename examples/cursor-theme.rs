@@ -1,4 +1,4 @@
-//! Export the original Lumen XCursor theme and an optional contact sheet.
+//! Export the original Brackhorn XCursor theme and an optional contact sheet.
 //! cargo run --example cursor-theme -- OUTPUT_DIRECTORY [CONTACT_SHEET.png]
 #[path = "../src/cursor/theme.rs"]
 mod theme;
@@ -19,7 +19,7 @@ fn contact_sheet(path: &std::path::Path) -> Result<(), Box<dyn std::error::Error
     let mut content = String::new();
     for (panel, (bg, fg)) in [("#eeeeee", "#202020"), ("#202020", "#eeeeee")].into_iter().enumerate() {
         let offset = panel * 500;
-        content.push_str(&format!(r##"<rect x="0" y="{offset}" width="1008" height="500" fill="{bg}"/><text x="24" y="{}" fill="{fg}" font-size="19">Lumen — original rounded monochrome cursors · 24 / 48 px</text>"##, offset + 30));
+        content.push_str(&format!(r##"<rect x="0" y="{offset}" width="1008" height="500" fill="{bg}"/><text x="24" y="{}" fill="{fg}" font-size="19">Brackhorn — original rounded monochrome cursors · 24 / 48 px</text>"##, offset + 30));
         for (index, icon) in theme::ICONS.iter().enumerate() {
             let x = 18 + index % 6 * 166;
             let y = offset + 52 + index / 6 * 74;

@@ -27,7 +27,7 @@ static int interrupted(void *opaque) {
 static void message(char *buffer, size_t len, int code) {
     if (len) av_strerror(code, buffer, len);
 }
-void lumen_decoder_close(Decoder *d) {
+void brackhorn_decoder_close(Decoder *d) {
     if (!d) return;
     sws_freeContext(d->scaler);
     av_frame_free(&d->frame);
@@ -36,12 +36,12 @@ void lumen_decoder_close(Decoder *d) {
     avformat_close_input(&d->format);
     free(d);
 }
-Decoder *lumen_decoder_open(const char *path, Cancel cancel, void *data, char *error, size_t len) {
+Decoder *brackhorn_decoder_open(const char *path, Cancel cancel, void *data, char *error, size_t len) {
     Decoder *d = calloc(1, sizeof(*d));
     if (!d) { message(error,len,AVERROR(ENOMEM)); return NULL; }
     d->cancel=cancel; d->cancel_data=data;
     d->format=avformat_alloc_context();
-    if (!d->format) { lumen_decoder_close(d); message(error,len,AVERROR(ENOMEM)); return NULL; }
+    if (!d->format) { brackhorn_decoder_close(d); message(error,len,AVERROR(ENOMEM)); return NULL; }
     d->format->interrupt_callback=(AVIOInterruptCB){interrupted,d};
     int result=avformat_open_input(&d->format,path,NULL,NULL);
     if (result<0) goto fail;
@@ -71,9 +71,9 @@ Decoder *lumen_decoder_open(const char *path, Cancel cancel, void *data, char *e
     d->cancel=NULL;d->cancel_data=NULL;
     return d;
 fail:
-    message(error,len,result);lumen_decoder_close(d);return NULL;
+    message(error,len,result);brackhorn_decoder_close(d);return NULL;
 }
-int lumen_decoder_seek(Decoder *d, double seconds, Cancel cancel, void *data, char *error, size_t len) {
+int brackhorn_decoder_seek(Decoder *d, double seconds, Cancel cancel, void *data, char *error, size_t len) {
     d->cancel=cancel;d->cancel_data=data;
     AVStream *stream=d->format->streams[d->stream];
     int64_t target=llround((seconds+d->offset)/av_q2d(stream->time_base));
@@ -86,7 +86,7 @@ int lumen_decoder_seek(Decoder *d, double seconds, Cancel cancel, void *data, ch
     d->cancel=NULL;d->cancel_data=NULL;
     return result;
 }
-int lumen_decoder_next(Decoder *d, unsigned char *rgba, int width, int height, double *seconds, Cancel cancel, void *data, char *error, size_t len) {
+int brackhorn_decoder_next(Decoder *d, unsigned char *rgba, int width, int height, double *seconds, Cancel cancel, void *data, char *error, size_t len) {
     d->cancel=cancel;d->cancel_data=data;
     int result=0;
     while (!interrupted(d)) {

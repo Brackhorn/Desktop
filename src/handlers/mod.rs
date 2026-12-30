@@ -43,15 +43,15 @@ use tracing::warn;
 
 use crate::{
     focus::{KeyboardFocusTarget, PointerFocusTarget},
-    state::{Lumen, ostate},
+    state::{Brackhorn, ostate},
 };
 
-impl SeatHandler for Lumen {
+impl SeatHandler for Brackhorn {
     type KeyboardFocus = KeyboardFocusTarget;
     type PointerFocus = PointerFocusTarget;
     type TouchFocus = PointerFocusTarget;
 
-    fn seat_state(&mut self) -> &mut SeatState<Lumen> {
+    fn seat_state(&mut self) -> &mut SeatState<Brackhorn> {
         &mut self.seat_state
     }
 
@@ -75,11 +75,11 @@ impl SeatHandler for Lumen {
     }
 }
 
-impl smithay::input::tablet::TabletSeatHandler for Lumen {
+impl smithay::input::tablet::TabletSeatHandler for Brackhorn {
     type ToolFocus = WlSurface;
 }
 
-impl SelectionHandler for Lumen {
+impl SelectionHandler for Brackhorn {
     type SelectionUserData = ();
 
     fn new_selection(&mut self, ty: SelectionTarget, source: Option<SelectionSource>, _seat: Seat<Self>) {
@@ -106,13 +106,13 @@ impl SelectionHandler for Lumen {
     }
 }
 
-impl DataDeviceHandler for Lumen {
+impl DataDeviceHandler for Brackhorn {
     fn data_device_state(&mut self) -> &mut DataDeviceState {
         &mut self.data_device_state
     }
 }
 
-impl WaylandDndGrabHandler for Lumen {
+impl WaylandDndGrabHandler for Brackhorn {
     fn dnd_requested<S: Source>(
         &mut self,
         source: S,
@@ -148,7 +148,7 @@ impl WaylandDndGrabHandler for Lumen {
     }
 }
 
-impl DndGrabHandler for Lumen {
+impl DndGrabHandler for Brackhorn {
     fn dropped(
         &mut self,
         _target: Option<DndTarget<'_, Self>>,
@@ -161,41 +161,41 @@ impl DndGrabHandler for Lumen {
     }
 }
 
-impl PrimarySelectionHandler for Lumen {
+impl PrimarySelectionHandler for Brackhorn {
     fn primary_selection_state(&mut self) -> &mut PrimarySelectionState {
         &mut self.primary_selection_state
     }
 }
 
-impl DataControlHandler for Lumen {
+impl DataControlHandler for Brackhorn {
     fn data_control_state(&mut self) -> &mut DataControlState {
         &mut self.data_control_state
     }
 }
 
-impl OutputHandler for Lumen {}
+impl OutputHandler for Brackhorn {}
 
-impl DmabufHandler for Lumen {
+impl DmabufHandler for Brackhorn {
     fn dmabuf_state(&mut self) -> &mut DmabufState {
         &mut self.dmabuf_state
     }
 
     fn dmabuf_imported(&mut self, _global: &DmabufGlobal, dmabuf: Dmabuf, notifier: ImportNotifier) {
         if self.backend.import_dmabuf(&dmabuf) {
-            let _ = notifier.successful::<Lumen>();
+            let _ = notifier.successful::<Brackhorn>();
         } else {
             notifier.failed();
         }
     }
 }
 
-impl DrmSyncobjHandler for Lumen {
+impl DrmSyncobjHandler for Brackhorn {
     fn drm_syncobj_state(&mut self) -> Option<&mut DrmSyncobjState> {
         self.syncobj_state.as_mut()
     }
 }
 
-impl FractionalScaleHandler for Lumen {
+impl FractionalScaleHandler for Brackhorn {
     fn new_fractional_scale(&mut self, surface: WlSurface) {
         let mut root = surface.clone();
         while let Some(parent) = get_parent(&root) {
@@ -215,7 +215,7 @@ impl FractionalScaleHandler for Lumen {
     }
 }
 
-impl Lumen {
+impl Brackhorn {
     /// How many client units make one logical pixel for `surface`'s client
     /// (Xwayland runs at the output's scale; everything else at 1).
     pub fn client_scale_of(&self, surface: &WlSurface) -> f64 {
@@ -228,7 +228,7 @@ impl Lumen {
     }
 }
 
-impl PointerConstraintsHandler for Lumen {
+impl PointerConstraintsHandler for Brackhorn {
     fn new_constraint(&mut self, surface: &WlSurface, pointer: &PointerHandle<Self>) {
         // Activate immediately if the surface already has pointer focus (games
         // grabbing the mouse on startup).
@@ -271,7 +271,7 @@ impl PointerConstraintsHandler for Lumen {
     }
 }
 
-impl KeyboardShortcutsInhibitHandler for Lumen {
+impl KeyboardShortcutsInhibitHandler for Brackhorn {
     fn keyboard_shortcuts_inhibit_state(&mut self) -> &mut KeyboardShortcutsInhibitState {
         &mut self.keyboard_shortcuts_inhibit_state
     }
@@ -283,13 +283,13 @@ impl KeyboardShortcutsInhibitHandler for Lumen {
     }
 }
 
-impl XdgForeignHandler for Lumen {
+impl XdgForeignHandler for Brackhorn {
     fn xdg_foreign_state(&mut self) -> &mut XdgForeignState {
         &mut self.xdg_foreign_state
     }
 }
 
-impl IdleInhibitHandler for Lumen {
+impl IdleInhibitHandler for Brackhorn {
     fn inhibit(&mut self, surface: WlSurface) {
         self.idle_inhibitors.push(surface);
     }
@@ -299,7 +299,7 @@ impl IdleInhibitHandler for Lumen {
     }
 }
 
-impl SessionLockHandler for Lumen {
+impl SessionLockHandler for Brackhorn {
     fn lock_state(&mut self) -> &mut SessionLockManagerState {
         &mut self.session_lock_state
     }

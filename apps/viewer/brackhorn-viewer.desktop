@@ -2,7 +2,7 @@
 Type=Application
 Name=Photos
 Comment=View images and PDF documents
-Exec=lumen-viewer %f
+Exec=brackhorn-viewer %f
 Icon=image-viewer
 Terminal=false
 Categories=Graphics;Viewer;

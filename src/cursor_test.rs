@@ -5,11 +5,11 @@ use smithay::{
     utils::{Point, SERIAL_COUNTER},
 };
 use std::time::Duration;
-use crate::state::{Lumen, wstate};
+use crate::state::{Brackhorn, wstate};
 
-pub fn install(state: &mut Lumen) {
+pub fn install(state: &mut Brackhorn) {
     if !matches!(state.backend, crate::backend::Backend::Winit(_))
-        || std::env::var_os("LUMEN_TEST_CURSOR").is_none()
+        || std::env::var_os("BRACKHORN_TEST_CURSOR").is_none()
     {
         return;
     }
@@ -21,7 +21,7 @@ pub fn install(state: &mut Lumen) {
     });
 }
 
-fn exercise(state: &mut Lumen) -> bool {
+fn exercise(state: &mut Brackhorn) -> bool {
     let Some(window) = state.focused_window() else { return false };
     let Some(ws) = state.workspace_of(&window) else { return false };
     wstate(&window).anim.set(None);

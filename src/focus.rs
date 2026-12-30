@@ -24,7 +24,7 @@ use smithay::{
 
 use smithay::backend::input::InputTime;
 
-use crate::state::Lumen;
+use crate::state::Brackhorn;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum KeyboardFocusTarget {
@@ -46,7 +46,7 @@ impl IsAlive for KeyboardFocusTarget {
 }
 
 impl KeyboardFocusTarget {
-    fn inner(&self) -> &dyn KeyboardTarget<Lumen> {
+    fn inner(&self) -> &dyn KeyboardTarget<Brackhorn> {
         match self {
             Self::Window(w) => match w.underlying_surface() {
                 WindowSurface::Wayland(t) => t.wl_surface(),
@@ -59,17 +59,17 @@ impl KeyboardFocusTarget {
     }
 }
 
-impl KeyboardTarget<Lumen> for KeyboardFocusTarget {
-    fn enter(&self, seat: &Seat<Lumen>, data: &mut Lumen, keys: Vec<KeysymHandle<'_>>, serial: Serial) {
+impl KeyboardTarget<Brackhorn> for KeyboardFocusTarget {
+    fn enter(&self, seat: &Seat<Brackhorn>, data: &mut Brackhorn, keys: Vec<KeysymHandle<'_>>, serial: Serial) {
         self.inner().enter(seat, data, keys, serial)
     }
-    fn leave(&self, seat: &Seat<Lumen>, data: &mut Lumen, serial: Serial) {
+    fn leave(&self, seat: &Seat<Brackhorn>, data: &mut Brackhorn, serial: Serial) {
         self.inner().leave(seat, data, serial)
     }
     fn key(
         &self,
-        seat: &Seat<Lumen>,
-        data: &mut Lumen,
+        seat: &Seat<Brackhorn>,
+        data: &mut Brackhorn,
         key: KeysymHandle<'_>,
         state: KeyState,
         serial: Serial,
@@ -77,7 +77,7 @@ impl KeyboardTarget<Lumen> for KeyboardFocusTarget {
     ) {
         self.inner().key(seat, data, key, state, serial, time)
     }
-    fn modifiers(&self, seat: &Seat<Lumen>, data: &mut Lumen, modifiers: ModifiersState, serial: Serial) {
+    fn modifiers(&self, seat: &Seat<Brackhorn>, data: &mut Brackhorn, modifiers: ModifiersState, serial: Serial) {
         self.inner().modifiers(seat, data, modifiers, serial)
     }
 }
@@ -109,14 +109,14 @@ impl IsAlive for PointerFocusTarget {
 }
 
 impl PointerFocusTarget {
-    fn inner(&self) -> &dyn PointerTarget<Lumen> {
+    fn inner(&self) -> &dyn PointerTarget<Brackhorn> {
         match self {
             Self::WlSurface(s) => s,
             Self::X11Surface(s) => s,
         }
     }
 
-    fn inner_touch(&self) -> &dyn TouchTarget<Lumen> {
+    fn inner_touch(&self) -> &dyn TouchTarget<Brackhorn> {
         match self {
             Self::WlSurface(s) => s,
             Self::X11Surface(s) => s,
@@ -171,87 +171,87 @@ impl WaylandFocus for PointerFocusTarget {
     }
 }
 
-impl PointerTarget<Lumen> for PointerFocusTarget {
-    fn enter(&self, seat: &Seat<Lumen>, data: &mut Lumen, event: &MotionEvent) {
+impl PointerTarget<Brackhorn> for PointerFocusTarget {
+    fn enter(&self, seat: &Seat<Brackhorn>, data: &mut Brackhorn, event: &MotionEvent) {
         self.inner().enter(seat, data, event)
     }
-    fn motion(&self, seat: &Seat<Lumen>, data: &mut Lumen, event: &MotionEvent) {
+    fn motion(&self, seat: &Seat<Brackhorn>, data: &mut Brackhorn, event: &MotionEvent) {
         self.inner().motion(seat, data, event)
     }
-    fn relative_motion(&self, seat: &Seat<Lumen>, data: &mut Lumen, event: &RelativeMotionEvent) {
+    fn relative_motion(&self, seat: &Seat<Brackhorn>, data: &mut Brackhorn, event: &RelativeMotionEvent) {
         self.inner().relative_motion(seat, data, event)
     }
-    fn button(&self, seat: &Seat<Lumen>, data: &mut Lumen, event: &ButtonEvent) {
+    fn button(&self, seat: &Seat<Brackhorn>, data: &mut Brackhorn, event: &ButtonEvent) {
         self.inner().button(seat, data, event)
     }
-    fn axis(&self, seat: &Seat<Lumen>, data: &mut Lumen, frame: AxisFrame) {
+    fn axis(&self, seat: &Seat<Brackhorn>, data: &mut Brackhorn, frame: AxisFrame) {
         self.inner().axis(seat, data, frame)
     }
-    fn frame(&self, seat: &Seat<Lumen>, data: &mut Lumen) {
+    fn frame(&self, seat: &Seat<Brackhorn>, data: &mut Brackhorn) {
         self.inner().frame(seat, data)
     }
-    fn leave(&self, seat: &Seat<Lumen>, data: &mut Lumen, serial: Serial, time: InputTime) {
+    fn leave(&self, seat: &Seat<Brackhorn>, data: &mut Brackhorn, serial: Serial, time: InputTime) {
         self.inner().leave(seat, data, serial, time)
     }
-    fn gesture_swipe_begin(&self, seat: &Seat<Lumen>, data: &mut Lumen, event: &GestureSwipeBeginEvent) {
+    fn gesture_swipe_begin(&self, seat: &Seat<Brackhorn>, data: &mut Brackhorn, event: &GestureSwipeBeginEvent) {
         self.inner().gesture_swipe_begin(seat, data, event)
     }
-    fn gesture_swipe_update(&self, seat: &Seat<Lumen>, data: &mut Lumen, event: &GestureSwipeUpdateEvent) {
+    fn gesture_swipe_update(&self, seat: &Seat<Brackhorn>, data: &mut Brackhorn, event: &GestureSwipeUpdateEvent) {
         self.inner().gesture_swipe_update(seat, data, event)
     }
-    fn gesture_swipe_end(&self, seat: &Seat<Lumen>, data: &mut Lumen, event: &GestureSwipeEndEvent) {
+    fn gesture_swipe_end(&self, seat: &Seat<Brackhorn>, data: &mut Brackhorn, event: &GestureSwipeEndEvent) {
         self.inner().gesture_swipe_end(seat, data, event)
     }
-    fn gesture_pinch_begin(&self, seat: &Seat<Lumen>, data: &mut Lumen, event: &GesturePinchBeginEvent) {
+    fn gesture_pinch_begin(&self, seat: &Seat<Brackhorn>, data: &mut Brackhorn, event: &GesturePinchBeginEvent) {
         self.inner().gesture_pinch_begin(seat, data, event)
     }
-    fn gesture_pinch_update(&self, seat: &Seat<Lumen>, data: &mut Lumen, event: &GesturePinchUpdateEvent) {
+    fn gesture_pinch_update(&self, seat: &Seat<Brackhorn>, data: &mut Brackhorn, event: &GesturePinchUpdateEvent) {
         self.inner().gesture_pinch_update(seat, data, event)
     }
-    fn gesture_pinch_end(&self, seat: &Seat<Lumen>, data: &mut Lumen, event: &GesturePinchEndEvent) {
+    fn gesture_pinch_end(&self, seat: &Seat<Brackhorn>, data: &mut Brackhorn, event: &GesturePinchEndEvent) {
         self.inner().gesture_pinch_end(seat, data, event)
     }
-    fn gesture_hold_begin(&self, seat: &Seat<Lumen>, data: &mut Lumen, event: &GestureHoldBeginEvent) {
+    fn gesture_hold_begin(&self, seat: &Seat<Brackhorn>, data: &mut Brackhorn, event: &GestureHoldBeginEvent) {
         self.inner().gesture_hold_begin(seat, data, event)
     }
-    fn gesture_hold_end(&self, seat: &Seat<Lumen>, data: &mut Lumen, event: &GestureHoldEndEvent) {
+    fn gesture_hold_end(&self, seat: &Seat<Brackhorn>, data: &mut Brackhorn, event: &GestureHoldEndEvent) {
         self.inner().gesture_hold_end(seat, data, event)
     }
 }
 
-impl TouchTarget<Lumen> for PointerFocusTarget {
-    fn down(&self, seat: &Seat<Lumen>, data: &mut Lumen, event: &DownEvent) {
+impl TouchTarget<Brackhorn> for PointerFocusTarget {
+    fn down(&self, seat: &Seat<Brackhorn>, data: &mut Brackhorn, event: &DownEvent) {
         self.inner_touch().down(seat, data, event)
     }
-    fn up(&self, seat: &Seat<Lumen>, data: &mut Lumen, event: &UpEvent) {
+    fn up(&self, seat: &Seat<Brackhorn>, data: &mut Brackhorn, event: &UpEvent) {
         self.inner_touch().up(seat, data, event)
     }
-    fn motion(&self, seat: &Seat<Lumen>, data: &mut Lumen, event: &smithay::input::touch::MotionEvent) {
+    fn motion(&self, seat: &Seat<Brackhorn>, data: &mut Brackhorn, event: &smithay::input::touch::MotionEvent) {
         self.inner_touch().motion(seat, data, event)
     }
-    fn frame(&self, seat: &Seat<Lumen>, data: &mut Lumen, marker: FrameMarker) {
+    fn frame(&self, seat: &Seat<Brackhorn>, data: &mut Brackhorn, marker: FrameMarker) {
         self.inner_touch().frame(seat, data, marker)
     }
-    fn cancel(&self, seat: &Seat<Lumen>, data: &mut Lumen, marker: FrameMarker) {
+    fn cancel(&self, seat: &Seat<Brackhorn>, data: &mut Brackhorn, marker: FrameMarker) {
         self.inner_touch().cancel(seat, data, marker)
     }
-    fn shape(&self, seat: &Seat<Lumen>, data: &mut Lumen, event: &ShapeEvent) {
+    fn shape(&self, seat: &Seat<Brackhorn>, data: &mut Brackhorn, event: &ShapeEvent) {
         self.inner_touch().shape(seat, data, event)
     }
-    fn orientation(&self, seat: &Seat<Lumen>, data: &mut Lumen, event: &OrientationEvent) {
+    fn orientation(&self, seat: &Seat<Brackhorn>, data: &mut Brackhorn, event: &OrientationEvent) {
         self.inner_touch().orientation(seat, data, event)
     }
-    fn last_frame(&self, seat: &Seat<Lumen>, data: &mut Lumen) -> Option<FrameMarker> {
+    fn last_frame(&self, seat: &Seat<Brackhorn>, data: &mut Brackhorn) -> Option<FrameMarker> {
         self.inner_touch().last_frame(seat, data)
     }
 }
 
-pub enum LumenOfferData<S: Source> {
+pub enum BrackhornOfferData<S: Source> {
     Wayland(WlOfferData<S>),
     X11(XwmOfferData<S>),
 }
 
-impl<S: Source> OfferData for LumenOfferData<S> {
+impl<S: Source> OfferData for BrackhornOfferData<S> {
     fn disable(&self) {
         match self {
             Self::Wayland(d) => d.disable(),
@@ -272,68 +272,68 @@ impl<S: Source> OfferData for LumenOfferData<S> {
     }
 }
 
-impl DndFocus<Lumen> for PointerFocusTarget {
+impl DndFocus<Brackhorn> for PointerFocusTarget {
     type OfferData<S>
-        = LumenOfferData<S>
+        = BrackhornOfferData<S>
     where
         S: Source;
 
     fn enter<S: Source>(
         &self,
-        data: &mut Lumen,
+        data: &mut Brackhorn,
         dh: &DisplayHandle,
         source: Arc<S>,
-        seat: &Seat<Lumen>,
+        seat: &Seat<Brackhorn>,
         location: Point<f64, Logical>,
         serial: &Serial,
-    ) -> Option<LumenOfferData<S>> {
+    ) -> Option<BrackhornOfferData<S>> {
         match self {
             Self::WlSurface(s) => {
-                DndFocus::enter(s, data, dh, source, seat, location, serial).map(LumenOfferData::Wayland)
+                DndFocus::enter(s, data, dh, source, seat, location, serial).map(BrackhornOfferData::Wayland)
             }
             Self::X11Surface(s) => {
-                DndFocus::enter(s, data, dh, source, seat, location, serial).map(LumenOfferData::X11)
+                DndFocus::enter(s, data, dh, source, seat, location, serial).map(BrackhornOfferData::X11)
             }
         }
     }
 
     fn motion<S: Source>(
         &self,
-        data: &mut Lumen,
-        offer: Option<&mut LumenOfferData<S>>,
-        seat: &Seat<Lumen>,
+        data: &mut Brackhorn,
+        offer: Option<&mut BrackhornOfferData<S>>,
+        seat: &Seat<Brackhorn>,
         location: Point<f64, Logical>,
         time: InputTime,
     ) {
         match (self, offer) {
-            (Self::WlSurface(s), Some(LumenOfferData::Wayland(o))) => {
+            (Self::WlSurface(s), Some(BrackhornOfferData::Wayland(o))) => {
                 DndFocus::motion(s, data, Some(o), seat, location, time)
             }
-            (Self::WlSurface(s), None) => DndFocus::<Lumen>::motion::<S>(s, data, None, seat, location, time),
-            (Self::X11Surface(s), Some(LumenOfferData::X11(o))) => {
+            (Self::WlSurface(s), None) => DndFocus::<Brackhorn>::motion::<S>(s, data, None, seat, location, time),
+            (Self::X11Surface(s), Some(BrackhornOfferData::X11(o))) => {
                 DndFocus::motion(s, data, Some(o), seat, location, time)
             }
-            (Self::X11Surface(s), None) => DndFocus::<Lumen>::motion::<S>(s, data, None, seat, location, time),
+            (Self::X11Surface(s), None) => DndFocus::<Brackhorn>::motion::<S>(s, data, None, seat, location, time),
             _ => {}
         }
     }
 
-    fn leave<S: Source>(&self, data: &mut Lumen, offer: Option<&mut LumenOfferData<S>>, seat: &Seat<Lumen>) {
+    fn leave<S: Source>(&self, data: &mut Brackhorn, offer: Option<&mut BrackhornOfferData<S>>, seat: &Seat<Brackhorn>) {
         match (self, offer) {
-            (Self::WlSurface(s), Some(LumenOfferData::Wayland(o))) => DndFocus::leave(s, data, Some(o), seat),
-            (Self::WlSurface(s), None) => DndFocus::<Lumen>::leave::<S>(s, data, None, seat),
-            (Self::X11Surface(s), Some(LumenOfferData::X11(o))) => DndFocus::leave(s, data, Some(o), seat),
-            (Self::X11Surface(s), None) => DndFocus::<Lumen>::leave::<S>(s, data, None, seat),
+            (Self::WlSurface(s), Some(BrackhornOfferData::Wayland(o))) => DndFocus::leave(s, data, Some(o), seat),
+            (Self::WlSurface(s), None) => DndFocus::<Brackhorn>::leave::<S>(s, data, None, seat),
+            (Self::X11Surface(s), Some(BrackhornOfferData::X11(o))) => DndFocus::leave(s, data, Some(o), seat),
+            (Self::X11Surface(s), None) => DndFocus::<Brackhorn>::leave::<S>(s, data, None, seat),
             _ => {}
         }
     }
 
-    fn drop<S: Source>(&self, data: &mut Lumen, offer: Option<&mut LumenOfferData<S>>, seat: &Seat<Lumen>) {
+    fn drop<S: Source>(&self, data: &mut Brackhorn, offer: Option<&mut BrackhornOfferData<S>>, seat: &Seat<Brackhorn>) {
         match (self, offer) {
-            (Self::WlSurface(s), Some(LumenOfferData::Wayland(o))) => DndFocus::drop(s, data, Some(o), seat),
-            (Self::WlSurface(s), None) => DndFocus::<Lumen>::drop::<S>(s, data, None, seat),
-            (Self::X11Surface(s), Some(LumenOfferData::X11(o))) => DndFocus::drop(s, data, Some(o), seat),
-            (Self::X11Surface(s), None) => DndFocus::<Lumen>::drop::<S>(s, data, None, seat),
+            (Self::WlSurface(s), Some(BrackhornOfferData::Wayland(o))) => DndFocus::drop(s, data, Some(o), seat),
+            (Self::WlSurface(s), None) => DndFocus::<Brackhorn>::drop::<S>(s, data, None, seat),
+            (Self::X11Surface(s), Some(BrackhornOfferData::X11(o))) => DndFocus::drop(s, data, Some(o), seat),
+            (Self::X11Surface(s), None) => DndFocus::<Brackhorn>::drop::<S>(s, data, None, seat),
             _ => {}
         }
     }

@@ -1,4 +1,4 @@
-//! User configuration, loaded from `~/.config/lumen/config.toml`.
+//! User configuration, loaded from `~/.config/brackhorn/config.toml`.
 
 use std::{collections::HashMap, path::PathBuf};
 
@@ -57,20 +57,23 @@ pub struct Appearance {
     pub font: Option<String>,
     pub icon_theme: Option<String>,
     /// GNOME's Adwaita by default; other installed XCursor themes can be selected.
-    /// Former Lumen/Breeze defaults migrate to Adwaita at startup.
+    /// Former Brackhorn/Breeze defaults migrate to Adwaita at startup.
     pub cursor_theme: Option<String>,
     pub cursor_size: u32,
     /// Write the palette to GTK/Qt colour files (see README) so apps follow the theme.
     pub export_app_colors: bool,
 }
 
+/// The picture a new desktop starts with, when it is installed.
+const DEFAULT_WALLPAPER: &str = "/usr/share/brackhorn/wallpaper.jpg";
+
 impl Default for Appearance {
     fn default() -> Self {
         Self {
-            wallpaper: None,
-            accent: Some("#FFB900".into()),
+            wallpaper: Some(PathBuf::from(DEFAULT_WALLPAPER)).filter(|p| p.exists()),
+            accent: Some("#F7630C".into()),
             scheme: "tonal-spot".into(),
-            dark: false,
+            dark: true,
             animations: true,
             corner_radius: 12.0,
             font: None,
@@ -217,14 +220,14 @@ pub fn config_dir() -> PathBuf {
     std::env::var_os("XDG_CONFIG_HOME")
         .map(PathBuf::from)
         .unwrap_or_else(|| home().join(".config"))
-        .join("lumen")
+        .join("brackhorn")
 }
 
 pub fn state_dir() -> PathBuf {
     std::env::var_os("XDG_STATE_HOME")
         .map(PathBuf::from)
         .unwrap_or_else(|| home().join(".local/state"))
-        .join("lumen")
+        .join("brackhorn")
 }
 
 pub fn home() -> PathBuf {
@@ -285,7 +288,7 @@ impl Config {
         let _ = std::fs::create_dir_all(config_dir());
         match toml::to_string_pretty(self) {
             Ok(text) => {
-                let text = format!("# Lumen configuration (edited by Lumen Settings).\n\n{text}");
+                let text = format!("# Brackhorn configuration (edited by Brackhorn Settings).\n\n{text}");
                 if let Err(err) = std::fs::write(Self::path(), text) {
                     warn!("failed to save config: {err}");
                 }
@@ -348,13 +351,13 @@ impl Config {
         self.display.get(connector).cloned().unwrap_or_default()
     }
 
-    /// Lumen's own terminal unless the user configured another.
+    /// Brackhorn's own terminal unless the user configured another.
     pub fn terminal(&self) -> String {
         self.apps
             .terminal
             .clone()
-            .or_else(|| lumen_binary("lumen-terminal"))
-            .unwrap_or_else(|| "lumen-terminal".into())
+            .or_else(|| brackhorn_binary("brackhorn-terminal"))
+            .unwrap_or_else(|| "brackhorn-terminal".into())
     }
 
     pub fn browser(&self) -> String {
@@ -364,18 +367,18 @@ impl Config {
             .unwrap_or_else(|| "xdg-open https://".into())
     }
 
-    /// Lumen's own file manager unless the user configured another.
+    /// Brackhorn's own file manager unless the user configured another.
     pub fn files(&self) -> String {
         self.apps
             .files
             .clone()
-            .or_else(|| lumen_binary("lumen-files"))
-            .unwrap_or_else(|| "lumen-files".into())
+            .or_else(|| brackhorn_binary("brackhorn-files"))
+            .unwrap_or_else(|| "brackhorn-files".into())
     }
 }
 
-/// Path of one of Lumen's own programs, installed next to the compositor.
-pub fn lumen_binary(name: &str) -> Option<String> {
+/// Path of one of Brackhorn's own programs, installed next to the compositor.
+pub fn brackhorn_binary(name: &str) -> Option<String> {
     // Next to the running compositor first, then the per-user install
     // (~/.local/bin is not on the session PATH).
     let beside = std::env::current_exe().ok().and_then(|e| e.parent().map(|d| d.join(name)));
@@ -410,7 +413,7 @@ mod greeter_theme_tests {
     #[test]
     fn selected_swatch_reaches_greeter_with_a_readonly_shared_directory() {
         for readonly in [false, true] {
-            let dir = std::env::temp_dir().join(format!("lumen-greeter-test-{}-{readonly}", std::process::id()));
+            let dir = std::env::temp_dir().join(format!("brackhorn-greeter-test-{}-{readonly}", std::process::id()));
             std::fs::create_dir_all(&dir).unwrap();
             std::fs::write(dir.join("greeter.toml"), "[appearance]\naccent = '#69a9ff'\n").unwrap();
             if readonly {

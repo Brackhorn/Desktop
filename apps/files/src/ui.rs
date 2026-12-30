@@ -2,8 +2,8 @@
 
 use std::path::PathBuf;
 
-use lumen_app::Editor;
-use lumen_ui::{
+use brackhorn_app::Editor;
+use brackhorn_ui::{
     Color,
     canvas::{Align, Canvas, Fonts, Symbol, Weight, rounded_rect_path},
     palette::AppPalette,
@@ -675,7 +675,7 @@ fn kind_color(kind: Kind) -> Color {
     Color::from_u8((hex >> 16) as u8, (hex >> 8) as u8, hex as u8)
 }
 
-/// Lumen's own file icons: Material-style folders and labelled pages.
+/// Brackhorn's own file icons: Material-style folders and labelled pages.
 fn draw_icon(c: &mut Canvas, f: &Fonts, e: &Entry, x: f32, y: f32, size: f32, _p: &AppPalette) {
     let u = size / 48.0;
     if e.kind == Kind::Folder {
@@ -751,7 +751,7 @@ mod toolbar_tests {
     fn new_folder_editor_is_drawn_in_grid_and_list() {
         let fonts = Fonts::load(None);
         let palette = AppPalette::load();
-        let cwd = std::path::Path::new("/lumen-ui-draft-test");
+        let cwd = std::path::Path::new("/brackhorn-ui-draft-test");
         let edit = Edit::new_folder(cwd);
         let entries = vec![edit.pending_folder().unwrap()];
         let selected = [0].into();

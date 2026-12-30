@@ -66,7 +66,7 @@ mod tests {
     }
     #[test]
     fn flatpak_icon_and_cached_game_artwork_are_found_without_a_shortcut() {
-        let root = std::env::temp_dir().join(format!("lumen-game-icons-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("brackhorn-game-icons-{}", std::process::id()));
         let data = root.join("flatpak/data");
         let theme = data.join("icons/hicolor/96x96/apps/steam_icon_250900.png");
         std::fs::create_dir_all(theme.parent().unwrap()).unwrap();

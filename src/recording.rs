@@ -1,6 +1,6 @@
 //! Desktop capture at a fixed cadence. A bounded queue keeps encoding and disk
 //! writes off the compositor; timestamps preserve playback speed under load.
-use crate::state::Lumen;
+use crate::state::Brackhorn;
 use smithay::{
     backend::{
         allocator::Fourcc,
@@ -112,7 +112,7 @@ fn validate(path: &Path, fps: u32, quality: &str, audio: &str, token: &str) -> R
     Ok(())
 }
 
-impl Lumen {
+impl Brackhorn {
     pub fn stop_recording(&mut self) {
         if let Some(capture) = self.recording.active.as_mut() {
             if capture.stopping {
@@ -183,7 +183,7 @@ impl Lumen {
         let audio = audio.to_string();
         let log_path = crate::config::state_dir().join(format!("recorder-{token}.log"));
         std::thread::Builder::new()
-            .name("lumen-webm-encoder".into())
+            .name("brackhorn-webm-encoder".into())
             .spawn(move || {
                 let result = encode(
                     rx,
@@ -224,8 +224,8 @@ impl Lumen {
         Ok(())
     }
 
-    pub fn recording_overlay(&mut self, output: &Output) -> Vec<crate::render::LumenElement> {
-        use lumen_ui::{
+    pub fn recording_overlay(&mut self, output: &Output) -> Vec<crate::render::BrackhornElement> {
+        use brackhorn_ui::{
             Color,
             canvas::{Align, Canvas, Weight},
         };
@@ -303,7 +303,7 @@ impl Lumen {
             Some(size.into()),
             Kind::Unspecified,
         )
-        .map(|element| vec![crate::render::LumenElement::Memory(element)])
+        .map(|element| vec![crate::render::BrackhornElement::Memory(element)])
         .unwrap_or_default()
     }
 
@@ -330,7 +330,7 @@ impl Lumen {
                 ),
             }
             self.ui
-                .show_osd(lumen_ui::canvas::Symbol::Apps, "Recording finished", None);
+                .show_osd(brackhorn_ui::canvas::Symbol::Apps, "Recording finished", None);
             self.queue_redraw_all();
             return;
         }
@@ -409,7 +409,7 @@ impl Lumen {
 fn capture_pixels(
     renderer: &mut smithay::backend::renderer::gles::GlesRenderer,
     capture: &mut Capture,
-    elements: &[crate::render::LumenElement],
+    elements: &[crate::render::BrackhornElement],
 ) -> Result<Vec<u8>, String> {
     let buffer = capture.size.to_logical(1).to_buffer(1, Transform::Normal);
     let mut fb = renderer
@@ -593,7 +593,7 @@ fn encode(
     Ok(written)
 }
 
-pub fn install(state: &mut Lumen) {
+pub fn install(state: &mut Brackhorn) {
     let request = request_path(&state.socket_name);
     let mut next_request = Instant::now();
     let _ = state.loop_handle.insert_source(Timer::immediate(), move |_, _, state| {
@@ -635,7 +635,7 @@ mod tests {
     }
     #[test]
     fn rejects_invalid_settings_and_overwrites() {
-        let path = Path::new("/tmp/new-lumen-recording.webm");
+        let path = Path::new("/tmp/new-brackhorn-recording.webm");
         assert!(validate(path, 60, "high", "off", "test").is_ok());
         assert!(validate(path, 240, "high", "off", "test").is_err());
         assert!(validate(path, 60, "high", "off", "../escape").is_err());
@@ -645,7 +645,7 @@ mod tests {
     #[test]
     #[ignore = "encodes a synthetic moving pattern and probes the resulting WebM"]
     fn webm_round_trip() {
-        let dir = std::env::temp_dir().join(format!("lumen-recorder-test-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("brackhorn-recorder-test-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("test.webm");
         let log = dir.join("encoder.log");

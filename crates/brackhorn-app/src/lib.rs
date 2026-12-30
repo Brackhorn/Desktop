@@ -1,5 +1,5 @@
-//! A minimal application framework for Lumen's own apps: one window, CPU
-//! drawing through `lumen_ui::canvas`, keyboard, pointer, clipboard text and a
+//! A minimal application framework for Brackhorn's own apps: one window, CPU
+//! drawing through `brackhorn_ui::canvas`, keyboard, pointer, clipboard text and a
 //! way for background threads to hand results back to the UI.
 
 use std::{
@@ -14,7 +14,7 @@ mod editor;
 mod scale;
 pub use editor::Editor;
 pub use scale::{FractionalScaleData, FractionalScaleHandler, SurfaceScale};
-pub use lumen_ui::{
+pub use brackhorn_ui::{
     Color,
     canvas::{self, Align, Canvas, Fonts, Symbol, Weight},
     palette::{AppPalette, PaletteWatcher},
@@ -597,7 +597,7 @@ impl<A: App> Host<A> {
         // controls geometry changes; picture creation also commits its parent.
         if geometry_changed {self.window.commit();}
         self.dirty=false;self.frame_pending=true;
-        if std::env::var_os("LUMEN_PROFILE_CONTROLS").is_some() {eprintln!("controls render: {}x{} cpu_us={}",size.0,size.1,began.elapsed().as_micros());}
+        if std::env::var_os("BRACKHORN_PROFILE_CONTROLS").is_some() {eprintln!("controls render: {}x{} cpu_us={}",size.0,size.1,began.elapsed().as_micros());}
         true
     }
 
@@ -634,11 +634,11 @@ impl<A: App> Host<A> {
     }
 }
 
-/// The fonts every Lumen app draws with.
+/// The fonts every Brackhorn app draws with.
 pub fn fonts() -> Arc<Fonts> {
     let config = std::env::var_os("XDG_CONFIG_HOME").map(std::path::PathBuf::from)
         .unwrap_or_else(|| std::path::PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".config"))
-        .join("lumen/config.toml");
+        .join("brackhorn/config.toml");
     let family = std::fs::read_to_string(config).ok()
         .and_then(|text| text.parse::<toml::Value>().ok())
         .and_then(|config| config.get("appearance")?.get("font")?.as_str().map(str::to_owned));
@@ -749,7 +749,7 @@ impl<A: App> CompositorHandler for Host<A> {
     fn frame(&mut self, _: &Connection, qh: &QueueHandle<Self>, surface: &wl_surface::WlSurface, _: u32) {
         if let Some(layer)=self.controls_layer.as_mut().filter(|layer| &layer.surface==surface) {
             if let Some(submitted)=layer.submitted.take() {
-                if std::env::var_os("LUMEN_PROFILE_CONTROLS").is_some() {eprintln!("controls callback: delay_us={}",submitted.elapsed().as_micros());}
+                if std::env::var_os("BRACKHORN_PROFILE_CONTROLS").is_some() {eprintln!("controls callback: delay_us={}",submitted.elapsed().as_micros());}
             }
         }
         self.frame_pending = false;

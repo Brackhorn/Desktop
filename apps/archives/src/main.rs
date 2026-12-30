@@ -1,8 +1,8 @@
-//! Lumen Archives.
+//! Brackhorn Archives.
 //!
-//! `lumen-archives FILE`                    browse and extract
-//! `lumen-archives --extract-here FILE...`  extract next to each archive
-//! `lumen-archives --compress OUT INPUT...` create OUT (type from its extension)
+//! `brackhorn-archives FILE`                    browse and extract
+//! `brackhorn-archives --extract-here FILE...`  extract next to each archive
+//! `brackhorn-archives --compress OUT INPUT...` create OUT (type from its extension)
 
 mod formats;
 
@@ -13,7 +13,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use lumen_app::{Align, App, AppPalette, BTN_LEFT, Canvas, Color, Ctx, Fonts, KeyEvent, Keysym, Pointer, Symbol, Weight};
+use brackhorn_app::{Align, App, AppPalette, BTN_LEFT, Canvas, Color, Ctx, Fonts, KeyEvent, Keysym, Pointer, Symbol, Weight};
 
 use crate::formats::{Format, Item, Progress};
 
@@ -217,7 +217,7 @@ impl App for Archives {
     }
 
     fn app_id(&self) -> &'static str {
-        "lumen-archives"
+        "brackhorn-archives"
     }
 
     fn title(&self) -> String {
@@ -430,7 +430,7 @@ impl App for Archives {
                     }
                     Some(Hit::OpenFolder) => {
                         if let Job::Done { open: Some(dir), .. } = &self.job {
-                            spawn(&format!("{} {}", quote(&sibling("lumen-files")), quote(&dir.to_string_lossy())));
+                            spawn(&format!("{} {}", quote(&sibling("brackhorn-files")), quote(&dir.to_string_lossy())));
                         }
                     }
                     Some(Hit::Cancel) => {
@@ -484,9 +484,9 @@ fn main() {
         None => (None, None),
     };
     let error = (archive.is_none() && batch.is_none()).then(|| "Open an archive from Files".to_string());
-    lumen_app::run(Archives {
+    brackhorn_app::run(Archives {
         palette: AppPalette::load(),
-        fonts: lumen_app::fonts(),
+        fonts: brackhorn_app::fonts(),
         archive,
         format: None,
         items: Vec::new(),

@@ -61,7 +61,7 @@ pub fn setup_environment(socket_name: &std::ffi::OsStr) {
         // export_environment below never updates the host session for them.
         let data_home = std::env::var_os("XDG_DATA_HOME").map(std::path::PathBuf::from)
             .unwrap_or_else(|| std::path::PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".local/share"));
-        let installed_bin = data_home.join("lumen/bin");
+        let installed_bin = data_home.join("brackhorn/bin");
         let old_path = std::env::var_os("PATH").unwrap_or_default();
         let mut paths: Vec<_> = std::env::split_paths(&old_path).collect();
         paths.retain(|path| path != &installed_bin);
@@ -72,14 +72,14 @@ pub fn setup_environment(socket_name: &std::ffi::OsStr) {
         }
         if let Ok(path) = std::env::join_paths(paths) { std::env::set_var("PATH", path); }
         if is_session() {
-            std::env::set_var("XDG_CURRENT_DESKTOP", "Lumen");
-            std::env::set_var("XDG_SESSION_DESKTOP", "Lumen");
+            std::env::set_var("XDG_CURRENT_DESKTOP", "Brackhorn");
+            std::env::set_var("XDG_SESSION_DESKTOP", "Brackhorn");
             std::env::set_var("XDG_SESSION_TYPE", "wayland");
             std::env::set_var("MOZ_ENABLE_WAYLAND", "1");
             std::env::set_var("QT_QPA_PLATFORM", "wayland;xcb");
             std::env::set_var("QT_WAYLAND_DISABLE_WINDOWDECORATION", "0");
             // Prefer the desktop portal for GTK file chooser requests. This lets
-            // Lumen own the chooser route instead of apps creating fallback dialogs.
+            // Brackhorn own the chooser route instead of apps creating fallback dialogs.
             std::env::set_var("GTK_USE_PORTAL", "1");
             std::env::set_var("SDL_VIDEODRIVER", "wayland,x11");
             std::env::set_var("_JAVA_AWT_WM_NONREPARENTING", "1");
@@ -104,7 +104,7 @@ pub fn setup_environment(socket_name: &std::ffi::OsStr) {
     ]);
     if is_session() {
         // Activate after exporting the actual Wayland socket and desktop name.
-        // The frontend selects lumen-portals.conf and activates the backend via
+        // The frontend selects brackhorn-portals.conf and activates the backend via
         // its installed D-Bus service. Do not start duplicate daemons or replace
         // a frontend belonging to another active graphical session.
         start_portal();
@@ -115,7 +115,7 @@ fn start_portal() {
     std::thread::spawn(|| {
         // The helper tries D-Bus activation, then execs a frontend directly if
         // graphical-session.target's Requisite prevents systemd activation.
-        // setpriv ties that direct frontend to Lumen's lifetime without
+        // setpriv ties that direct frontend to Brackhorn's lifetime without
         // starting/stopping a shared graphical target or replacing a daemon.
         let helper = portal_helper_path(std::env::current_exe().ok());
         match Command::new("setpriv").args(["--pdeathsig", "TERM"]).arg(helper).arg("--start-frontend")
@@ -130,8 +130,8 @@ fn start_portal() {
 fn portal_helper_path(executable: Option<std::path::PathBuf>) -> std::path::PathBuf {
     // The compositor and its portal are packaged together, whether installed
     // system-wide, per-user, or running from a development build directory.
-    executable.map(|exe| exe.with_file_name("lumen-portal"))
-        .unwrap_or_else(|| "lumen-portal".into())
+    executable.map(|exe| exe.with_file_name("brackhorn-portal"))
+        .unwrap_or_else(|| "brackhorn-portal".into())
 }
 
 #[cfg(test)]
@@ -140,11 +140,11 @@ mod package_tests {
 
     #[test]
     fn portal_uses_the_running_installation() {
-        for dir in ["/usr/bin", "/home/test/.local/share/lumen/bin", "/build/target/release"] {
+        for dir in ["/usr/bin", "/home/test/.local/share/brackhorn/bin", "/build/target/release"] {
             let dir = std::path::Path::new(dir);
-            assert_eq!(portal_helper_path(Some(dir.join("lumen"))), dir.join("lumen-portal"));
+            assert_eq!(portal_helper_path(Some(dir.join("brackhorn"))), dir.join("brackhorn-portal"));
         }
-        assert_eq!(portal_helper_path(None), std::path::PathBuf::from("lumen-portal"));
+        assert_eq!(portal_helper_path(None), std::path::PathBuf::from("brackhorn-portal"));
     }
 }
 

@@ -1,4 +1,4 @@
-//! Lumen Files: a fast file manager with thumbnails for nearly every media type.
+//! Brackhorn Files: a fast file manager with thumbnails for nearly every media type.
 
 mod kind;
 mod model;
@@ -16,7 +16,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use lumen_ui::{
+use brackhorn_ui::{
     canvas::{Canvas, Fonts, Symbol},
     palette::AppPalette,
 };
@@ -70,7 +70,7 @@ use crate::{
     ui::{Edit, Field, Hit, Menu, SideItem, View, ViewMode},
 };
 
-const APP_ID: &str = "lumen-files";
+const APP_ID: &str = "brackhorn-files";
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum MenuCmd {
@@ -137,7 +137,7 @@ struct App {
 
     width: u32,
     height: u32,
-    scale: lumen_app::SurfaceScale,
+    scale: brackhorn_app::SurfaceScale,
     configured: bool,
     dirty: bool,
     frame_pending: bool,
@@ -331,7 +331,7 @@ impl App {
             return;
         }
         if e.kind == Kind::Archive
-            && let Some(archives) = sibling_binary("lumen-archives")
+            && let Some(archives) = sibling_binary("brackhorn-archives")
         {
             model::spawn(&format!("{} {}", model::shell_quote(&archives), model::shell_quote(&e.path.to_string_lossy())));
             return;
@@ -353,26 +353,26 @@ impl App {
             return;
         }
         let mime = kind::mime(&e.path, e.kind);
-        // A default chosen in Settings wins over Lumen's own apps below.
+        // A default chosen in Settings wins over Brackhorn's own apps below.
         if let Some(app) = model::chosen_default(&self.apps, &mime) {
             model::launch(&app, &e.path);
             return;
         }
         if e.kind == Kind::Video
-            && let Some(player) = sibling_binary("lumen-videos")
+            && let Some(player) = sibling_binary("brackhorn-videos")
         {
             model::spawn(&format!("{} {}", model::shell_quote(&player), model::shell_quote(&e.path.to_string_lossy())));
             return;
         }
         if e.kind == Kind::Audio
-            && let Some(player) = sibling_binary("lumen-music")
+            && let Some(player) = sibling_binary("brackhorn-music")
         {
             model::spawn(&format!("{} {}", model::shell_quote(&player), model::shell_quote(&e.path.to_string_lossy())));
             return;
         }
-        // Lumen's own viewer handles images and PDFs when installed.
+        // Brackhorn's own viewer handles images and PDFs when installed.
         if matches!(e.kind, Kind::Image | Kind::Svg | Kind::Pdf)
-            && let Some(viewer) = sibling_binary("lumen-viewer")
+            && let Some(viewer) = sibling_binary("brackhorn-viewer")
         {
             model::spawn(&format!("{} {}", model::shell_quote(&viewer), model::shell_quote(&e.path.to_string_lossy())));
             return;
@@ -771,7 +771,7 @@ impl App {
                 self.reload();
             }
             MenuCmd::ExtractHere => {
-                let archives = sibling_binary("lumen-archives").unwrap_or_else(|| "lumen-archives".into());
+                let archives = sibling_binary("brackhorn-archives").unwrap_or_else(|| "brackhorn-archives".into());
                 let files: Vec<String> = self.selection_paths().iter().map(|p| model::shell_quote(&p.to_string_lossy())).collect();
                 model::spawn(&format!("{} --extract-here {}", model::shell_quote(&archives), files.join(" ")));
             }
@@ -783,7 +783,7 @@ impl App {
                     "Archive".into()
                 };
                 let out = model::unique_name(&self.cwd, &format!("{base}.{ext}"));
-                let archives = sibling_binary("lumen-archives").unwrap_or_else(|| "lumen-archives".into());
+                let archives = sibling_binary("brackhorn-archives").unwrap_or_else(|| "brackhorn-archives".into());
                 let files: Vec<String> = paths.iter().map(|p| model::shell_quote(&p.to_string_lossy())).collect();
                 model::spawn(&format!(
                     "{} --compress {} {}",
@@ -793,7 +793,7 @@ impl App {
                 ));
             }
             MenuCmd::OpenTerminal => {
-                let term = sibling_binary("lumen-terminal").unwrap_or_else(|| "lumen-terminal".into());
+                let term = sibling_binary("brackhorn-terminal").unwrap_or_else(|| "brackhorn-terminal".into());
                 model::spawn(&format!("cd {} && {}", model::shell_quote(&self.cwd.to_string_lossy()), model::shell_quote(&term)));
             }
         }
@@ -1264,7 +1264,7 @@ fn main() {
         .filter(|p| p.is_dir())
         .unwrap_or_else(model::home);
 
-    let conn = Connection::connect_to_env().expect("lumen-files needs a Wayland session");
+    let conn = Connection::connect_to_env().expect("brackhorn-files needs a Wayland session");
     let (globals, queue) = registry_queue_init::<App>(&conn).expect("registry");
     let qh = queue.handle();
     let mut event_loop: EventLoop<App> = EventLoop::try_new().expect("event loop");
@@ -1280,7 +1280,7 @@ fn main() {
     window.set_title("Files");
     window.set_app_id(APP_ID);
     window.set_min_size(Some((560, 360)));
-    let scale = lumen_app::SurfaceScale::bind(&globals, window.wl_surface(), &qh);
+    let scale = brackhorn_app::SurfaceScale::bind(&globals, window.wl_surface(), &qh);
     window.commit();
 
     let (tx, rx) = channel::channel::<ThumbResult>();
@@ -1364,7 +1364,7 @@ fn main() {
     app.use_abgr = app.shm.formats().contains(&wl_shm::Format::Abgr8888);
     app.navigate(start, false);
 
-    let mut watcher = lumen_ui::palette::PaletteWatcher::default();
+    let mut watcher = brackhorn_ui::palette::PaletteWatcher::default();
     while !app.exit {
         if event_loop.dispatch(Duration::from_millis(16), &mut app).is_err() {
             break;
@@ -1383,7 +1383,7 @@ fn main() {
     }
 }
 
-impl lumen_app::FractionalScaleHandler for App {
+impl brackhorn_app::FractionalScaleHandler for App {
     fn preferred_scale(&mut self, _: &QueueHandle<Self>, factor: f64) {
         if self.scale.set_preferred(factor) {
             self.requested.clear();

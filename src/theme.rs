@@ -14,10 +14,10 @@ use tracing::{info, warn};
 
 use crate::config::{Appearance, state_dir};
 
-/// Fallback accent: Windows 10's default blue.
-const DEFAULT_SEED: u32 = 0x0078D7;
+/// Fallback accent: Brackhorn's forge orange.
+const DEFAULT_SEED: u32 = 0xF7630C;
 
-pub use lumen_ui::Color;
+pub use brackhorn_ui::Color;
 
 /// The colour roles used by the shell.
 #[derive(Debug, Clone)]
@@ -153,8 +153,8 @@ pub fn background_gradient(accent: Color, dark: bool) -> (Color, Color) {
 
 impl Palette {
     /// The same control roles are used by shell and application surfaces.
-    pub fn controls(&self) -> lumen_ui::controls::ControlStyle {
-        lumen_ui::controls::ControlStyle {
+    pub fn controls(&self) -> brackhorn_ui::controls::ControlStyle {
+        brackhorn_ui::controls::ControlStyle {
             accent: self.primary_container, on_accent: self.on_primary_container,
             secondary: self.secondary_container, on_secondary: self.on_secondary_container,
             surface_highest: self.surface_container_highest, outline: self.outline,
@@ -225,7 +225,7 @@ impl Palette {
                 error: hex(0xC42B1C),
                 // Light mode has no grey: every surface is white, edges are
                 // marked by thin `outline_variant` lines, and all text and
-                // symbols are black. (The user's rule for Lumen's look.)
+                // symbols are black. (The user's rule for Brackhorn's look.)
                 surface: hex(0xFFFFFF),
                 surface_dim: white,
                 surface_bright: white,
@@ -458,7 +458,7 @@ impl Theme {
         theme
     }
 
-    /// Writes the palette to `~/.local/state/lumen/` so other programs (GTK
+    /// Writes the palette to `~/.local/state/brackhorn/` so other programs (GTK
     /// stylesheets, terminals, scripts) can pick it up.
     fn export(&self) {
         let dir = state_dir();

@@ -19,7 +19,7 @@ async fn delegate(
 ) -> zbus::fdo::Result<Reply> {
     let (send, recv) = async_channel::bounded(1);
     connection.object_server().at(handle.clone(), Pending(send)).await?;
-    // GTK owns a Request on its own bus name. Keep a Lumen Request at the same
+    // GTK owns a Request on its own bus name. Keep a Brackhorn Request at the same
     // path so the frontend can cancel through the backend it originally chose.
     let body = (handle.clone(), app_id, parent_window, title, options);
     let call = connection.call_method(Some(GTK), PATH, Some(CHOOSER), method, &body);
@@ -163,12 +163,12 @@ fn unique_in(dir: &Path, name: &[u8], taken: &mut HashSet<PathBuf>) -> Option<Pa
 async fn choose(request: &Request, files: &[Vec<u8>], cancel: async_channel::Receiver<()>) -> zbus::fdo::Result<Reply> {
     // Installed together; activation does not depend on the D-Bus daemon's PATH.
     let picker = std::env::current_exe().map_err(|e| zbus::fdo::Error::Failed(e.to_string()))?
-        .with_file_name("lumen-picker");
+        .with_file_name("brackhorn-picker");
     let mut child = async_process::Command::new(picker)
         .arg("--request").arg(serde_json::to_string(request).unwrap())
         .stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::inherit())
         .kill_on_drop(true).reap_on_drop(true).spawn()
-        .map_err(|e| zbus::fdo::Error::Failed(format!("could not start Lumen picker: {e}")))?;
+        .map_err(|e| zbus::fdo::Error::Failed(format!("could not start Brackhorn picker: {e}")))?;
     let mut stdout = child.stdout.take().unwrap();
     let mut bytes = Vec::new();
     let read = future::race(
@@ -269,7 +269,7 @@ fn main() -> zbus::Result<()> {
             "/org/freedesktop/DBus", Some("org.freedesktop.DBus"), "StartServiceByName",
             &("org.freedesktop.portal.Desktop", 0u32));
         if activated.is_ok() { return Ok(()); }
-        eprintln!("Lumen: portal activation failed; starting session frontend directly: {}", activated.unwrap_err());
+        eprintln!("Brackhorn: portal activation failed; starting session frontend directly: {}", activated.unwrap_err());
         drop(connection);
         let frontend = ["/usr/libexec/xdg-desktop-portal", "/usr/lib/xdg-desktop-portal"]
             .into_iter().find(|path| std::path::Path::new(path).is_file());
@@ -277,22 +277,22 @@ fn main() -> zbus::Result<()> {
             // exec preserves the parent-death signal set by the session's
             // setpriv launcher. No --replace: an existing frontend wins.
             let error = std::process::Command::new(frontend).exec();
-            eprintln!("Lumen: could not execute portal frontend: {error}");
+            eprintln!("Brackhorn: could not execute portal frontend: {error}");
         } else {
-            eprintln!("Lumen: xdg-desktop-portal frontend is not installed");
+            eprintln!("Brackhorn: xdg-desktop-portal frontend is not installed");
         }
         std::process::exit(1);
     }
     let display_closed = watch_display().map_err(zbus::Error::from)?;
     future::block_on(async {
         let connection = zbus::connection::Builder::session()?
-            .name("org.freedesktop.impl.portal.desktop.lumen")?
+            .name("org.freedesktop.impl.portal.desktop.brackhorn")?
             .serve_at(PATH, Backend)?.build().await?;
         future::race(
             async { connection.closed().await; },
             async {
                 let _ = display_closed.recv().await;
-                eprintln!("Lumen portal: display disconnected; releasing backend bus name");
+                eprintln!("Brackhorn portal: display disconnected; releasing backend bus name");
             },
         ).await;
         Ok(())
@@ -309,7 +309,7 @@ mod tests {
 
     #[test]
     fn batch_saves_never_reuse_or_overwrite_a_name() {
-        let dir = std::env::temp_dir().join(format!("lumen-portal-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("brackhorn-portal-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("a.txt"), "existing").unwrap();
         let mut taken = HashSet::new();

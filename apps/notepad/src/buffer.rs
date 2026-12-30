@@ -337,7 +337,7 @@ mod tests {
     #[test]
     fn saving_replaces_contents_keeps_mode_and_leaves_no_temp() {
         use std::os::unix::fs::PermissionsExt;
-        let dir = std::env::temp_dir().join(format!("lumen-notepad-test-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("brackhorn-notepad-test-{}", std::process::id()));
         fs::create_dir_all(&dir).unwrap();
         let path = dir.join("note.txt");
         fs::write(&path, "old").unwrap();

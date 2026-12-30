@@ -33,11 +33,11 @@ impl CursorManager {
             std::env::var("XCURSOR_SIZE").ok().and_then(|s| s.parse().ok()).unwrap_or(24)
         } else { size }.clamp(8, 256);
         // Make Xwayland and toolkits agree with us.
-        // Safety: called during startup, before Lumen's helper threads are spawned.
+        // Safety: called during startup, before Brackhorn's helper threads are spawned.
         unsafe {
             std::env::set_var("XCURSOR_THEME", &name);
             // X11 apps draw cursors in physical pixels and libXcursor prefers this variable
-            // over the scaled Xcursor.size Lumen sets, so 24 would be half size at 2x scale.
+            // over the scaled Xcursor.size Brackhorn sets, so 24 would be half size at 2x scale.
             // Wayland toolkits already default to 24.
             if size == 24 {
                 std::env::remove_var("XCURSOR_SIZE");
@@ -153,7 +153,7 @@ fn nearest(images: Vec<Image>, size: u32) -> Vec<Image> {
 /// Migrate former defaults to GNOME's theme; preserve unrelated theme choices.
 fn resolve_theme(configured: Option<&str>, inherited: Option<&str>) -> String {
     match configured.filter(|s| !s.trim().is_empty()).or(inherited.filter(|s| !s.trim().is_empty())) {
-        None | Some("Lumen" | "breeze_cursors" | "Breeze" | "breeze") => DEFAULT_THEME.into(),
+        None | Some("Brackhorn" | "breeze_cursors" | "Breeze" | "breeze") => DEFAULT_THEME.into(),
         Some(name) => name.into(),
     }
 }
@@ -166,7 +166,7 @@ fn prepare_theme(size: u32) -> std::io::Result<()> {
     // The source fingerprint invalidates the cache whenever artwork/aliases change.
     let mut hash = std::collections::hash_map::DefaultHasher::new();
     include_str!("cursor/theme.rs").hash(&mut hash);
-    let root = cache.join(format!("lumen/cursors-{:x}-{size}", hash.finish()));
+    let root = cache.join(format!("brackhorn/cursors-{:x}-{size}", hash.finish()));
     let directory = root.join(theme::NAME);
     let mut sizes = theme::SIZES.to_vec();
     for scale in [1., 1.25, 1.5, 1.75, 2., 2.5, 3., 4.] {
@@ -178,10 +178,10 @@ fn prepare_theme(size: u32) -> std::io::Result<()> {
         // Build in a unique staging directory, publish the whole theme atomically.
         // Separate nested/session processes may both reach here on first launch.
         std::fs::create_dir_all(&root)?;
-        let staging = root.join(format!(".Lumen-{}", std::process::id()));
+        let staging = root.join(format!(".Brackhorn-{}", std::process::id()));
         let result = (|| {
             theme::export(&staging, &sizes)?;
-            std::fs::write(staging.join(".complete"), b"Lumen\n")?;
+            std::fs::write(staging.join(".complete"), b"Brackhorn\n")?;
             match std::fs::rename(&staging, &directory) {
                 Ok(()) => Ok(()),
                 Err(_) if directory.join(".complete").is_file() => Ok(()),
@@ -232,10 +232,10 @@ mod tests {
         assert_eq!(resolve_theme(Some("breeze_cursors"), None), "Adwaita");
         assert_eq!(resolve_theme(Some("Adwaita"), Some("breeze_cursors")), "Adwaita");
         assert_eq!(resolve_theme(None, Some("Bibata-Modern-Ice")), "Bibata-Modern-Ice");
-        assert_eq!(resolve_theme(Some("Lumen"), Some("Adwaita")), "Adwaita");
-        assert_eq!(resolve_theme(None, Some("Lumen")), "Adwaita");
+        assert_eq!(resolve_theme(Some("Brackhorn"), Some("Adwaita")), "Adwaita");
+        assert_eq!(resolve_theme(None, Some("Brackhorn")), "Adwaita");
         assert_eq!(resolve_theme(Some(""), Some("")), "Adwaita");
-        assert_eq!(resolve_theme(Some("Bibata-Modern-Ice"), Some("Lumen")), "Bibata-Modern-Ice");
+        assert_eq!(resolve_theme(Some("Bibata-Modern-Ice"), Some("Brackhorn")), "Bibata-Modern-Ice");
         assert_eq!(crate::config::Appearance::default().cursor_theme.as_deref(), Some("Adwaita"));
     }
 

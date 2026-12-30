@@ -2,7 +2,7 @@
 Type=Application
 Name=Videos
 Comment=Play video files
-Exec=lumen-videos %f
+Exec=brackhorn-videos %f
 Icon=video-x-generic
 Terminal=false
 Categories=AudioVideo;Video;Player;

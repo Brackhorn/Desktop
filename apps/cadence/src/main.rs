@@ -4,7 +4,7 @@
 //!
 //! The heavy lifting happens in service.py (ytmusicapi for browsing, yt-dlp to
 //! find the audio stream), which stays running so every request is warm.
-//! Audio goes ffmpeg → pw-cat, like Lumen Music.
+//! Audio goes ffmpeg → pw-cat, like Brackhorn Music.
 
 mod audio;
 mod icons;
@@ -26,7 +26,7 @@ use std::{
 
 use icons::Icon;
 use library::{Card, Download, Library, Track};
-use lumen_app::{
+use brackhorn_app::{
     Align, App, AppPalette, BTN_LEFT, BTN_RIGHT, Canvas, Color, Ctx, Editor, Fonts, KeyEvent, Keysym, Pointer, Symbol,
     Weight,
 };
@@ -1662,7 +1662,7 @@ struct Ink {
     f: Arc<Fonts>,
     accent: Color,
     on_accent: Color,
-    /// Hover: a light accent tint. Lumen apps never use grey fills.
+    /// Hover: a light accent tint. Brackhorn apps never use grey fills.
     hover: Color,
     /// Selected rows and items: the saturated accent.
     selected: Color,
@@ -1670,7 +1670,7 @@ struct Ink {
     line: Color,
 }
 
-/// A white surface marked by a thin grey outline: Lumen's panel style.
+/// A white surface marked by a thin grey outline: Brackhorn's panel style.
 fn panel(c: &mut Canvas, ink: &Ink, x: f32, y: f32, w: f32, h: f32, r: f32) {
     c.rounded_rect(x, y, w, h, r, ink.p.surface);
     c.rounded_rect_outline(x, y, w, h, r, 1.0, ink.line);
@@ -2389,7 +2389,7 @@ impl Cadence {
         let (title, detail, error) = match &self.setup {
             Setup::Installing => ("Setting up Cadence…", "Downloading the YouTube Music libraries. This takes a minute.".to_string(), false),
             Setup::Failed(e) => ("Setup didn't finish", e.clone(), true),
-            _ => ("One more step", "Cadence needs ytmusicapi and yt-dlp (about 30 MB, kept in ~/.local/share/lumen-cadence)".to_string(), false),
+            _ => ("One more step", "Cadence needs ytmusicapi and yt-dlp (about 30 MB, kept in ~/.local/share/brackhorn-cadence)".to_string(), false),
         };
         self.message(c, ink, x0, w, cy, title, &detail, error);
         if matches!(self.setup, Setup::Installing) {
@@ -2811,7 +2811,7 @@ fn pick_folder(current: &Path) -> Option<PathBuf> {
         "title": "Save downloads to", "accept_label": "Choose", "multiple": false, "directory": true,
         "folder": current.as_os_str().as_bytes(), "filters": [], "filter": 0,
     });
-    let output = Command::new("lumen-picker").arg("--request").arg(request.to_string()).output().ok()?;
+    let output = Command::new("brackhorn-picker").arg("--request").arg(request.to_string()).output().ok()?;
     if !output.status.success() {
         return None;
     }
@@ -2823,7 +2823,7 @@ fn pick_folder(current: &Path) -> Option<PathBuf> {
 
 fn open_folder(folder: &Path) {
     let _ = std::fs::create_dir_all(folder);
-    if Command::new("lumen-files").arg(folder).spawn().is_err() {
+    if Command::new("brackhorn-files").arg(folder).spawn().is_err() {
         let _ = Command::new("xdg-open").arg(folder).spawn();
     }
 }
@@ -2832,7 +2832,7 @@ fn open_folder(folder: &Path) {
 
 impl App for Cadence {
     fn app_id(&self) -> &'static str {
-        "lumen-cadence"
+        "brackhorn-cadence"
     }
 
     fn title(&self) -> String {
@@ -3094,7 +3094,7 @@ impl App for Cadence {
                 ctx.redraw();
             }
             Pointer::Scroll { x, y, dy, discrete, .. } => {
-                // A wheel notch arrives as 15 (times Lumen's scroll speed); make it ~110 px.
+                // A wheel notch arrives as 15 (times Brackhorn's scroll speed); make it ~110 px.
                 let steps = if discrete != 0 { dy * 110.0 / 15.0 } else { dy * 1.5 };
                 let (cx, cy, _, bottom) = self.content.get();
                 if self.menu.is_some() {
@@ -3182,10 +3182,10 @@ fn main() {
         service.warm_up();
     }
     let home = std::fs::read_to_string(home_cache()).ok().and_then(|s| serde_json::from_str::<Vec<Section>>(&s).ok()).map(Ok);
-    lumen_app::run(Cadence {
+    brackhorn_app::run(Cadence {
         tray,
         palette: AppPalette::load(),
-        fonts: lumen_app::fonts(),
+        fonts: brackhorn_app::fonts(),
         service,
         downloaded: HashSet::new(),
         offline: Vec::new(),

@@ -26,12 +26,12 @@ use crate::{
     color::ColorElement,
     handlers::xdg::window_title,
     shell::is_managed,
-    state::{Lumen, WindowMode, ostate, wstate},
+    state::{Brackhorn, WindowMode, ostate, wstate},
     ui::{TaskInfo, UiInfo},
 };
 
 smithay::backend::renderer::element::render_elements! {
-    pub LumenElement<=GlesRenderer>;
+    pub BrackhornElement<=GlesRenderer>;
     Surface=WaylandSurfaceRenderElement<GlesRenderer>,
     Memory=MemoryRenderBufferRenderElement<GlesRenderer>,
     Solid=SolidColorRenderElement,
@@ -51,12 +51,12 @@ pub struct WallpaperCache {
 }
 
 pub struct SceneResult {
-    pub elements: Vec<LumenElement>,
+    pub elements: Vec<BrackhornElement>,
     /// True while something is animating and another frame should follow.
     pub animating: bool,
 }
 
-impl Lumen {
+impl Brackhorn {
     pub fn ui_info(&self, output: &Output) -> UiInfo {
         let focused = self.focused_window();
         // Everything open gets a button, whichever workspace it is on.
@@ -114,7 +114,7 @@ fn layer_elements(
     output: &Output,
     layer: Layer,
     scale: Scale<f64>,
-    out: &mut Vec<LumenElement>,
+    out: &mut Vec<BrackhornElement>,
 ) {
     let map = layer_map_for_output(output);
     for surface in map.layers_on(layer).rev() {
@@ -126,7 +126,7 @@ fn layer_elements(
             surface
                 .render_elements::<WaylandSurfaceRenderElement<GlesRenderer>>(renderer, loc, scale, 1.0)
                 .into_iter()
-                .map(LumenElement::Surface),
+                .map(BrackhornElement::Surface),
         );
     }
 }
@@ -182,7 +182,7 @@ pub fn window_elements(
     alpha: f32,
     hdr: Option<&crate::color::OutputColor>,
     clip: Option<crate::color::Clip>,
-    out: &mut Vec<LumenElement>,
+    out: &mut Vec<BrackhornElement>,
 ) {
     let elems = window.render_elements::<WaylandSurfaceRenderElement<GlesRenderer>>(renderer, loc, scale, alpha);
     let popups = if clip.is_some() { popup_ids(window) } else { Vec::new() };
@@ -192,7 +192,7 @@ pub fn window_elements(
     }
 }
 
-pub fn output_elements(state: &mut Lumen, output: &Output) -> SceneResult {
+pub fn output_elements(state: &mut Brackhorn, output: &Output) -> SceneResult {
     let mut overlay = state.screenshot_overlay(output);
     overlay.extend(state.recording_overlay(output));
     let mut scene = output_elements_inner(state, output, false);
@@ -202,12 +202,12 @@ pub fn output_elements(state: &mut Lumen, output: &Output) -> SceneResult {
 }
 
 /// The capture scene omits screenshot controls, pointer and selection overlay.
-pub fn output_elements_for_capture(state: &mut Lumen, output: &Output) -> SceneResult {
+pub fn output_elements_for_capture(state: &mut Brackhorn, output: &Output) -> SceneResult {
     output_elements_inner(state, output, true)
 }
 
-fn output_elements_inner(state: &mut Lumen, output: &Output, capture: bool) -> SceneResult {
-    let mut out: Vec<LumenElement> = Vec::new();
+fn output_elements_inner(state: &mut Brackhorn, output: &Output, capture: bool) -> SceneResult {
+    let mut out: Vec<BrackhornElement> = Vec::new();
     let mut animating = false;
     let Some(output_geo) = state.workspaces[state.active_ws].output_geometry(output) else {
         return SceneResult {
@@ -260,7 +260,7 @@ fn output_elements_inner(state: &mut Lumen, output: &Output, capture: bool) -> S
                         Kind::Cursor,
                     )
                     .into_iter()
-                    .map(LumenElement::Surface),
+                    .map(BrackhornElement::Surface),
                 );
             }
             (icon, status) => {
@@ -286,7 +286,7 @@ fn output_elements_inner(state: &mut Lumen, output: &Output, capture: bool) -> S
                     Some(logical_size.into()),
                     Kind::Cursor,
                 ) {
-                    out.push(LumenElement::Memory(e));
+                    out.push(BrackhornElement::Memory(e));
                 }
             }
         }
@@ -302,7 +302,7 @@ fn output_elements_inner(state: &mut Lumen, output: &Output, capture: bool) -> S
                     Kind::Unspecified,
                 )
                 .into_iter()
-                .map(LumenElement::Surface),
+                .map(BrackhornElement::Surface),
             );
         }
     }
@@ -339,7 +339,7 @@ fn output_elements_inner(state: &mut Lumen, output: &Output, capture: bool) -> S
                     Kind::Unspecified,
                 )
                 .into_iter()
-                .map(LumenElement::Surface),
+                .map(BrackhornElement::Surface),
             );
         }
         return SceneResult {
@@ -424,7 +424,7 @@ fn output_elements_inner(state: &mut Lumen, output: &Output, capture: bool) -> S
             let alpha = st.anim.get().map_or(1.0, |a| a.opacity());
             let shift: Point<i32, Logical> = (dx, 0).into();
             let render_loc = loc - geo.loc + shift;
-            let mut win: Vec<LumenElement> = Vec::new();
+            let mut win: Vec<BrackhornElement> = Vec::new();
             // Outline floating windows like the shell flyouts (front-most, so pushed first).
             if st.mode.get() == WindowMode::Floating {
                 let t_h = if st.ssd.get() { crate::shell::TITLEBAR } else { 0 };
@@ -432,7 +432,7 @@ fn output_elements_inner(state: &mut Lumen, output: &Output, capture: bool) -> S
                     loc + shift - Point::from((0, t_h)) - origin,
                     (geo.size.w, geo.size.h + t_h).into(),
                 );
-                // GTK and other client-decorated windows are square in Lumen.
+                // GTK and other client-decorated windows are square in Brackhorn.
                 let r = if st.ssd.get() { radius } else { 0.0 };
                 win.extend(state.ui.window_outline_elements(renderer, window.id(), frame, r, scale.x, alpha));
             }
@@ -508,7 +508,7 @@ fn output_elements_inner(state: &mut Lumen, output: &Output, capture: bool) -> S
 }
 
 /// The wallpaper, drawn last (bottom-most).
-pub(crate) fn push_wallpaper(state: &mut Lumen, output: &Output, out: &mut Vec<LumenElement>) {
+pub(crate) fn push_wallpaper(state: &mut Brackhorn, output: &Output, out: &mut Vec<BrackhornElement>) {
     let Some(output_geo) = state.workspaces[state.active_ws].output_geometry(output) else {
         return;
     };
@@ -539,7 +539,7 @@ pub(crate) fn push_wallpaper(state: &mut Lumen, output: &Output, out: &mut Vec<L
             Kind::Unspecified,
         )
     {
-        out.push(LumenElement::Memory(e));
+        out.push(BrackhornElement::Memory(e));
     }
 
 }

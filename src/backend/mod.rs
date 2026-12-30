@@ -32,7 +32,7 @@ use smithay::{
     },
 };
 
-use crate::state::{Lumen, ostate};
+use crate::state::{Brackhorn, ostate};
 
 pub enum Backend {
     Winit(winit::WinitData),
@@ -98,20 +98,20 @@ impl Backend {
             Backend::Udev(u) => u.set_hdr(output, on),
             Backend::Winit(_) => {
                 let _ = on;
-                tracing::info!("HDR needs a real display (run Lumen from the login screen)");
+                tracing::info!("HDR needs a real display (run Brackhorn from the login screen)");
             }
         }
     }
 }
 
-pub fn queue_redraw(state: &mut Lumen, output: &Output) {
+pub fn queue_redraw(state: &mut Brackhorn, output: &Output) {
     match &mut state.backend {
         Backend::Winit(w) => w.redraw_needed = true,
         Backend::Udev(_) => udev::queue_redraw(state, output),
     }
 }
 
-fn for_each_surface(state: &Lumen, output: &Output, mut f: impl FnMut(&WlSurface, &SurfaceData)) {
+fn for_each_surface(state: &Brackhorn, output: &Output, mut f: impl FnMut(&WlSurface, &SurfaceData)) {
     for window in state.space().elements() {
         window.with_surfaces(|s, d| f(s, d));
     }
@@ -132,7 +132,7 @@ fn for_each_surface(state: &Lumen, output: &Output, mut f: impl FnMut(&WlSurface
 }
 
 /// Releases commit-timing barriers whose target time has arrived.
-pub fn pre_repaint(state: &mut Lumen, output: &Output, target: Time<Monotonic>) {
+pub fn pre_repaint(state: &mut Brackhorn, output: &Output, target: Time<Monotonic>) {
     #[allow(clippy::mutable_key_type)]
     let mut clients: HashMap<ClientId, Client> = HashMap::new();
     for_each_surface(state, output, |surface, data| {
@@ -154,7 +154,7 @@ pub fn pre_repaint(state: &mut Lumen, output: &Output, target: Time<Monotonic>) 
 }
 
 /// Frame callbacks, FIFO barriers and scale hints after a frame went out.
-pub fn post_repaint(state: &mut Lumen, output: &Output, time: Duration, states: &RenderElementStates) {
+pub fn post_repaint(state: &mut Brackhorn, output: &Output, time: Duration, states: &RenderElementStates) {
     for_each_surface(state, output, |surface, data| {
         update_surface_primary_scanout_output(
             surface,
@@ -227,7 +227,7 @@ pub fn post_repaint(state: &mut Lumen, output: &Output, time: Duration, states: 
     }
 }
 
-pub fn take_presentation_feedback(state: &Lumen, output: &Output, states: &RenderElementStates) -> OutputPresentationFeedback {
+pub fn take_presentation_feedback(state: &Brackhorn, output: &Output, states: &RenderElementStates) -> OutputPresentationFeedback {
     let mut feedback = OutputPresentationFeedback::new(output);
     for window in state.space().elements() {
         if state.space().outputs_for_element(window).contains(output) {
@@ -246,7 +246,7 @@ pub fn take_presentation_feedback(state: &Lumen, output: &Output, states: &Rende
 }
 
 /// Renders `output` to a PNG in `~/Pictures/Screenshots` and returns its path.
-pub fn screenshot(state: &mut Lumen, output: &Output) -> Result<PathBuf, String> {
+pub fn screenshot(state: &mut Brackhorn, output: &Output) -> Result<PathBuf, String> {
     let path = new_screenshot_path()?;
     screenshot_to(state, output, &path)?;
     Ok(path)
@@ -260,11 +260,11 @@ pub fn new_screenshot_path() -> Result<PathBuf, String> {
     Ok(dir.join(name))
 }
 
-pub fn screenshot_to(state: &mut Lumen, output: &Output, path: &std::path::Path) -> Result<(), String> {
+pub fn screenshot_to(state: &mut Brackhorn, output: &Output, path: &std::path::Path) -> Result<(), String> {
     screenshot_image(state, output)?.save(path).map_err(|e| e.to_string())
 }
 
-fn screenshot_image(state: &mut Lumen, output: &Output) -> Result<image::RgbaImage, String> {
+fn screenshot_image(state: &mut Brackhorn, output: &Output) -> Result<image::RgbaImage, String> {
     let mode = output.current_mode().ok_or("output has no mode")?;
     // Scene coordinates are already oriented in desktop space. Render to an
     // upright target, swapping width/height for portrait outputs, rather than
@@ -276,7 +276,7 @@ fn screenshot_image(state: &mut Lumen, output: &Output) -> Result<image::RgbaIma
     screenshot_elements(state.backend.renderer(), size, scale, &scene.elements)
 }
 
-pub(crate) fn screenshot_elements(renderer: &mut GlesRenderer, size: Size<i32, Physical>, scale: f64, elements: &[crate::render::LumenElement]) -> Result<image::RgbaImage, String> {
+pub(crate) fn screenshot_elements(renderer: &mut GlesRenderer, size: Size<i32, Physical>, scale: f64, elements: &[crate::render::BrackhornElement]) -> Result<image::RgbaImage, String> {
     if size.w <= 0 || size.h <= 0 { return Err("empty screenshot".into()); }
     let buffer_size = size.to_logical(1).to_buffer(1, Transform::Normal);
     let mut texture: GlesTexture = renderer
@@ -319,7 +319,7 @@ pub(crate) fn screenshot_pixel_rect(area: Rectangle<i32, Logical>, output: Recta
     (right > x && bottom > y).then_some((x, y, right - x, bottom - y))
 }
 
-pub fn screenshot_region_to(state: &mut Lumen, area: Rectangle<i32, Logical>, path: &std::path::Path) -> Result<(), String> {
+pub fn screenshot_region_to(state: &mut Brackhorn, area: Rectangle<i32, Logical>, path: &std::path::Path) -> Result<(), String> {
     let outputs: Vec<_> = state.outputs.iter().filter_map(|o| {
         let geo = state.output_geometry(o)?;
         let intersection = area.intersection(geo)?;
@@ -356,7 +356,7 @@ pub fn screenshot_region_to(state: &mut Lumen, area: Rectangle<i32, Logical>, pa
 
 /// Render only the chosen window and its server decoration. This captures
 /// unoccluded content even when another window overlaps it, without raising it.
-pub fn screenshot_window_to(state: &mut Lumen, window: &smithay::desktop::Window, path: &std::path::Path) -> Result<(), String> {
+pub fn screenshot_window_to(state: &mut Brackhorn, window: &smithay::desktop::Window, path: &std::path::Path) -> Result<(), String> {
     let frame = state.frame_rect(window).ok_or("window is no longer mapped")?;
     let output = state.output_for_window(window).ok_or("window has no display")?;
     let scale = Scale::from(output.current_scale().fractional_scale());

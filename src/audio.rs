@@ -1,7 +1,7 @@
 //! PipeWire controls and live microphone levels off the compositor thread.
 use std::{io::Read, process::{Child, Command, Stdio}, sync::mpsc, thread::JoinHandle, time::{Duration, Instant}};
 use smithay::reexports::calloop::{LoopHandle, channel, timer::{Timer, TimeoutAction}};
-use crate::{state::Lumen, ui::settings::{Page, SliderId}};
+use crate::{state::Brackhorn, ui::settings::{Page, SliderId}};
 
 const SINK: &str = "@DEFAULT_AUDIO_SINK@";
 const SOURCE: &str = "@DEFAULT_AUDIO_SOURCE@";
@@ -52,7 +52,7 @@ pub struct Audio {
 }
 
 impl Audio {
-    pub fn start(handle: &LoopHandle<'static, Lumen>) -> Audio {
+    pub fn start(handle: &LoopHandle<'static, Brackhorn>) -> Audio {
         let (tx, rx) = mpsc::channel();
         let (reply, replies) = channel::channel();
         let _ = handle.insert_source(replies, |event, _, state| {
@@ -116,7 +116,7 @@ impl Audio {
             let now = Instant::now();
             TimeoutAction::ToInstant(if next > now { next } else { now + interval })
         });
-        let worker = std::thread::Builder::new().name("lumen-audio".into()).spawn(move || worker(rx, reply)).ok();
+        let worker = std::thread::Builder::new().name("brackhorn-audio".into()).spawn(move || worker(rx, reply)).ok();
         Audio { tx: Some(tx), worker, last_local: None, last_microphone: None, monitoring: false, envelope: LevelEnvelope::default() }
     }
 
@@ -202,14 +202,14 @@ impl Meter {
         // 4096-byte flush adds ~43 ms even with a low PipeWire latency.
         let mut command = Command::new("stdbuf");
         command.args(["-o0", "pw-record", "--raw", "--format", "s16", "--rate", "48000", "--channels", "1", "--latency", "200",
-                "--media-role", "Communication", "--properties", "application.name=Lumen-Microphone-Test", "-"]);
+                "--media-role", "Communication", "--properties", "application.name=Brackhorn-Microphone-Test", "-"]);
         Self::spawn(command, reply)
     }
     fn spawn(mut command: Command, reply: channel::Sender<AudioEvent>) -> Option<Self> {
         let mut child = command
             .stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().ok()?;
         let mut stdout = child.stdout.take()?;
-        let reader = std::thread::Builder::new().name("lumen-mic-meter".into()).spawn(move || {
+        let reader = std::thread::Builder::new().name("brackhorn-mic-meter".into()).spawn(move || {
             let mut bytes = [0u8; METER_SAMPLES * 2];
             while stdout.read_exact(&mut bytes).is_ok() {
                 let level = pcm_level(&bytes);

@@ -1,4 +1,4 @@
-//! Lumen Calculator.
+//! Brackhorn Calculator.
 //!
 //! A Rust port of GNOME Calculator's design (GPL-3.0-or-later): Basic and
 //! Advanced modes, free-form expressions with a live preview, and a history
@@ -6,7 +6,7 @@
 
 mod eval;
 
-use lumen_app::{Align, App, AppPalette, BTN_LEFT, Canvas, Color, Ctx, Fonts, KeyEvent, Keysym, Pointer, Symbol, Weight};
+use brackhorn_app::{Align, App, AppPalette, BTN_LEFT, Canvas, Color, Ctx, Fonts, KeyEvent, Keysym, Pointer, Symbol, Weight};
 use std::sync::Arc;
 
 use crate::eval::{Angle, evaluate, format, group_numbers};
@@ -271,7 +271,7 @@ impl App for Calc {
     }
 
     fn app_id(&self) -> &'static str {
-        "lumen-calculator"
+        "brackhorn-calculator"
     }
 
     fn title(&self) -> String {
@@ -493,9 +493,9 @@ impl App for Calc {
 }
 
 fn main() {
-    lumen_app::run(Calc {
+    brackhorn_app::run(Calc {
         palette: AppPalette::load(),
-        fonts: lumen_app::fonts(),
+        fonts: brackhorn_app::fonts(),
         mode: Mode::Basic,
         angle: Angle::Degrees,
         expr: String::new(),

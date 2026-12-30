@@ -17,7 +17,7 @@ use smithay::{
     utils::{Buffer, Physical, Rectangle, Scale, Transform},
 };
 
-use crate::{render::LumenElement, state::OutputState};
+use crate::{render::BrackhornElement, state::OutputState};
 
 pub use crate::color_protocol::ColorManagementState;
 
@@ -86,7 +86,7 @@ pub fn wrap_surface(
     scale: Scale<f64>,
     hdr: Option<&OutputColor>,
     clip: Option<Clip>,
-) -> LumenElement {
+) -> BrackhornElement {
     let pq = hdr.and_then(|hdr| {
         let tf = crate::color_protocol::transfer_for_element(element.id());
         matches!(tf, crate::color_protocol::Transfer::Pq)
@@ -105,12 +105,12 @@ pub fn wrap_surface(
         (Some((program, white)), _) => (program, vec![Uniform::new("sdr_white", white)]),
         (None, Some(_)) => match rounded_program(renderer) {
             Some(program) => (program, Vec::new()),
-            None => return LumenElement::Surface(element),
+            None => return BrackhornElement::Surface(element),
         },
-        (None, None) => return LumenElement::Surface(element),
+        (None, None) => return BrackhornElement::Surface(element),
     };
     let natural = element.geometry(scale);
-    LumenElement::Color(ColorElement {
+    BrackhornElement::Color(ColorElement {
         inner: element,
         program,
         uniforms,

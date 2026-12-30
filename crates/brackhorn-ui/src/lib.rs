@@ -1,4 +1,4 @@
-//! Shared drawing toolkit and theme access for Lumen and its apps.
+//! Shared drawing toolkit and theme access for Brackhorn and its apps.
 
 pub mod canvas;
 pub mod controls;

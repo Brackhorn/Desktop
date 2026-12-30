@@ -6,7 +6,7 @@ pub mod apps;
 pub mod default_apps;
 pub mod greeter;
 mod bar;
-pub use lumen_ui::canvas;
+pub use brackhorn_ui::canvas;
 pub mod icons;
 pub(crate) mod game_icons;
 mod tray_glyphs;
@@ -47,7 +47,7 @@ use self::{
 };
 use crate::{
     config::Config,
-    render::LumenElement,
+    render::BrackhornElement,
     theme::{Palette, Theme},
 };
 
@@ -208,7 +208,7 @@ impl Layer {
         scale: f64,
         alpha: f32,
         offset: Point<f64, Logical>,
-    ) -> Option<LumenElement> {
+    ) -> Option<BrackhornElement> {
         let loc = (self.rect.loc + origin).to_f64() + offset;
         // Buffer scale is 1, so the source rect is the buffer's pixel size.
         let src = Rectangle::from_size((self.px.0 as f64, self.px.1 as f64).into());
@@ -223,7 +223,7 @@ impl Layer {
             Kind::Unspecified,
         )
         .ok()
-        .map(LumenElement::Memory)
+        .map(BrackhornElement::Memory)
     }
 }
 
@@ -522,7 +522,7 @@ impl Ui {
         self.finish_apps_scan();
         // Flatpak writes exported desktop files asynchronously while an app
         // is installed. Periodic discovery makes the launcher notice them
-        // without restarting Lumen, while avoiding a filesystem walk every
+        // without restarting Brackhorn, while avoiding a filesystem walk every
         // frame.
         if now.duration_since(self.last_apps_scan) >= Duration::from_secs(2) {
             self.last_apps_scan = now;
@@ -639,7 +639,7 @@ impl Ui {
 /// File manager, browser and Steam, whichever are installed.
 fn default_taskbar(apps: &[App]) -> Vec<String> {
     let wanted = [
-        &["lumen-files"][..],
+        &["brackhorn-files"][..],
         &["firefox", "chromium", "chrome", "brave"][..],
         &["steam"][..],
     ];
@@ -860,9 +860,9 @@ pub(crate) fn solid(
     rect: Rectangle<i32, Logical>,
     scale: f64,
     color: crate::theme::Color,
-) -> LumenElement {
+) -> BrackhornElement {
     buffer.update(rect.size, color.to_array());
-    LumenElement::Solid(SolidColorRenderElement::from_buffer(
+    BrackhornElement::Solid(SolidColorRenderElement::from_buffer(
         buffer,
         rect.loc.to_physical_precise_round(scale),
         scale,

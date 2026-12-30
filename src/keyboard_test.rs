@@ -8,22 +8,22 @@ use smithay::{
     wayland::{keyboard_shortcuts_inhibit::KeyboardShortcutsInhibitorSeat,
         pointer_constraints::with_pointer_constraint, seat::WaylandFocus},
 };
-use crate::state::{Lumen, WindowMode, wstate};
+use crate::state::{Brackhorn, WindowMode, wstate};
 
-fn key(state: &mut Lumen, evdev: u32, pressed: bool) {
+fn key(state: &mut Brackhorn, evdev: u32, pressed: bool) {
     state.dispatch_keyboard((evdev + 8).into(), if pressed { KeyState::Pressed } else { KeyState::Released }, InputTime::now());
 }
-fn tap(state: &mut Lumen, evdev: u32) { key(state, evdev, true); key(state, evdev, false); }
-fn alt_tab(state: &mut Lumen) { key(state, 56, true); tap(state, 15); key(state, 56, false); }
+fn tap(state: &mut Brackhorn, evdev: u32) { key(state, evdev, true); key(state, evdev, false); }
+fn alt_tab(state: &mut Brackhorn) { key(state, 56, true); tap(state, 15); key(state, 56, false); }
 
-pub fn install(state: &mut Lumen) {
+pub fn install(state: &mut Brackhorn) {
     if !matches!(state.backend, crate::backend::Backend::Winit(_)) { return; }
-    let Ok(mode) = std::env::var("LUMEN_TEST_KEYBOARD") else { return; };
+    let Ok(mode) = std::env::var("BRACKHORN_TEST_KEYBOARD") else { return; };
     let mut tick = 0;
     let _ = state.loop_handle.insert_source(Timer::from_duration(Duration::from_secs(3)), move |_, _, state| {
         let windows = state.window_list();
-        let game = windows.iter().find(|w| crate::handlers::xdg::window_title(w) == "Lumen keyboard game").expect("game fixture mapped").clone();
-        let desktop = windows.iter().find(|w| crate::handlers::xdg::window_title(w) == "Lumen keyboard desktop").expect("desktop fixture mapped").clone();
+        let game = windows.iter().find(|w| crate::handlers::xdg::window_title(w) == "Brackhorn keyboard game").expect("game fixture mapped").clone();
+        let desktop = windows.iter().find(|w| crate::handlers::xdg::window_title(w) == "Brackhorn keyboard desktop").expect("desktop fixture mapped").clone();
         let output = state.outputs[0].clone();
         let surface = game.wl_surface().unwrap().into_owned();
         let pointer = state.pointer.clone();
@@ -64,7 +64,7 @@ pub fn install(state: &mut Lumen) {
             }
             2 => {
                 // Render assertion: fullscreen now includes a switcher element.
-                let path = std::path::PathBuf::from(std::env::var_os("LUMEN_KEYBOARD_SHOT").expect("screenshot path"));
+                let path = std::path::PathBuf::from(std::env::var_os("BRACKHORN_KEYBOARD_SHOT").expect("screenshot path"));
                 crate::backend::screenshot_to(state, &output, &path).expect("fullscreen switcher screenshot");
                 let switcher = state.ui.switcher.take();
                 let baseline = path.with_file_name(format!("{mode}-without-switcher.png"));

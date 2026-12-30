@@ -1,4 +1,4 @@
-//! Original Lumen cursor artwork and XCursor writer. No external artwork or theme inheritance.
+//! Original Brackhorn cursor artwork and XCursor writer. No external artwork or theme inheritance.
 //! Coordinates use a 24px design grid. Black silhouettes, white rims and round joins
 //! remain readable on both light and dark surfaces; hotspots are in that same grid.
 
@@ -7,8 +7,8 @@ use resvg::{tiny_skia::{Pixmap, Transform}, usvg};
 use smithay::input::pointer::CursorIcon;
 use xcursor::parser::Image;
 
-pub const NAME: &str = "Lumen";
-pub const OWNERSHIP_MARKER: &str = ".lumen-owned-cursor-theme";
+pub const NAME: &str = "Brackhorn";
+pub const OWNERSHIP_MARKER: &str = ".brackhorn-owned-cursor-theme";
 pub const SIZES: &[u32] = &[16, 20, 24, 28, 30, 32, 36, 40, 42, 48, 56, 60, 64, 72, 80, 96, 128];
 pub const ICONS: &[CursorIcon] = &[
     CursorIcon::Default, CursorIcon::ContextMenu, CursorIcon::Help, CursorIcon::Pointer,
@@ -23,7 +23,7 @@ pub const ICONS: &[CursorIcon] = &[
     CursorIcon::DndAsk, CursorIcon::AllResize,
 ];
 
-// All paths are original Lumen artwork, distributed under the repository's GPL-3.0-or-later.
+// All paths are original Brackhorn artwork, distributed under the repository's GPL-3.0-or-later.
 // Slimmer arrow silhouette; keep its original height, tip/hotspot, canvas size
 // and outline weight. Arrow-based badges/progress reuse the same shape.
 const ARROW: &str = "M3 2.5 Q3 2 3.4 2.4 L14.1 12.4 Q14.7 13.1 13.9 13.3 L9.6 14 L11.9 20.1 Q12.1 20.8 11.6 21.1 L9.9 22 Q9.4 22.2 9.2 21.6 L6.9 15.5 L3.8 19 Q3 19.8 3 18.6 Z";
@@ -118,7 +118,7 @@ pub fn svg(icon: CursorIcon, frame: usize) -> String {
 pub fn render(icon: CursorIcon, size: u32, frame: usize) -> Image {
     let size = size.clamp(8, 256);
     let tree = usvg::Tree::from_str(&svg(icon, frame), &usvg::Options::default())
-        .expect("Lumen's embedded cursor SVG must be valid");
+        .expect("Brackhorn's embedded cursor SVG must be valid");
     let mut pixmap = Pixmap::new(size, size).unwrap();
     let scale = size as f32 / 24.;
     resvg::render(&tree, Transform::from_scale(scale, scale), &mut pixmap.as_mut());
@@ -218,8 +218,8 @@ pub fn export(directory: &Path, sizes: &[u32]) -> io::Result<()> {
         std::os::unix::fs::symlink(name, &temporary)?;
         fs::rename(temporary, target)?;
     }
-    fs::write(directory.join("index.theme"), "[Icon Theme]\nName=Lumen\nComment=Original rounded monochrome Lumen cursors\nInherits=\n")?;
-    fs::write(directory.join(OWNERSHIP_MARKER), b"Lumen cursor theme v1\n")?;
+    fs::write(directory.join("index.theme"), "[Icon Theme]\nName=Brackhorn\nComment=Original rounded monochrome Brackhorn cursors\nInherits=\n")?;
+    fs::write(directory.join(OWNERSHIP_MARKER), b"Brackhorn cursor theme v1\n")?;
     Ok(())
 }
 
@@ -312,13 +312,13 @@ mod tests {
 
     #[test]
     fn exported_theme_and_aliases_parse_without_inheritance() {
-        let dir = std::env::temp_dir().join(format!("lumen-cursor-test-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("brackhorn-cursor-test-{}", std::process::id()));
         export(&dir, &[24, 48]).unwrap();
         // Repeat export covers replacing canonical files and retaining valid relative links.
         export(&dir, &[24, 48]).unwrap();
-        assert_eq!(fs::read_to_string(dir.join(OWNERSHIP_MARKER)).unwrap(), "Lumen cursor theme v1\n");
+        assert_eq!(fs::read_to_string(dir.join(OWNERSHIP_MARKER)).unwrap(), "Brackhorn cursor theme v1\n");
         let index = fs::read_to_string(dir.join("index.theme")).unwrap();
-        assert!(index.contains("Name=Lumen\n") && index.contains("Inherits=\n"));
+        assert!(index.contains("Name=Brackhorn\n") && index.contains("Inherits=\n"));
         for name in ICONS.iter().map(|i| i.name()).chain(aliases().keys().copied()) {
             let data = fs::read(dir.join("cursors").join(name)).unwrap();
             let parsed = xcursor::parser::parse_xcursor(&data).unwrap();

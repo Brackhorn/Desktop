@@ -1,8 +1,8 @@
-//! Lumen Terminal: a small Wayland terminal emulator.
+//! Brackhorn Terminal: a small Wayland terminal emulator.
 //!
 //! Terminal state and the PTY come from `alacritty_terminal`; drawing is done on
 //! the CPU into a shared-memory buffer with an embedded font, using the colours
-//! Lumen generated for the desktop.
+//! Brackhorn generated for the desktop.
 
 mod colors;
 mod input;
@@ -68,7 +68,7 @@ use smithay_client_toolkit::{
 
 use crate::{colors::Palette, render::Renderer};
 
-const APP_ID: &str = "lumen-terminal";
+const APP_ID: &str = "brackhorn-terminal";
 const FONT_SIZE: f32 = 14.0;
 const PADDING: u32 = 8;
 
@@ -121,7 +121,7 @@ struct App {
 
     width: u32,
     height: u32,
-    scale: lumen_app::SurfaceScale,
+    scale: brackhorn_app::SurfaceScale,
     configured: bool,
     dirty: bool,
     frame_pending: bool,
@@ -261,7 +261,7 @@ impl App {
 }
 
 fn main() {
-    let conn = Connection::connect_to_env().expect("lumen-terminal needs a Wayland session");
+    let conn = Connection::connect_to_env().expect("brackhorn-terminal needs a Wayland session");
     let (globals, queue) = registry_queue_init::<App>(&conn).expect("registry");
     let qh = queue.handle();
     let mut event_loop: EventLoop<App> = EventLoop::try_new().expect("event loop");
@@ -279,7 +279,7 @@ fn main() {
     window.set_title("Terminal");
     window.set_app_id(APP_ID);
     window.set_min_size(Some((240, 120)));
-    let scale = lumen_app::SurfaceScale::bind(&globals, window.wl_surface(), &qh);
+    let scale = brackhorn_app::SurfaceScale::bind(&globals, window.wl_surface(), &qh);
     window.commit();
 
     let renderer = Renderer::new(FONT_SIZE);
@@ -293,7 +293,7 @@ fn main() {
     let mut env = HashMap::new();
     env.insert("TERM".to_string(), "xterm-256color".to_string());
     env.insert("COLORTERM".to_string(), "truecolor".to_string());
-    env.insert("TERM_PROGRAM".to_string(), "lumen-terminal".to_string());
+    env.insert("TERM_PROGRAM".to_string(), "brackhorn-terminal".to_string());
     let options = tty::Options {
         shell: None,
         working_directory: std::env::var_os("HOME").map(Into::into),
@@ -365,7 +365,7 @@ fn main() {
         focused: true,
     };
 
-    let mut watcher = lumen_ui::palette::PaletteWatcher::default();
+    let mut watcher = brackhorn_ui::palette::PaletteWatcher::default();
     while !app.exit {
         if event_loop.dispatch(Duration::from_millis(16), &mut app).is_err() {
             break;
@@ -393,7 +393,7 @@ impl App {
     }
 }
 
-impl lumen_app::FractionalScaleHandler for App {
+impl brackhorn_app::FractionalScaleHandler for App {
     fn preferred_scale(&mut self, qh: &QueueHandle<Self>, factor: f64) {
         if self.scale.set_preferred(factor) {
             self.renderer.set_scale(factor as f32);

@@ -6,11 +6,11 @@ use smithay::{
     reexports::calloop::timer::{Timer, TimeoutAction},
     utils::{Point, SERIAL_COUNTER},
 };
-use crate::state::{Lumen, WindowMode, wstate};
+use crate::state::{Brackhorn, WindowMode, wstate};
 
-pub fn install(state: &mut Lumen) {
+pub fn install(state: &mut Brackhorn) {
     if !matches!(state.backend, crate::backend::Backend::Winit(_))
-        || std::env::var_os("LUMEN_TEST_SNAP").is_none() { return; }
+        || std::env::var_os("BRACKHORN_TEST_SNAP").is_none() { return; }
     let mut tick = 0;
     let mut target = None;
     // Include a move without snapping and an externally ended grab (e.g. a
@@ -52,7 +52,7 @@ pub fn install(state: &mut Lumen) {
                 }.into();
                 pointer.motion(state, None, &MotionEvent { location, serial, time });
                 pointer.frame(state);
-                if case == 0 && std::env::var_os("LUMEN_TEST_SNAP_PREVIEW").is_some() {
+                if case == 0 && std::env::var_os("BRACKHORN_TEST_SNAP_PREVIEW").is_some() {
                     let targets = [crate::shell::tile_rect(area, false), crate::shell::tile_rect(area, true), area];
                     let scale = output.current_scale().fractional_scale();
                     let started = std::time::Instant::now();
@@ -62,7 +62,7 @@ pub fn install(state: &mut Lumen) {
                         assert_eq!(elements.len(), 11, "snap preview must remain complete when targets alternate");
                     }
                     tracing::info!(switches = 600, elapsed = ?started.elapsed(), "snap preview stress: complete");
-                    if let Some(directory) = std::env::var_os("LUMEN_TEST_SNAP_CAPTURE_DIR") {
+                    if let Some(directory) = std::env::var_os("BRACKHORN_TEST_SNAP_CAPTURE_DIR") {
                         std::fs::create_dir_all(&directory).unwrap();
                         for (i, target) in targets.into_iter().enumerate() {
                             state.ui.set_snap_preview(Some(target));

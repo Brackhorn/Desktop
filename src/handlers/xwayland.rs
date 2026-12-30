@@ -28,10 +28,10 @@ use tracing::{error, info, warn};
 use crate::{
     focus::KeyboardFocusTarget,
     shell::grabs::ResizeEdge,
-    state::{Lumen, WindowMode, wstate},
+    state::{Brackhorn, WindowMode, wstate},
 };
 
-impl Lumen {
+impl Brackhorn {
     pub fn start_xwayland(&mut self) {
         let spawn = XWayland::spawn(
             &self.display_handle,
@@ -181,13 +181,13 @@ impl Lumen {
     }
 }
 
-impl XWaylandShellHandler for Lumen {
+impl XWaylandShellHandler for Brackhorn {
     fn xwayland_shell_state(&mut self) -> &mut XWaylandShellState {
         &mut self.xwayland_shell_state
     }
 }
 
-impl XWaylandKeyboardGrabHandler for Lumen {
+impl XWaylandKeyboardGrabHandler for Brackhorn {
     fn keyboard_focus_for_xsurface(
         &self,
         surface: &smithay::reexports::wayland_server::protocol::wl_surface::WlSurface,
@@ -199,7 +199,7 @@ impl XWaylandKeyboardGrabHandler for Lumen {
     }
 }
 
-/// Whether Lumen draws the title bar of a managed X11 window. Fullscreen windows
+/// Whether Brackhorn draws the title bar of a managed X11 window. Fullscreen windows
 /// never show it. Proton and Wine games turn their decorations off for fullscreen
 /// and may leave them off, so a windowed game always gets one. Other apps that
 /// ask for no decorations, such as Steam, draw their own title bar.
@@ -235,7 +235,7 @@ mod titlebar_tests {
     }
 }
 
-impl Lumen {
+impl Brackhorn {
     /// Applies a change to a mapped window's decoration hints or class.
     fn sync_x11_titlebar(&mut self, surface: &X11Surface, window: &Window) {
         let wanted = surface_wants_titlebar(surface);
@@ -263,7 +263,7 @@ impl Lumen {
     }
 }
 
-impl XwmHandler for Lumen {
+impl XwmHandler for Brackhorn {
     fn xwm_state(&mut self, _xwm: XwmId) -> &mut X11Wm {
         self.xwm.as_mut().expect("xwm event without xwm")
     }

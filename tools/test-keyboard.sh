@@ -1,19 +1,19 @@
 #!/bin/sh
-# Build: cargo build -p lumen --bin lumen --example keyboard-client --example x11-keyboard-client
+# Build: cargo build -p brackhorn --bin brackhorn --example keyboard-client --example x11-keyboard-client
 # Run only on a private display: python3 tools/test-nested.py -- sh tools/test-keyboard.sh
 set -eu
 cd "$(dirname "$0")/.."
-case "${XDG_RUNTIME_DIR:-}" in /tmp/lumen-test-*/run) ;; *) echo "Use tools/test-nested.py" >&2; exit 1;; esac
-BUILD_DIR="${LUMEN_BUILD_DIR:-target/debug}"
-LOG_DIR=$(mktemp -d "${TMPDIR:-/tmp}/lumen-keyboard-test.XXXXXX")
-for mode in ${LUMEN_KEYBOARD_CASES:-native inhibited x11}; do
+case "${XDG_RUNTIME_DIR:-}" in /tmp/brackhorn-test-*/run) ;; *) echo "Use tools/test-nested.py" >&2; exit 1;; esac
+BUILD_DIR="${BRACKHORN_BUILD_DIR:-target/debug}"
+LOG_DIR=$(mktemp -d "${TMPDIR:-/tmp}/brackhorn-keyboard-test.XXXXXX")
+for mode in ${BRACKHORN_KEYBOARD_CASES:-native inhibited x11}; do
     fixture=keyboard-client
     [ "$mode" != x11 ] || fixture=x11-keyboard-client
     log="$LOG_DIR/$mode.log"
-    if ! NO_COLOR=1 LUMEN_LOG='info,smithay=warn' LUMEN_TEST_KEYBOARD="$mode" \
-        LUMEN_KEYBOARD_SHOT="$LOG_DIR/$mode-switcher.png" \
-        LUMEN_DEV_SPAWN="'$BUILD_DIR/examples/$fixture'" \
-        timeout 20s "$BUILD_DIR/lumen" --nested >"$log" 2>&1; then
+    if ! NO_COLOR=1 BRACKHORN_LOG='info,smithay=warn' BRACKHORN_TEST_KEYBOARD="$mode" \
+        BRACKHORN_KEYBOARD_SHOT="$LOG_DIR/$mode-switcher.png" \
+        BRACKHORN_DEV_SPAWN="'$BUILD_DIR/examples/$fixture'" \
+        timeout 20s "$BUILD_DIR/brackhorn" --nested >"$log" 2>&1; then
         echo "FAIL $mode (see $log)" >&2; exit 1
     fi
     if ! grep -q 'keyboard regression: completed.*passed=true' "$log" \

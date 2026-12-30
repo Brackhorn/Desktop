@@ -22,7 +22,7 @@ use smithay::{
 use crate::{
     focus::PointerFocusTarget,
     shell::{size_constraints, titlebar_height},
-    state::{Lumen, WindowMode, wstate},
+    state::{Brackhorn, WindowMode, wstate},
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -101,7 +101,7 @@ pub enum SnapTarget {
     Right,
 }
 
-impl Lumen {
+impl Brackhorn {
     pub(crate) fn finish_layout_grab(&mut self) {
         let pointer = self.pointer.clone();
         if pointer.is_grabbed() {
@@ -110,7 +110,7 @@ impl Lumen {
         }
     }
 
-    pub fn start_move(&mut self, seat: &Seat<Lumen>, window: &Window, serial: Option<Serial>) {
+    pub fn start_move(&mut self, seat: &Seat<Brackhorn>, window: &Window, serial: Option<Serial>) {
         if !window.alive() { return; }
         let Some(pointer) = seat.get_pointer() else {
             return;
@@ -178,7 +178,7 @@ impl Lumen {
         pointer.set_grab(self, grab, serial.unwrap_or_else(|| SERIAL_COUNTER.next_serial()), Focus::Clear);
     }
 
-    pub fn start_resize(&mut self, seat: &Seat<Lumen>, window: &Window, edges: ResizeEdge, serial: Option<Serial>) {
+    pub fn start_resize(&mut self, seat: &Seat<Brackhorn>, window: &Window, edges: ResizeEdge, serial: Option<Serial>) {
         if edges.is_empty() || !window.alive() {
             return;
         }
@@ -371,7 +371,7 @@ impl ResizeAnchor {
 }
 
 pub struct MoveGrab {
-    start_data: GrabStartData<Lumen>,
+    start_data: GrabStartData<Brackhorn>,
     window: Window,
     initial_loc: Point<i32, Logical>,
     // unset runs with Smithay's pointer mutex held. Use the last motion
@@ -387,7 +387,7 @@ pub struct MoveGrab {
 const X11_MOVE_INTERVAL: std::time::Duration = std::time::Duration::from_millis(100);
 
 impl MoveGrab {
-    fn snap_target(data: &Lumen, pos: Point<f64, Logical>) -> Option<SnapTarget> {
+    fn snap_target(data: &Brackhorn, pos: Point<f64, Logical>) -> Option<SnapTarget> {
         let output = data.output_under(pos)?;
         let geo = data.output_geometry(&output)?;
         let edge = 4.0;
@@ -403,11 +403,11 @@ impl MoveGrab {
     }
 }
 
-impl PointerGrab<Lumen> for MoveGrab {
+impl PointerGrab<Brackhorn> for MoveGrab {
     fn motion(
         &mut self,
-        data: &mut Lumen,
-        handle: &mut PointerInnerHandle<'_, Lumen>,
+        data: &mut Brackhorn,
+        handle: &mut PointerInnerHandle<'_, Brackhorn>,
         _focus: Option<(PointerFocusTarget, Point<f64, Logical>)>,
         event: &MotionEvent,
     ) {
@@ -452,59 +452,59 @@ impl PointerGrab<Lumen> for MoveGrab {
 
     fn relative_motion(
         &mut self,
-        data: &mut Lumen,
-        handle: &mut PointerInnerHandle<'_, Lumen>,
+        data: &mut Brackhorn,
+        handle: &mut PointerInnerHandle<'_, Brackhorn>,
         focus: Option<(PointerFocusTarget, Point<f64, Logical>)>,
         event: &RelativeMotionEvent,
     ) {
         handle.relative_motion(data, focus, event);
     }
 
-    fn button(&mut self, data: &mut Lumen, handle: &mut PointerInnerHandle<'_, Lumen>, event: &ButtonEvent) {
+    fn button(&mut self, data: &mut Brackhorn, handle: &mut PointerInnerHandle<'_, Brackhorn>, event: &ButtonEvent) {
         handle.button(data, event);
         if handle.current_pressed().is_empty() {
             handle.unset_grab(self, data, event.serial, event.time, true);
         }
     }
 
-    fn axis(&mut self, data: &mut Lumen, handle: &mut PointerInnerHandle<'_, Lumen>, details: AxisFrame) {
+    fn axis(&mut self, data: &mut Brackhorn, handle: &mut PointerInnerHandle<'_, Brackhorn>, details: AxisFrame) {
         handle.axis(data, details)
     }
 
-    fn frame(&mut self, data: &mut Lumen, handle: &mut PointerInnerHandle<'_, Lumen>) {
+    fn frame(&mut self, data: &mut Brackhorn, handle: &mut PointerInnerHandle<'_, Brackhorn>) {
         handle.frame(data);
     }
 
-    fn gesture_swipe_begin(&mut self, data: &mut Lumen, handle: &mut PointerInnerHandle<'_, Lumen>, event: &GestureSwipeBeginEvent) {
+    fn gesture_swipe_begin(&mut self, data: &mut Brackhorn, handle: &mut PointerInnerHandle<'_, Brackhorn>, event: &GestureSwipeBeginEvent) {
         handle.gesture_swipe_begin(data, event)
     }
-    fn gesture_swipe_update(&mut self, data: &mut Lumen, handle: &mut PointerInnerHandle<'_, Lumen>, event: &GestureSwipeUpdateEvent) {
+    fn gesture_swipe_update(&mut self, data: &mut Brackhorn, handle: &mut PointerInnerHandle<'_, Brackhorn>, event: &GestureSwipeUpdateEvent) {
         handle.gesture_swipe_update(data, event)
     }
-    fn gesture_swipe_end(&mut self, data: &mut Lumen, handle: &mut PointerInnerHandle<'_, Lumen>, event: &GestureSwipeEndEvent) {
+    fn gesture_swipe_end(&mut self, data: &mut Brackhorn, handle: &mut PointerInnerHandle<'_, Brackhorn>, event: &GestureSwipeEndEvent) {
         handle.gesture_swipe_end(data, event)
     }
-    fn gesture_pinch_begin(&mut self, data: &mut Lumen, handle: &mut PointerInnerHandle<'_, Lumen>, event: &GesturePinchBeginEvent) {
+    fn gesture_pinch_begin(&mut self, data: &mut Brackhorn, handle: &mut PointerInnerHandle<'_, Brackhorn>, event: &GesturePinchBeginEvent) {
         handle.gesture_pinch_begin(data, event)
     }
-    fn gesture_pinch_update(&mut self, data: &mut Lumen, handle: &mut PointerInnerHandle<'_, Lumen>, event: &GesturePinchUpdateEvent) {
+    fn gesture_pinch_update(&mut self, data: &mut Brackhorn, handle: &mut PointerInnerHandle<'_, Brackhorn>, event: &GesturePinchUpdateEvent) {
         handle.gesture_pinch_update(data, event)
     }
-    fn gesture_pinch_end(&mut self, data: &mut Lumen, handle: &mut PointerInnerHandle<'_, Lumen>, event: &GesturePinchEndEvent) {
+    fn gesture_pinch_end(&mut self, data: &mut Brackhorn, handle: &mut PointerInnerHandle<'_, Brackhorn>, event: &GesturePinchEndEvent) {
         handle.gesture_pinch_end(data, event)
     }
-    fn gesture_hold_begin(&mut self, data: &mut Lumen, handle: &mut PointerInnerHandle<'_, Lumen>, event: &GestureHoldBeginEvent) {
+    fn gesture_hold_begin(&mut self, data: &mut Brackhorn, handle: &mut PointerInnerHandle<'_, Brackhorn>, event: &GestureHoldBeginEvent) {
         handle.gesture_hold_begin(data, event)
     }
-    fn gesture_hold_end(&mut self, data: &mut Lumen, handle: &mut PointerInnerHandle<'_, Lumen>, event: &GestureHoldEndEvent) {
+    fn gesture_hold_end(&mut self, data: &mut Brackhorn, handle: &mut PointerInnerHandle<'_, Brackhorn>, event: &GestureHoldEndEvent) {
         handle.gesture_hold_end(data, event)
     }
 
-    fn start_data(&self) -> &GrabStartData<Lumen> {
+    fn start_data(&self) -> &GrabStartData<Brackhorn> {
         &self.start_data
     }
 
-    fn unset(&mut self, data: &mut Lumen) {
+    fn unset(&mut self, data: &mut Brackhorn) {
         data.ui.set_snap_preview(None);
         // Tell X11 clients where a normal move ended. A snap is committed by
         // set_window_mode below; sending this stale floating geometry first
@@ -536,7 +536,7 @@ impl PointerGrab<Lumen> for MoveGrab {
 }
 
 pub struct ResizeGrab {
-    start_data: GrabStartData<Lumen>,
+    start_data: GrabStartData<Brackhorn>,
     window: Window,
     edges: ResizeEdge,
     initial: Rectangle<i32, Logical>,
@@ -544,11 +544,11 @@ pub struct ResizeGrab {
     x11_resize: Option<Serial>,
 }
 
-impl PointerGrab<Lumen> for ResizeGrab {
+impl PointerGrab<Brackhorn> for ResizeGrab {
     fn motion(
         &mut self,
-        data: &mut Lumen,
-        handle: &mut PointerInnerHandle<'_, Lumen>,
+        data: &mut Brackhorn,
+        handle: &mut PointerInnerHandle<'_, Brackhorn>,
         _focus: Option<(PointerFocusTarget, Point<f64, Logical>)>,
         event: &MotionEvent,
     ) {
@@ -603,59 +603,59 @@ impl PointerGrab<Lumen> for ResizeGrab {
 
     fn relative_motion(
         &mut self,
-        data: &mut Lumen,
-        handle: &mut PointerInnerHandle<'_, Lumen>,
+        data: &mut Brackhorn,
+        handle: &mut PointerInnerHandle<'_, Brackhorn>,
         focus: Option<(PointerFocusTarget, Point<f64, Logical>)>,
         event: &RelativeMotionEvent,
     ) {
         handle.relative_motion(data, focus, event);
     }
 
-    fn button(&mut self, data: &mut Lumen, handle: &mut PointerInnerHandle<'_, Lumen>, event: &ButtonEvent) {
+    fn button(&mut self, data: &mut Brackhorn, handle: &mut PointerInnerHandle<'_, Brackhorn>, event: &ButtonEvent) {
         handle.button(data, event);
         if handle.current_pressed().is_empty() {
             handle.unset_grab(self, data, event.serial, event.time, true);
         }
     }
 
-    fn axis(&mut self, data: &mut Lumen, handle: &mut PointerInnerHandle<'_, Lumen>, details: AxisFrame) {
+    fn axis(&mut self, data: &mut Brackhorn, handle: &mut PointerInnerHandle<'_, Brackhorn>, details: AxisFrame) {
         handle.axis(data, details)
     }
 
-    fn frame(&mut self, data: &mut Lumen, handle: &mut PointerInnerHandle<'_, Lumen>) {
+    fn frame(&mut self, data: &mut Brackhorn, handle: &mut PointerInnerHandle<'_, Brackhorn>) {
         handle.frame(data);
     }
 
-    fn gesture_swipe_begin(&mut self, data: &mut Lumen, handle: &mut PointerInnerHandle<'_, Lumen>, event: &GestureSwipeBeginEvent) {
+    fn gesture_swipe_begin(&mut self, data: &mut Brackhorn, handle: &mut PointerInnerHandle<'_, Brackhorn>, event: &GestureSwipeBeginEvent) {
         handle.gesture_swipe_begin(data, event)
     }
-    fn gesture_swipe_update(&mut self, data: &mut Lumen, handle: &mut PointerInnerHandle<'_, Lumen>, event: &GestureSwipeUpdateEvent) {
+    fn gesture_swipe_update(&mut self, data: &mut Brackhorn, handle: &mut PointerInnerHandle<'_, Brackhorn>, event: &GestureSwipeUpdateEvent) {
         handle.gesture_swipe_update(data, event)
     }
-    fn gesture_swipe_end(&mut self, data: &mut Lumen, handle: &mut PointerInnerHandle<'_, Lumen>, event: &GestureSwipeEndEvent) {
+    fn gesture_swipe_end(&mut self, data: &mut Brackhorn, handle: &mut PointerInnerHandle<'_, Brackhorn>, event: &GestureSwipeEndEvent) {
         handle.gesture_swipe_end(data, event)
     }
-    fn gesture_pinch_begin(&mut self, data: &mut Lumen, handle: &mut PointerInnerHandle<'_, Lumen>, event: &GesturePinchBeginEvent) {
+    fn gesture_pinch_begin(&mut self, data: &mut Brackhorn, handle: &mut PointerInnerHandle<'_, Brackhorn>, event: &GesturePinchBeginEvent) {
         handle.gesture_pinch_begin(data, event)
     }
-    fn gesture_pinch_update(&mut self, data: &mut Lumen, handle: &mut PointerInnerHandle<'_, Lumen>, event: &GesturePinchUpdateEvent) {
+    fn gesture_pinch_update(&mut self, data: &mut Brackhorn, handle: &mut PointerInnerHandle<'_, Brackhorn>, event: &GesturePinchUpdateEvent) {
         handle.gesture_pinch_update(data, event)
     }
-    fn gesture_pinch_end(&mut self, data: &mut Lumen, handle: &mut PointerInnerHandle<'_, Lumen>, event: &GesturePinchEndEvent) {
+    fn gesture_pinch_end(&mut self, data: &mut Brackhorn, handle: &mut PointerInnerHandle<'_, Brackhorn>, event: &GesturePinchEndEvent) {
         handle.gesture_pinch_end(data, event)
     }
-    fn gesture_hold_begin(&mut self, data: &mut Lumen, handle: &mut PointerInnerHandle<'_, Lumen>, event: &GestureHoldBeginEvent) {
+    fn gesture_hold_begin(&mut self, data: &mut Brackhorn, handle: &mut PointerInnerHandle<'_, Brackhorn>, event: &GestureHoldBeginEvent) {
         handle.gesture_hold_begin(data, event)
     }
-    fn gesture_hold_end(&mut self, data: &mut Lumen, handle: &mut PointerInnerHandle<'_, Lumen>, event: &GestureHoldEndEvent) {
+    fn gesture_hold_end(&mut self, data: &mut Brackhorn, handle: &mut PointerInnerHandle<'_, Brackhorn>, event: &GestureHoldEndEvent) {
         handle.gesture_hold_end(data, event)
     }
 
-    fn start_data(&self) -> &GrabStartData<Lumen> {
+    fn start_data(&self) -> &GrabStartData<Brackhorn> {
         &self.start_data
     }
 
-    fn unset(&mut self, data: &mut Lumen) {
+    fn unset(&mut self, data: &mut Brackhorn) {
         if !self.window.alive() {
             data.cursor.set_override(None);
             return;

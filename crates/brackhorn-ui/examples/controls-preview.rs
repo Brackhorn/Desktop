@@ -1,5 +1,5 @@
 //! Render the shared desktop/app controls for a light/dark visual review.
-use lumen_ui::{Color, canvas::{Canvas, Fonts, Weight, Align}, controls::ControlStyle};
+use brackhorn_ui::{Color, canvas::{Canvas, Fonts, Weight, Align}, controls::ControlStyle};
 fn main() {
     let out = std::env::args().nth(1).expect("output PNG path");
     let fonts = Fonts::load(None);

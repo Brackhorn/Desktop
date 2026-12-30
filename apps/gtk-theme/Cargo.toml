@@ -1,8 +1,8 @@
 [package]
-name = "lumen-gtk-theme"
+name = "brackhorn-gtk-theme"
 version = "0.1.0"
 edition = "2024"
-description = "Keeps GTK and libadwaita apps matching the Lumen theme"
+description = "Keeps GTK and libadwaita apps matching the Brackhorn theme"
 license = "GPL-3.0-or-later"
 
 [dependencies]

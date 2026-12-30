@@ -179,7 +179,7 @@ fn write_cached(path: &Path, source: &Path, mtime: u64, img: &RgbaImage) {
     enc.set_depth(png::BitDepth::Eight);
     let _ = enc.add_text_chunk("Thumb::URI".into(), uri(source));
     let _ = enc.add_text_chunk("Thumb::MTime".into(), mtime.to_string());
-    let _ = enc.add_text_chunk("Software".into(), "Lumen Files".into());
+    let _ = enc.add_text_chunk("Software".into(), "Brackhorn Files".into());
     let ok = enc
         .write_header()
         .and_then(|mut w| w.write_image_data(img.as_raw()))

@@ -3,7 +3,7 @@
 //! as well as queued work. GPU buffers stay on the compositor thread.
 use std::{collections::{HashMap, VecDeque}, sync::{Arc, mpsc}};
 use smithay::reexports::calloop::{LoopHandle, channel};
-use crate::{state::Lumen, theme::{Color, Theme}};
+use crate::{state::Brackhorn, theme::{Color, Theme}};
 use super::*;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -24,7 +24,7 @@ pub struct Worker {
 }
 
 impl Worker {
-    pub fn new(handle: &LoopHandle<'static, Lumen>) -> Self {
+    pub fn new(handle: &LoopHandle<'static, Brackhorn>) -> Self {
         let (sender, jobs) = mpsc::sync_channel::<Job>(1);
         let (done, results) = channel::channel::<Completed>();
         std::thread::Builder::new().name("wallpaper".into()).spawn(move || {

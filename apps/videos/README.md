@@ -1,6 +1,6 @@
 # Videos
 
-Native Rust Lumen video player using the same toolkit and palette as Calculator.
+Native Rust Brackhorn video player using the same toolkit and palette as Calculator.
 Open a video from Files, use the folder button or press Ctrl+O. Click to play or pause;
 drag the timeline to preview and seek. Space toggles playback, Left/Right seek
 five seconds, Up/Down adjust volume, M mutes, and F/F11 toggles fullscreen.
@@ -26,7 +26,7 @@ controls each have a desynchronized subsurface. The root is a single black pixel
 scaled to the window; the Rust controls renderer draws a compact floating panel
 at most 960 by 112 logical pixels (148 with optional statistics). Repainting the
 controls never repaints, clears or uploads a full-window UI buffer. The panel
-uses Lumen's shared sliders, symbols and colors. File metadata and the native
+uses Brackhorn's shared sliders, symbols and colors. File metadata and the native
 file chooser run off the UI thread; initial file probing does not delay mapping
 the window.
 

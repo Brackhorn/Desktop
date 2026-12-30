@@ -15,7 +15,7 @@ use smithay::{
 
 use crate::{
     focus::KeyboardFocusTarget,
-    state::{Lumen, WindowMode, wstate},
+    state::{Brackhorn, WindowMode, wstate},
 };
 
 /// Height of the server-side title bar, in logical pixels.
@@ -33,7 +33,7 @@ pub fn titlebar_width(window: &Window, frame: Rectangle<i32, Logical>, area: Rec
     }
 }
 
-impl Lumen {
+impl Brackhorn {
     /// The title bar band of `window` (global logical), or `None` without one.
     pub fn titlebar_rect(&self, window: &Window) -> Option<Rectangle<i32, Logical>> {
         if titlebar_height(window) == 0 {
@@ -523,7 +523,7 @@ impl Lumen {
         use smithay::wayland::{seat::WaylandFocus, pointer_constraints::with_pointer_constraint,
             xwayland_keyboard_grab::XWaylandKeyboardGrab};
         let keyboard = self.keyboard.clone();
-        if keyboard.with_grab(|_, g| g.is::<XWaylandKeyboardGrab<Lumen>>()).unwrap_or(false) {
+        if keyboard.with_grab(|_, g| g.is::<XWaylandKeyboardGrab<Brackhorn>>()).unwrap_or(false) {
             keyboard.unset_grab(self);
         }
         let pointer = self.pointer.clone();

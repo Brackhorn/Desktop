@@ -1,7 +1,7 @@
-# Legacy Lumen cursor artwork
+# Legacy Brackhorn cursor artwork
 
-Lumen now uses GNOME's system **Adwaita** cursor theme by default, including
-for native apps and Xwayland. Existing `Lumen` and former Breeze defaults
+Brackhorn now uses GNOME's system **Adwaita** cursor theme by default, including
+for native apps and Xwayland. Existing `Brackhorn` and former Breeze defaults
 resolve to Adwaita; unrelated installed theme choices are preserved. Startup
 does not generate or export a custom theme, and the installer no longer
 installs one. Install Adwaita through your distribution's cursor-theme package.
@@ -10,7 +10,7 @@ The artwork below remains available as an emergency fallback if a cursor shape
 cannot be loaded from either the selected theme or Adwaita, and as an optional
 standalone exporter for the legacy assets.
 
-Original GPL-3.0-or-later artwork, designed for Lumen. No KDE/Breeze assets,
+Original GPL-3.0-or-later artwork, designed for Brackhorn. No KDE/Breeze assets,
 inheritance, generator, or runtime dependency. The source of truth is
 [`src/cursor/theme.rs`](../../src/cursor/theme.rs): code-native SVG paths on a
 24-unit grid, rendered with resvg/tiny-skia into premultiplied ARGB pixels.
@@ -26,7 +26,7 @@ all-scroll intentionally share the four-way arrow; help/dnd-ask share a question
 Generate a real XCursor theme and optional light/dark contact sheet (no install):
 
 ```sh
-toolbox run -c lumen-dev cargo run -p lumen --example cursor-theme -- /tmp/Lumen shots/lumen-cursors.png
+toolbox run -c brackhorn-dev cargo run -p brackhorn --example cursor-theme -- /tmp/Brackhorn shots/brackhorn-cursors.png
 ```
 
 The exporter writes index.theme, multiresolution binary XCursor files, and relative
@@ -35,7 +35,7 @@ uses no external xcursorgen tool. Sizes range from 16 to 128 physical pixels;
 frames and hotspots are encoded for each size. The compositor renders exact
 requested sizes for these legacy assets instead of upscaling a bitmap.
 
-Optional exports carry a Lumen ownership marker; uninstallation only removes a
+Optional exports carry a Brackhorn ownership marker; uninstallation only removes a
 marked legacy theme. XCURSOR_THEME and XCURSOR_SIZE propagate the selected system
 theme to session activation, X11 resources, and XSettings. No global GTK/GNOME/KDE
 preferences or default-theme symlinks are overwritten. Default migration happens

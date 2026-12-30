@@ -36,7 +36,7 @@ def main():
         parser.error("provide a command after -- and a scale between 0.5 and 4")
     if args.inside is None:
         # Short path also fits AF_UNIX's 108-byte socket path limit.
-        root = Path(tempfile.mkdtemp(prefix="lumen-test-", dir="/tmp"))
+        root = Path(tempfile.mkdtemp(prefix="brackhorn-test-", dir="/tmp"))
         env = os.environ.copy()
         for variable, folder in [("XDG_RUNTIME_DIR", "run"), ("XDG_CONFIG_HOME", "config"),
                                  ("XDG_DATA_HOME", "data"), ("XDG_CACHE_HOME", "cache"),
@@ -53,19 +53,19 @@ def main():
     root = args.inside
     with (root / "host.log").open("w") as log:
         host = subprocess.Popen(["kwin_wayland", "--virtual", "--width", "1920", "--height", "1080",
-                                 "--scale", str(args.scale), "--socket", "lumen-test-host",
+                                 "--scale", str(args.scale), "--socket", "brackhorn-test-host",
                                  "--no-lockscreen", "--no-global-shortcuts", "--no-kactivities"],
                                 stdout=log, stderr=log, start_new_session=True)
         child = None
         try:
             deadline = time.monotonic() + 15
-            socket = root / "run/lumen-test-host"
+            socket = root / "run/brackhorn-test-host"
             while not socket.exists():
                 if host.poll() is not None or time.monotonic() > deadline:
                     raise RuntimeError(f"Virtual test host failed; see {root / 'host.log'}")
                 time.sleep(0.05)
             env = os.environ.copy()
-            env["WAYLAND_DISPLAY"] = "lumen-test-host"
+            env["WAYLAND_DISPLAY"] = "brackhorn-test-host"
             # KWin's virtual backend uses --scale to size the framebuffer but
             # initially advertises scale 1. Configure the actual output scale
             # before starting clients; this bus/display is wholly private.

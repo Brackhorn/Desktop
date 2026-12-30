@@ -118,8 +118,8 @@ def inside(root):
             pump(0.1)
         assert owned, "Private KWin did not acquire its bus name"
         driver = Input(bus)
-        if os.environ.get("LUMEN_TEST_DIRECT_START"):
-            helper = Path(os.environ["XDG_DATA_HOME"]) / "lumen/bin/lumen-portal"
+        if os.environ.get("BRACKHORN_TEST_DIRECT_START"):
+            helper = Path(os.environ["XDG_DATA_HOME"]) / "brackhorn/bin/brackhorn-portal"
             # Match the session's exact helper invocation. The activation service
             # in this test is /bin/false, emulating failed systemd activation.
             launcher = subprocess.Popen([sys.executable, "-c",
@@ -234,7 +234,7 @@ def inside(root):
         pump(0.5)
         # A frontend Close deliberately suppresses Response; backend request must disappear.
         try:
-            bus.call_sync("org.freedesktop.impl.portal.desktop.lumen", first, "org.freedesktop.impl.portal.Request", "Close", None, None, Gio.DBusCallFlags.NONE, 5000, None)
+            bus.call_sync("org.freedesktop.impl.portal.desktop.brackhorn", first, "org.freedesktop.impl.portal.Request", "Close", None, None, Gio.DBusCallFlags.NONE, 5000, None)
             raise AssertionError("Backend request remained after Close")
         except GLib.Error as error:
             assert "UnknownObject" in str(error), error
@@ -264,7 +264,7 @@ def inside(root):
             bus.call_sync("org.freedesktop.impl.portal.desktop.gtk", handle, "org.freedesktop.DBus.Introspectable", "Introspect", None, None, Gio.DBusCallFlags.NONE, 5000, None)
             bus.call_sync("org.freedesktop.portal.Desktop", handle, "org.freedesktop.portal.Request", "Close", None, None, Gio.DBusCallFlags.NONE, 5000, None)
             pump(0.3)
-            for backend in ["lumen", "gtk"]:
+            for backend in ["brackhorn", "gtk"]:
                 try:
                     bus.call_sync("org.freedesktop.impl.portal.desktop." + backend, handle, "org.freedesktop.impl.portal.Request", "Close", None, None, Gio.DBusCallFlags.NONE, 5000, None)
                     raise AssertionError("Delegated request remained after Close: " + backend)
@@ -273,14 +273,14 @@ def inside(root):
             print("PASS GTK", method, "Request.Close lifecycle", flush=True)
         assert (fixtures / "b.txt").read_text() == "portal integration fixture"
         print("PASS installed user discovery, frontend activation, native picker interaction", flush=True)
-        if os.environ.get("LUMEN_TEST_BROWSER") or os.environ.get("LUMEN_TEST_FLATPAK"):
+        if os.environ.get("BRACKHORN_TEST_BROWSER") or os.environ.get("BRACKHORN_TEST_FLATPAK"):
             import browser
             browser.smoke(root, driver, pump)
-            if os.environ.get("LUMEN_TEST_FLATPAK"):
+            if os.environ.get("BRACKHORN_TEST_FLATPAK"):
                 exported = [uri for code, result in results.values() if code == 0 for uri in result.get("uris", [])]
                 assert any("/doc/" in uri and uri.endswith("/upload.txt") for uri in exported), exported
                 print("PASS Flatpak response exports upload.txt through document portal", flush=True)
-        if os.environ.get("LUMEN_TEST_DIRECT_START"):
+        if os.environ.get("BRACKHORN_TEST_DIRECT_START"):
             launcher.stdin.close()
             launcher.wait(timeout=5)
             pump(0.5)
@@ -295,11 +295,11 @@ def inside(root):
     end = time.monotonic() + 5
     while time.monotonic() < end:
         owned = bus.call_sync("org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "NameHasOwner",
-                              GLib.Variant("(s)", ("org.freedesktop.impl.portal.desktop.lumen",)), None, Gio.DBusCallFlags.NONE, 5000, None).unpack()[0]
+                              GLib.Variant("(s)", ("org.freedesktop.impl.portal.desktop.brackhorn",)), None, Gio.DBusCallFlags.NONE, 5000, None).unpack()[0]
         if not owned:
             break
         pump(0.1)
-    assert not owned, "Lumen backend survived its display"
+    assert not owned, "Brackhorn backend survived its display"
     print("PASS D-Bus activated backend releases its name when display exits", flush=True)
 
 
@@ -310,13 +310,13 @@ def main():
     repo = Path(__file__).resolve().parents[3]
     # Flatpak's PKCS#11 helper adds its own suffix to XDG_RUNTIME_DIR; keep
     # AF_UNIX paths below 108 bytes even when the caller has a long TMPDIR.
-    with tempfile.TemporaryDirectory(prefix="lumen portal-", dir="/tmp") as temp:
+    with tempfile.TemporaryDirectory(prefix="brackhorn portal-", dir="/tmp") as temp:
         root = Path(temp)
         for directory in ["home", "data", "config", "runtime"]:
             (root / directory).mkdir(mode=0o700)
         env = dict(os.environ, HOME=str(root / "home"), XDG_DATA_HOME=str(root / "data"), XDG_CONFIG_HOME=str(root / "config"),
-                   XDG_RUNTIME_DIR=str(root / "runtime"), XDG_CURRENT_DESKTOP="Lumen", XDG_SESSION_TYPE="wayland", WAYLAND_DISPLAY="portal-test",
-                   QT_QPA_PLATFORM="offscreen", LUMEN_BUILD_DIR=os.environ.get("LUMEN_TEST_BUILD_DIR", str(repo / "target/debug")), PATH="/usr/bin:/bin", GIO_USE_VFS="local", GIO_USE_VOLUME_MONITOR="unix")
+                   XDG_RUNTIME_DIR=str(root / "runtime"), XDG_CURRENT_DESKTOP="Brackhorn", XDG_SESSION_TYPE="wayland", WAYLAND_DISPLAY="portal-test",
+                   QT_QPA_PLATFORM="offscreen", BRACKHORN_BUILD_DIR=os.environ.get("BRACKHORN_TEST_BUILD_DIR", str(repo / "target/debug")), PATH="/usr/bin:/bin", GIO_USE_VFS="local", GIO_USE_VOLUME_MONITOR="unix")
         for key in ["DISPLAY", "DBUS_SESSION_BUS_ADDRESS", "XDG_DESKTOP_PORTAL_DIR", "WAYLAND_SOCKET"]:
             env.pop(key, None)
         config = root / "config/xdg-desktop-portal"
@@ -327,7 +327,7 @@ def main():
         subprocess.run(["sh", str(repo / "tools/install.sh"), "--portal-only", "--no-build"], env=env, check=True)
         assert (config / "portals.conf").read_text() == sentinel
         assert (config / "kde-portals.conf").read_text() == sentinel
-        if os.environ.get("LUMEN_TEST_DIRECT_START"):
+        if os.environ.get("BRACKHORN_TEST_DIRECT_START"):
             (root / "data/dbus-1/services/org.freedesktop.portal.Desktop.service").write_text(
                 "[D-BUS Service]\nName=org.freedesktop.portal.Desktop\nExec=/bin/false\n")
         result = subprocess.run(["dbus-run-session", "--", "python3", str(Path(__file__).resolve()), "--inside", str(root)], env=env)

@@ -6,21 +6,21 @@ use smithay::{
     utils::{IsAlive, Point, Logical, SERIAL_COUNTER},
 };
 use std::time::Duration;
-use crate::state::Lumen;
+use crate::state::Brackhorn;
 
-pub fn install(state: &mut Lumen) {
+pub fn install(state: &mut Brackhorn) {
     if !matches!(state.backend, crate::backend::Backend::Winit(_))
-        || std::env::var_os("LUMEN_TEST_RESIZE").is_none() { return; }
-    let edge = std::env::var("LUMEN_TEST_RESIZE").unwrap_or_default();
+        || std::env::var_os("BRACKHORN_TEST_RESIZE").is_none() { return; }
+    let edge = std::env::var("BRACKHORN_TEST_RESIZE").unwrap_or_default();
     let left = edge.contains('l');
     let top = edge.contains('t');
     let horizontal = left || edge.contains('r') || edge == "1";
     let vertical = top || edge.contains('b') || edge == "1";
-    let x11_fixture = std::env::var_os("LUMEN_X11_FIXTURE").is_some();
+    let x11_fixture = std::env::var_os("BRACKHORN_X11_FIXTURE").is_some();
     let steps = if x11_fixture { 1000 } else { 100 };
     let interval_ms = if x11_fixture {
         // Keep a broken sync client grabbed past Smithay's one-second timeout.
-        if std::env::var("LUMEN_X11_FIXTURE").unwrap_or_default().contains("broken") { 2 } else { 1 }
+        if std::env::var("BRACKHORN_X11_FIXTURE").unwrap_or_default().contains("broken") { 2 } else { 1 }
     } else { 10 };
     let settle_steps = if x11_fixture { 1500 } else { 50 };
     let mut anchor_errors = 0;

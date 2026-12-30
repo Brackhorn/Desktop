@@ -1,6 +1,6 @@
 //! Built-in panel brightness through the kernel backlight, written via logind
-//! (`Session.SetBrightness`) so Lumen needs no root. The level is kept per
-//! display in Lumen's config and re-applied whenever that display connects.
+//! (`Session.SetBrightness`) so Brackhorn needs no root. The level is kept per
+//! display in Brackhorn's config and re-applied whenever that display connects.
 
 use std::{
     path::{Path, PathBuf},

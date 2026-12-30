@@ -11,7 +11,7 @@ use smithay::{
     utils::{Logical, Point, Rectangle, SERIAL_COUNTER},
 };
 
-use crate::{render::LumenElement, state::Lumen};
+use crate::{render::BrackhornElement, state::Brackhorn};
 
 #[derive(Default)]
 pub struct ScreenshotState {
@@ -88,7 +88,7 @@ pub fn report(path: &Path, status: &str) {
 }
 
 pub fn is_tool(window: &Window) -> bool {
-    crate::handlers::xdg::window_app_id(window) == "lumen-screenshot"
+    crate::handlers::xdg::window_app_id(window) == "brackhorn-screenshot"
 }
 
 /// Outward rounding includes every pixel touched by a drag, in either direction.
@@ -98,7 +98,7 @@ pub fn drag_rect(a: Point<f64, Logical>, b: Point<f64, Logical>) -> Option<Recta
     Some(Rectangle::new((x, y).into(), ((a.x.max(b.x).ceil() as i32 - x), (a.y.max(b.y).ceil() as i32 - y)).into()))
 }
 
-impl Lumen {
+impl Brackhorn {
     pub fn screenshot_active(&self) -> bool { self.screenshot.selection.is_some() }
 
     fn screenshot_window_at(&self, pos: Point<f64, Logical>) -> Option<Window> {
@@ -276,7 +276,7 @@ impl Lumen {
         true
     }
 
-    pub fn screenshot_overlay(&mut self, output: &Output) -> Vec<LumenElement> {
+    pub fn screenshot_overlay(&mut self, output: &Output) -> Vec<BrackhornElement> {
         let mut out = Vec::new();
         if self.locked || self.greeter.is_some() || self.auth.is_some() { return out; }
         let Some(selection) = &self.screenshot.selection else { return out; };
@@ -293,7 +293,7 @@ impl Lumen {
             let start = (r.loc - geo.loc).to_f64().to_physical(scale).to_i32_round();
             let end = (r.loc - geo.loc + r.size.to_point()).to_f64().to_physical(scale).to_i32_round();
             let local = Rectangle::new(start, (end - start).to_size());
-            out.push(LumenElement::Solid(SolidColorRenderElement::new(Id::new(), local, 0, color, Kind::Unspecified)));
+            out.push(BrackhornElement::Solid(SolidColorRenderElement::new(Id::new(), local, 0, color, Kind::Unspecified)));
         };
         // The crosshair is drawn first because scenes are front to back.
         let p = selection.pointer.to_i32_round();
@@ -326,7 +326,7 @@ impl Lumen {
             solid(Rectangle::new((x + w, y).into(), (geo.loc.x + geo.size.w - x - w, h).into()), dim);
         } else { solid(geo, dim); }
 
-        use lumen_ui::canvas::{Align, Canvas, Weight};
+        use brackhorn_ui::canvas::{Align, Canvas, Weight};
         use smithay::backend::{allocator::Fourcc, renderer::element::memory::{MemoryRenderBuffer, MemoryRenderBufferRenderElement}};
         if output != &selection.toolbar_output { return out; }
         let Some(bar) = bar else { return out; };
@@ -382,7 +382,7 @@ impl Lumen {
         // would crop to logical size, stretching only half the toolbar at 2x.
         let src = Rectangle::from_size((px.0 as f64, px.1 as f64).into());
         if let Ok(element) = MemoryRenderBufferRenderElement::from_buffer(self.backend.renderer(), (bar.loc - geo.loc).to_f64().to_physical(scale), buffer, None, Some(src), Some(bar.size), Kind::Unspecified) {
-            out.insert(0, LumenElement::Memory(element));
+            out.insert(0, BrackhornElement::Memory(element));
         }
         out
     }
@@ -390,9 +390,9 @@ impl Lumen {
 
 /// Opt-in GPU regression exercise, confined to a nested compositor. It uses the
 /// same selection and button routing as real input and leaves PNGs for inspection.
-pub fn install_test(state: &mut Lumen) {
+pub fn install_test(state: &mut Brackhorn) {
     if !matches!(state.backend, crate::backend::Backend::Winit(_)) { return; }
-    let Some(dir) = std::env::var_os("LUMEN_TEST_CAPTURE_DIR").map(PathBuf::from) else { return; };
+    let Some(dir) = std::env::var_os("BRACKHORN_TEST_CAPTURE_DIR").map(PathBuf::from) else { return; };
     use smithay::reexports::calloop::timer::{Timer, TimeoutAction};
     let _ = state.loop_handle.insert_source(Timer::from_duration(std::time::Duration::from_secs(4)), move |_, _, state| {
         let result = capture_smoke_test(state, &dir);
@@ -404,7 +404,7 @@ pub fn install_test(state: &mut Lumen) {
     });
 }
 
-fn capture_smoke_test(state: &mut Lumen, dir: &Path) -> Result<(), String> {
+fn capture_smoke_test(state: &mut Brackhorn, dir: &Path) -> Result<(), String> {
     use smithay::utils::Transform;
     std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     let output = state.outputs.first().cloned().ok_or("no output")?;
@@ -418,9 +418,9 @@ fn capture_smoke_test(state: &mut Lumen, dir: &Path) -> Result<(), String> {
     let display_size = initial_transform.transform_size(output.current_mode().ok_or("no mode")?.size);
     crate::backend::screenshot_elements(state.backend.renderer(), display_size, initial_scale.fractional_scale(), &scene.elements)?
         .save(dir.join("app-ui.png")).map_err(|e| e.to_string())?;
-    let mut icon = lumen_ui::canvas::Canvas::new(128.0, 128.0, 2.0);
-    icon.rounded_rect(0.0, 0.0, 128.0, 128.0, 0.0, lumen_ui::Color::rgba(1.0, 1.0, 1.0, 1.0));
-    icon.symbol(lumen_ui::canvas::Symbol::Restart, 64.0, 64.0, 104.0, lumen_ui::Color::rgba(0.0, 0.0, 0.0, 1.0));
+    let mut icon = brackhorn_ui::canvas::Canvas::new(128.0, 128.0, 2.0);
+    icon.rounded_rect(0.0, 0.0, 128.0, 128.0, 0.0, brackhorn_ui::Color::rgba(1.0, 1.0, 1.0, 1.0));
+    icon.symbol(brackhorn_ui::canvas::Symbol::Restart, 64.0, 64.0, 104.0, brackhorn_ui::Color::rgba(0.0, 0.0, 0.0, 1.0));
     icon.pixmap.save_png(dir.join("restart-icon.png")).map_err(|e| e.to_string())?;
     // Different scales and nonzero origins catch accidental logical-pixel crops
     // and untransformed scanout sizes. Run in one callback before restoring.
@@ -445,7 +445,7 @@ fn capture_smoke_test(state: &mut Lumen, dir: &Path) -> Result<(), String> {
         state.screenshot_motion(a, time);
         let overlay = state.screenshot_overlay(&output);
         use smithay::backend::renderer::element::Element;
-        let toolbar = overlay.iter().find_map(|element| match element { LumenElement::Memory(e) => Some(e), _ => None }).ok_or("toolbar is missing")?;
+        let toolbar = overlay.iter().find_map(|element| match element { BrackhornElement::Memory(e) => Some(e), _ => None }).ok_or("toolbar is missing")?;
         let bar = toolbar_rect(state.output_geometry(&output).ok_or("no output geometry")?);
         check(toolbar.src().size.w == (bar.size.w as f64 * scale).round(), "toolbar source was cropped at HiDPI scale")?;
         check(toolbar.src().size.h == (bar.size.h as f64 * scale).round(), "toolbar height was cropped at HiDPI scale")?;

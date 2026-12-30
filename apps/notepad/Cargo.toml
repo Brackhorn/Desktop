@@ -1,10 +1,10 @@
 [package]
-name = "lumen-notepad"
+name = "brackhorn-notepad"
 version = "0.1.0"
 edition = "2024"
-description = "Lumen Notepad, a simple plain text editor"
+description = "Brackhorn Notepad, a simple plain text editor"
 license = "GPL-3.0-or-later"
 
 [dependencies]
-lumen-app = { path = "../../crates/lumen-app" }
+brackhorn-app = { path = "../../crates/brackhorn-app" }
 serde_json = "1"

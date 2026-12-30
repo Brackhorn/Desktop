@@ -48,7 +48,7 @@ fn update_browser(data: &Path, done: &mut HashSet<PathBuf>) {
         if !done.contains(&profile) {
             match update_profile(&profile) {
                 Ok(()) => { done.insert(profile); }
-                Err(error) => eprintln!("lumen-gtk-theme: {}: {error}", profile.display()),
+                Err(error) => eprintln!("brackhorn-gtk-theme: {}: {error}", profile.display()),
             }
         }
     }
@@ -86,7 +86,7 @@ mod tests {
     use super::*;
 
     fn folder(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("lumen-browsers-{name}-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("brackhorn-browsers-{name}-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         dir

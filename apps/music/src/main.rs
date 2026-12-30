@@ -1,5 +1,5 @@
-//! Lumen Music: a simple player for a folder of tracks. Decodes with ffmpeg and
-//! plays the PCM through PipeWire, the same path Lumen Videos uses for audio.
+//! Brackhorn Music: a simple player for a folder of tracks. Decodes with ffmpeg and
+//! plays the PCM through PipeWire, the same path Brackhorn Videos uses for audio.
 
 use std::{
     io::{Read, Write},
@@ -12,7 +12,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use lumen_app::{Align, App, AppPalette, BTN_LEFT, Canvas, Ctx, Fonts, KeyEvent, Keysym, Pointer, Symbol, Weight};
+use brackhorn_app::{Align, App, AppPalette, BTN_LEFT, Canvas, Ctx, Fonts, KeyEvent, Keysym, Pointer, Symbol, Weight};
 
 const AUDIO_EXTS: &[&str] = &["mp3", "flac", "ogg", "oga", "opus", "m4a", "aac", "wav", "wma", "aiff", "aif", "ape", "wv"];
 
@@ -605,7 +605,7 @@ fn spawn_audio(path: &Path, start: f64, volume: Arc<AtomicU32>, ctx: &Ctx<Player
 fn pick_file() -> Result<Option<PathBuf>, String> {
     use std::os::unix::ffi::OsStringExt;
     let request = serde_json::json!({"title":"Open music","accept_label":"Open","multiple":false,"directory":false,"folder":[],"filters":[["Music",[[1,"audio/*"]]]],"filter":0});
-    let output = Command::new("lumen-picker").arg("--request").arg(request.to_string()).output().map_err(|e| format!("Could not open file chooser: {e}"))?;
+    let output = Command::new("brackhorn-picker").arg("--request").arg(request.to_string()).output().map_err(|e| format!("Could not open file chooser: {e}"))?;
     if !output.status.success() {
         return Ok(None);
     }
@@ -623,7 +623,7 @@ impl App for Player {
     }
 
     fn app_id(&self) -> &'static str {
-        "lumen-music"
+        "brackhorn-music"
     }
 
     fn title(&self) -> String {
@@ -691,7 +691,7 @@ impl App for Player {
         match self.info.as_ref().and_then(|i| i.art.as_ref()) {
             Some(art) => c.image_cover(art, 20.0, 16.0, 64.0, 64.0, 8.0),
             None => {
-                // White with a thin outline, like the rest of Lumen.
+                // White with a thin outline, like the rest of Brackhorn.
                 c.rounded_rect(20.0, 16.0, 64.0, 64.0, 8.0, p.surface);
                 c.rounded_rect_outline(20.0, 16.0, 64.0, 64.0, 8.0, 1.0, p.outline_variant);
                 c.symbol(Symbol::Music, 52.0, 48.0, 28.0, p.on_surface_variant);
@@ -843,9 +843,9 @@ fn main() {
             (library.as_deref().map(scan_sorted).unwrap_or_default(), 0, false, library)
         }
     };
-    lumen_app::run(Player {
+    brackhorn_app::run(Player {
         palette: AppPalette::load(),
-        fonts: lumen_app::fonts(),
+        fonts: brackhorn_app::fonts(),
         files,
         library,
         index,
@@ -890,7 +890,7 @@ mod tests {
 
     #[test]
     fn scan_finds_albums_and_skips_hidden() {
-        let root = std::env::temp_dir().join(format!("lumen-music-test-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("brackhorn-music-test-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         for dir in ["Album", ".hidden"] {
             std::fs::create_dir_all(root.join(dir)).unwrap();

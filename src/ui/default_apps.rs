@@ -33,19 +33,19 @@ pub const CATEGORIES: [Category; 4] = [
         label: "Videos",
         desc: "MP4, MKV, WebM and other videos.",
         mimes: &["video/mp4", "video/x-matroska", "video/webm", "video/quicktime", "video/x-msvideo", "video/mpeg", "video/ogg", "video/*"],
-        builtin: Some("lumen-videos.desktop"),
+        builtin: Some("brackhorn-videos.desktop"),
     },
     Category {
         label: "Music",
         desc: "MP3, FLAC, Ogg and other audio.",
         mimes: &["audio/mpeg", "audio/flac", "audio/x-flac", "audio/ogg", "audio/opus", "audio/mp4", "audio/x-wav", "audio/wav", "audio/aac", "audio/*"],
-        builtin: Some("lumen-music.desktop"),
+        builtin: Some("brackhorn-music.desktop"),
     },
     Category {
         label: "Photos",
         desc: "JPEG, PNG, WebP and other images.",
         mimes: &["image/jpeg", "image/png", "image/webp", "image/gif", "image/bmp", "image/tiff", "image/svg+xml", "image/avif", "image/heif", "image/jxl", "image/*"],
-        builtin: Some("lumen-viewer.desktop"),
+        builtin: Some("brackhorn-viewer.desktop"),
     },
 ];
 
@@ -203,7 +203,7 @@ pub fn save(category: &Category, id: &str) -> io::Result<()> {
     if let Some(parent) = target.parent() {
         std::fs::create_dir_all(parent)?;
     }
-    let temp = target.with_extension("list.lumen-tmp");
+    let temp = target.with_extension("list.brackhorn-tmp");
     let mut file = std::fs::File::create(&temp)?;
     file.write_all(with_default(&text, category.mimes, id).as_bytes())?;
     file.sync_all()?;

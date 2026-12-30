@@ -2,9 +2,9 @@
 Type=Application
 Name=Bluetooth
 Comment=Connect and manage Bluetooth devices
-Exec=lumen-bluetooth
+Exec=brackhorn-bluetooth
 Icon=bluetooth
 Terminal=false
 Categories=Settings;HardwareSettings;
 Keywords=Bluetooth;Pair;Wireless;
-StartupWMClass=lumen-bluetooth
+StartupWMClass=brackhorn-bluetooth

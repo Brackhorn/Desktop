@@ -1,4 +1,4 @@
-//! Lumen: a minimal Wayland desktop with Material You theming, VRR and HDR.
+//! Brackhorn: a minimal Wayland desktop with Material You theming, VRR and HDR.
 
 mod anim;
 mod backlight;
@@ -42,21 +42,21 @@ use smithay::reexports::calloop::{
 use tracing::{error, info};
 
 use crate::{
-    state::Lumen,
+    state::Brackhorn,
     ui::notify::{NotifyEvent, NotifyServer},
 };
 
 fn init_logging(to_file: bool) {
     use tracing_subscriber::EnvFilter;
-    let filter = EnvFilter::try_from_env("LUMEN_LOG")
+    let filter = EnvFilter::try_from_env("BRACKHORN_LOG")
         .or_else(|_| EnvFilter::try_from_default_env())
         .unwrap_or_else(|_| EnvFilter::new("info,smithay=warn"));
     if to_file {
         let dir = config::state_dir();
         let _ = std::fs::create_dir_all(&dir);
-        let path = dir.join("lumen.log");
+        let path = dir.join("brackhorn.log");
         // Keep the previous session's log for debugging crashes.
-        let _ = std::fs::rename(&path, dir.join("lumen.log.old"));
+        let _ = std::fs::rename(&path, dir.join("brackhorn.log.old"));
         if let Ok(file) = std::fs::File::create(&path) {
             tracing_subscriber::fmt()
                 .with_env_filter(filter)
@@ -71,8 +71,8 @@ fn init_logging(to_file: bool) {
 
 fn usage() {
     println!(
-        "lumen {}\n\n\
-         Usage: lumen [--nested | --tty] [--greeter]\n\n\
+        "brackhorn {}\n\n\
+         Usage: brackhorn [--nested | --tty] [--greeter]\n\n\
          \x20 --nested   run in a window inside another desktop (default when one is running)\n\
          \x20 --tty      run as the desktop session on a VT (default from a text console)\n\
          \x20 --greeter  run the login screen (as greetd's greeter)\n\n\
@@ -105,7 +105,7 @@ fn main() {
     session::set_session(!nested && !greeter);
     // The greeter logs to greetd's journal.
     init_logging(!nested && !greeter);
-    info!(version = env!("CARGO_PKG_VERSION"), nested, "starting Lumen");
+    info!(version = env!("CARGO_PKG_VERSION"), nested, "starting Brackhorn");
 
     let config = config::Config::load();
     ui::set_animations(config.appearance.animations);
@@ -116,14 +116,14 @@ fn main() {
     };
     if let Err(err) = result {
         error!("fatal: {err}");
-        eprintln!("lumen: {err}");
+        eprintln!("brackhorn: {err}");
         std::process::exit(1);
     }
-    info!("Lumen exited");
+    info!("Brackhorn exited");
 }
 
 /// Common startup once the backend has created the first outputs.
-pub fn startup(state: &mut Lumen) {
+pub fn startup(state: &mut Brackhorn) {
     session::setup_environment(&state.socket_name);
     resize_test::install(state);
     snap_test::install(state);
@@ -160,8 +160,8 @@ pub fn startup(state: &mut Lumen) {
     }
     state.start_xwayland();
 
-    // Nested runs can borrow the agent for testing: LUMEN_POLKIT_TEST=1.
-    if session::is_session() || std::env::var_os("LUMEN_POLKIT_TEST").is_some() {
+    // Nested runs can borrow the agent for testing: BRACKHORN_POLKIT_TEST=1.
+    if session::is_session() || std::env::var_os("BRACKHORN_POLKIT_TEST").is_some() {
         state.start_polkit_agent();
     }
 
@@ -223,14 +223,14 @@ pub fn startup(state: &mut Lumen) {
             TimeoutAction::ToDuration(Duration::from_millis(500))
         });
 
-    // Self-test hook: LUMEN_TEST_SCREENSHOT=path [LUMEN_TEST_DELAY=secs] [LUMEN_TEST_EXIT=1].
-    if let Ok(path) = std::env::var("LUMEN_TEST_SCREENSHOT") {
-        let delay = std::env::var("LUMEN_TEST_DELAY")
+    // Self-test hook: BRACKHORN_TEST_SCREENSHOT=path [BRACKHORN_TEST_DELAY=secs] [BRACKHORN_TEST_EXIT=1].
+    if let Ok(path) = std::env::var("BRACKHORN_TEST_SCREENSHOT") {
+        let delay = std::env::var("BRACKHORN_TEST_DELAY")
             .ok()
             .and_then(|s| s.parse().ok())
             .unwrap_or(3.0);
-        let exit = std::env::var_os("LUMEN_TEST_EXIT").is_some();
-        if std::env::var("LUMEN_TEST_OPEN").as_deref() == Ok("launcher") {
+        let exit = std::env::var_os("BRACKHORN_TEST_EXIT").is_some();
+        if std::env::var("BRACKHORN_TEST_OPEN").as_deref() == Ok("launcher") {
             state.ui.open_launcher();
         }
         let _ = state.loop_handle.insert_source(
@@ -253,7 +253,7 @@ pub fn startup(state: &mut Lumen) {
     session::run_autostart(&state.config.autostart.clone());
 
     // Development helpers for the nested window.
-    if let Ok(cmd) = std::env::var("LUMEN_DEV_SPAWN")
+    if let Ok(cmd) = std::env::var("BRACKHORN_DEV_SPAWN")
         && !cmd.is_empty()
     {
         let _ = state.loop_handle.insert_source(Timer::from_duration(Duration::from_millis(800)), move |_, _, _| {
@@ -261,7 +261,7 @@ pub fn startup(state: &mut Lumen) {
             TimeoutAction::Drop
         });
     }
-    // Nested development only: `echo launcher > ~/.local/state/lumen/dev-command`.
+    // Nested development only: `echo launcher > ~/.local/state/brackhorn/dev-command`.
     if !session::is_session() {
         let cmd_file = config::state_dir().join("dev-command");
         let _ = state
@@ -311,7 +311,7 @@ pub fn startup(state: &mut Lumen) {
     watch_screenshot_requests(state);
 }
 
-fn watch_screenshot_requests(state: &mut Lumen) {
+fn watch_screenshot_requests(state: &mut Brackhorn) {
     screenshot::install_test(state);
     recording::install(state);
     // Native clients address the Wayland socket they actually connected to.
@@ -347,7 +347,7 @@ fn watch_screenshot_requests(state: &mut Lumen) {
         });
 }
 
-impl Lumen {
+impl Brackhorn {
     /// Per-iteration housekeeping.
     pub fn refresh(&mut self) {
         for space in &mut self.workspaces {

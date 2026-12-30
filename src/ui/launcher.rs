@@ -13,7 +13,7 @@ use super::{
     canvas::{Align, Canvas, Symbol, Weight},
     hash_of, rk,
 };
-use crate::render::LumenElement;
+use crate::render::BrackhornElement;
 
 const MENU_W: f32 = 700.0;
 const MENU_H: f32 = 640.0;
@@ -227,10 +227,10 @@ impl Ui {
     /// Apps shown as tiles: configured favourites, or a sensible default set.
     pub fn pinned_apps(&self) -> Vec<usize> {
         let wanted: Vec<String> = if self.pinned.is_empty() {
-            // Lumen's own apps first, then the usual suspects if installed.
+            // Brackhorn's own apps first, then the usual suspects if installed.
             [
-                "lumen-files", "lumen-terminal", "lumen-settings", "firefox", "chrome", "chromium",
-                "steam", "lumen-viewer", "lumen-videos", "lumen-calculator", "lumen-archives",
+                "brackhorn-files", "brackhorn-terminal", "brackhorn-settings", "firefox", "chrome", "chromium",
+                "steam", "brackhorn-viewer", "brackhorn-videos", "brackhorn-calculator", "brackhorn-archives",
                 "discord", "vesktop", "spotify",
             ]
             .iter()
@@ -320,7 +320,7 @@ impl Ui {
         output_name: &str,
         output: Rectangle<i32, Logical>,
         scale: f64,
-        out: &mut Vec<LumenElement>,
+        out: &mut Vec<BrackhornElement>,
     ) {
         if !self.launcher.visible() {
             return;

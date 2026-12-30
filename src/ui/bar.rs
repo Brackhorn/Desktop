@@ -10,7 +10,7 @@ use super::{
     canvas::{Align, Canvas, Symbol, Weight},
     hash_of,
 };
-use crate::{render::LumenElement, tray::NetworkLink};
+use crate::{render::BrackhornElement, tray::NetworkLink};
 use resvg::tiny_skia::Pixmap;
 
 const H: f32 = BAR_HEIGHT as f32;
@@ -37,7 +37,7 @@ pub(super) fn volume_symbol(volume: Option<(f32, bool)>) -> Symbol {
 /// bar, its dark parts on a light bar) are drawn solid, and the rest fade towards
 /// transparent, never below `FLOOR` so the outline survives. An icon that is already one
 /// colour (a symbolic glyph, Steam's white logo) is drawn solid.
-fn symbolic_icon(icon: &Pixmap, color: lumen_ui::Color) -> Pixmap {
+fn symbolic_icon(icon: &Pixmap, color: brackhorn_ui::Color) -> Pixmap {
     const FLOOR: f32 = 0.3;
     let mut out = icon.clone();
     let luma = |p: &[u8]| {
@@ -134,7 +134,7 @@ fn has_halo(icon: &Pixmap) -> bool {
 
 /// A symbolic icon redrawn in `color`, keeping only its shape and transparency. A faint
 /// halo around the shape is dropped so every glyph has the same crisp edge.
-fn tint(icon: &Pixmap, color: lumen_ui::Color) -> Pixmap {
+fn tint(icon: &Pixmap, color: brackhorn_ui::Color) -> Pixmap {
     let mut out = icon.clone();
     let cut = if has_halo(icon) { HALO_ALPHA } else { 0.0 };
     for pixel in out.data_mut().chunks_exact_mut(4) {
@@ -153,7 +153,7 @@ mod tests {
 
     #[test]
     fn symbolic_tray_icons_take_the_text_colour() {
-        let light = lumen_ui::Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 };
+        let light = brackhorn_ui::Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 };
         let glyph = pixmap(&[[36, 31, 49, 255], [18, 15, 24, 128], [0, 0, 0, 0], [8, 8, 8, 40]]);
         let out = tint(&glyph, light);
         assert_eq!(&out.data()[..4], [255, 255, 255, 255]);
@@ -179,8 +179,8 @@ mod tests {
 
     #[test]
     fn tray_icons_lose_their_colour_but_keep_the_picture() {
-        let dark = lumen_ui::Color { r: 0.0, g: 0.0, b: 0.0, a: 1.0 };
-        let light = lumen_ui::Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 };
+        let dark = brackhorn_ui::Color { r: 0.0, g: 0.0, b: 0.0, a: 1.0 };
+        let light = brackhorn_ui::Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 };
         // Steam's white glyph on transparency must show on a light taskbar too.
         let glyph = pixmap(&[[255, 255, 255, 255], [0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]]);
         assert_eq!(symbolic_icon(&glyph, dark).data(), [0, 0, 0, 255, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
@@ -217,7 +217,7 @@ mod tests {
             let a = if (2..12).contains(&x) && (2..12).contains(&y) { 255 } else if x < 14 && y < 14 { 40 } else { 0 };
             halo.data_mut()[i..i + 4].copy_from_slice(&[a; 4]);
         }}
-        let white = lumen_ui::Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 };
+        let white = brackhorn_ui::Color { r: 1.0, g: 1.0, b: 1.0, a: 1.0 };
         for icon in [small, full, tint(&halo, white)] {
             let out = fit(&icon, &icon, 20);
             let rows: Vec<u32> = (0..20).filter(|&y| out.pixel(10, y).unwrap().alpha() > 128).collect();
@@ -235,7 +235,7 @@ mod tests {
             let px = if x >= 30 && y < 10 { [200, 0, 0, 255] } else { [255; 4] };
             icon.data_mut()[((y * 40 + x) * 4) as usize..][..4].copy_from_slice(&px);
         }}
-        let dark = lumen_ui::Color { r: 0.0, g: 0.0, b: 0.0, a: 1.0 };
+        let dark = brackhorn_ui::Color { r: 0.0, g: 0.0, b: 0.0, a: 1.0 };
         let out = fit(&symbolic_icon(&icon, dark), &icon, 20);
         // Drawn at its normal size, the badge covers only the top right corner.
         assert_eq!(out.pixel(16, 3).unwrap().alpha(), 255);
@@ -352,7 +352,7 @@ impl Ui {
         output_geo: Rectangle<i32, Logical>,
         scale: f64,
         info: &UiInfo,
-    ) -> Option<LumenElement> {
+    ) -> Option<BrackhornElement> {
         let key = self.bar_key(info, output_geo.size.w, scale);
         if self.bar.get(output_name).is_none_or(|l| l.key != key) {
             let t = std::time::Instant::now();
@@ -435,7 +435,7 @@ impl Ui {
         icons
     }
 
-    fn build_tray_icons(&mut self, px: u32, color: lumen_ui::Color) -> Vec<Option<Pixmap>> {
+    fn build_tray_icons(&mut self, px: u32, color: brackhorn_ui::Color) -> Vec<Option<Pixmap>> {
         let (out_px, px) = (px, px * 2);
         let wanted: Vec<_> = self.tray_items.iter()
             .map(|item| (item.icon_name.clone(), item.id.to_ascii_lowercase(), item.icon.clone()))
@@ -488,7 +488,7 @@ impl Ui {
                         c.rounded_rect(x, 0.0, w, H, 0.0, hover_bg);
                     }
                     let color = if hovered(hit) || open { p.primary } else { p.on_surface };
-                    c.symbol(Symbol::Start, x + w / 2.0, cy, 18.0, color);
+                    c.symbol(Symbol::Start, x + w / 2.0, cy, 28.0, color);
                 }
                 Hit::Search => {
                     // Flush with the bar: no fill and no outline (outlines are for windows).

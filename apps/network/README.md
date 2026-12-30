@@ -1,6 +1,6 @@
-# Lumen Network Manager
+# Brackhorn Network Manager
 
-A native Lumen Wi-Fi manager using the same Canvas, application framework and live Material You palette as Calculator and Screenshot. Launch `lumen-network`, or open it from Settings → Network & Internet.
+A native Brackhorn Wi-Fi manager using the same Canvas, application framework and live Material You palette as Calculator and Screenshot. Launch `brackhorn-network`, or open it from Settings → Network & Internet.
 
 - Wireless radio on/off, hardware-block and missing-adapter states.
 - Rescan, signal strength, security, connection state, available access points and saved NetworkManager Wi-Fi profiles.
@@ -11,4 +11,4 @@ The system bus connection and all NetworkManager requests run on one worker thre
 
 Hidden access points appear as Hidden network and prompt for their SSID before connecting. New enterprise, WEP, OWE, VPN and wired profile configuration are not implemented. A preconfigured saved profile can still be activated. Captive portals are reported using NetworkManager's connectivity status; complete login in a browser. NetworkManager's global connectivity result may refer to another active interface. Networks with the same SSID and security are grouped, using the connected access point or otherwise the strongest signal across adapters. A successful activation request is not presented as a completed connection: the list reflects the subsequent device state. If a saved profile needs a missing/replacement secret, NetworkManager's existing secret agent must provide it; this app currently prompts only when creating a new personal profile.
 
-`cargo test -p lumen-network` checks security classification, credential validation, SSID display sanitization, password editing, default remembering for open/personal networks, and NetworkManager persistence option mapping. Tests do not change host network settings.
+`cargo test -p brackhorn-network` checks security classification, credential validation, SSID display sanitization, password editing, default remembering for open/personal networks, and NetworkManager persistence option mapping. Tests do not change host network settings.

@@ -1,14 +1,14 @@
-//! Applies changes made in Lumen Settings to the running session and saves them.
+//! Applies changes made in Brackhorn Settings to the running session and saves them.
 
 use smithay::output::{Output, Scale};
 
 use crate::{
     config::VrrMode,
-    state::{Lumen, ostate},
+    state::{Brackhorn, ostate},
     ui::settings::{ACCENTS, AudioView, AudioDeviceView, ChoiceId, SCALES, SCHEMES, SDR_RANGE, SetHit, SettingsView, SliderId, ToggleId},
 };
 
-impl Lumen {
+impl Brackhorn {
     fn settings_output(&self) -> Option<Output> {
         self.output_under(self.pointer.current_location())
     }
@@ -101,7 +101,7 @@ impl Lumen {
         match hit {
             SetHit::Close => self.ui.close_settings(),
             SetHit::OpenNetwork | SetHit::OpenBluetooth => {
-                let command = if hit == SetHit::OpenNetwork { "lumen-network" } else { "lumen-bluetooth" };
+                let command = if hit == SetHit::OpenNetwork { "brackhorn-network" } else { "brackhorn-bluetooth" };
                 self.ui.close_settings();
                 self.open_single_instance(command);
             }

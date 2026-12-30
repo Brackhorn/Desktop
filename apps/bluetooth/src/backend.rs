@@ -12,7 +12,7 @@ use zbus::{
 
 const ADAPTER: &str = "org.bluez.Adapter1";
 const DEVICE: &str = "org.bluez.Device1";
-const AGENT: &str = "/org/lumen/BluetoothAgent";
+const AGENT: &str = "/org/brackhorn/BluetoothAgent";
 type Objects = HashMap<OwnedObjectPath, HashMap<String, HashMap<String, OwnedValue>>>;
 
 #[derive(Clone, Debug, Default)]

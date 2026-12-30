@@ -1,4 +1,4 @@
-use lumen_app::{
+use brackhorn_app::{
     Align, App, AppPalette, BTN_LEFT, Canvas, Color, Ctx, Fonts, KeyEvent, Keysym, Pointer, Weight,
 };
 use std::{
@@ -93,7 +93,7 @@ fn state_dir() -> PathBuf {
     std::env::var_os("XDG_STATE_HOME")
         .map(PathBuf::from)
         .unwrap_or_else(|| home().join(".local/state"))
-        .join("lumen")
+        .join("brackhorn")
 }
 fn home() -> PathBuf {
     std::env::var_os("HOME")
@@ -123,7 +123,7 @@ fn videos_dir() -> PathBuf {
 fn request_path() -> Result<PathBuf, String> {
     use std::os::unix::ffi::OsStrExt;
     let socket =
-        std::env::var_os("WAYLAND_DISPLAY").ok_or("Recorder needs a Lumen Wayland session")?;
+        std::env::var_os("WAYLAND_DISPLAY").ok_or("Recorder needs a Brackhorn Wayland session")?;
     let name = Path::new(&socket).file_name().unwrap_or(&socket);
     let key: String = name.as_bytes().iter().map(|b| format!("{b:02x}")).collect();
     Ok(state_dir().join(format!("recorder-request-{key}")))
@@ -175,7 +175,7 @@ impl Recorder {
     fn new() -> Self {
         Self {
             palette: AppPalette::load(),
-            fonts: lumen_app::fonts(),
+            fonts: brackhorn_app::fonts(),
             fps: 1,
             quality: 0,
             audio: 0,
@@ -346,7 +346,7 @@ impl Recorder {
                 let _ = publish(serde_json::json!({"command":"stop","token":self.token}));
                 self.phase = Phase::Error;
                 self.message =
-                    "The recorder needs the updated Lumen desktop. Log out and back in.".into();
+                    "The recorder needs the updated Brackhorn desktop. Log out and back in.".into();
             }
             if self.phase == Phase::Recording {
                 ctx.set_title(format!(
@@ -376,7 +376,7 @@ impl Drop for Recorder {
 }
 impl App for Recorder {
     fn app_id(&self) -> &'static str {
-        "lumen-recorder"
+        "brackhorn-recorder"
     }
     fn title(&self) -> String {
         "Recorder".into()
@@ -617,7 +617,7 @@ fn wrap(text: &str, columns: usize) -> Vec<String> {
     lines
 }
 fn main() {
-    lumen_app::run(Recorder::new());
+    brackhorn_app::run(Recorder::new());
 }
 
 #[cfg(test)]
