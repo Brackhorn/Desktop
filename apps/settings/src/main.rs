@@ -6,6 +6,7 @@ mod display;
 mod icon;
 mod nav;
 mod page;
+mod updates;
 
 use std::{sync::Arc, time::{Duration, Instant}};
 
@@ -32,6 +33,7 @@ struct Settings {
     desk: Option<Value>,
     lost: bool,
     display: Display,
+    updates: updates::Updates,
     section: usize,
     search: Editor,
     focus: Focus,
@@ -90,7 +92,7 @@ const ITEM: f32 = 34.0;
 impl Settings {
     fn new(section: usize) -> Settings {
         Settings {
-            palette: AppPalette::load(), fonts: brackhorn_app::fonts(), desk: None, lost: false, display: Display::default(), section, search: Editor::new(String::new()),
+            palette: AppPalette::load(), fonts: brackhorn_app::fonts(), desk: None, lost: false, display: Display::default(), updates: updates::Updates::default(), section, search: Editor::new(String::new()),
             focus: Focus::Side(section), keys: false, hot: None, down: 0.0, side_down: 0.0, list: None, slide: None, drag: None, wrong: None, trial: None, tools: Tools::look(),
         }
     }
@@ -119,6 +121,7 @@ impl Settings {
                 None if self.lost => vec![Block::Card(vec![row("The desktop doesn't answer", "Settings asks it again every few seconds. Signing out and in helps if this stays.").icon("pc")])],
                 None => vec![],
             },
+            "updates" => self.updates.blocks(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64)),
             "network" => vec![Block::Card(vec![row("Networks", "Wi-Fi, cable and what's connected").icon("net").button("open-network", "Open").off_unless(self.tools.network, "The Network app isn't on this PC.")])],
             "bluetooth" => vec![Block::Card(vec![row("Bluetooth devices", "Headphones, controllers, mice and keyboards").icon("bt").button("open-bluetooth", "Open").off_unless(self.tools.bluetooth, "The Bluetooth app isn't on this PC.")])],
             _ => vec![Block::Card(vec![row(s.name, "This page is still in the Settings from before.").icon(s.icon).button("open-before", "Open it there").off_unless(self.tools.before, "This page isn't here yet.")])],
@@ -177,10 +180,47 @@ impl Settings {
         l.screens.iter().rposition(|(_, r)| r.has(x, py)).map(Hot::Screen)
     }
 
-    fn go(&mut self, section: usize) {
-        if section != self.section { self.section = section; self.down = 0.0; self.display.moving = None; self.wrong = None; }
+    fn go(&mut self, section: usize, ctx: &mut Ctx<Self>) {
+        if section != self.section { self.section = section; self.down = 0.0; self.display.moving = None; self.wrong = None; self.arrived(ctx); }
         self.list = None;
         self.tools = Tools::look();
+    }
+
+    /// A page that asks for what it shows does so when it's opened.
+    fn arrived(&mut self, ctx: &mut Ctx<Self>) {
+        if SECTIONS[self.section].id == "updates" && !self.updates.at_it() { self.look_for_updates(ctx); }
+    }
+
+    fn look_for_updates(&mut self, ctx: &mut Ctx<Self>) {
+        self.updates.looking();
+        let to = ctx.sender();
+        updates::look(true, move |news| { let _ = to.send(Box::new(move |s: &mut Settings, ctx: &mut Ctx<Settings>| s.updates_said(news, None, ctx))); });
+    }
+
+    fn updates_said(&mut self, news: updates::News, why: Option<String>, ctx: &mut Ctx<Self>) {
+        let (words, again) = self.updates.heard(news);
+        if again { self.look_for_updates(ctx); }
+        if let Some(w) = why.or(words) { self.say(w, ctx); }
+        self.hold(ctx.width, ctx.height);
+        ctx.redraw();
+    }
+
+    fn updates_did(&mut self, id: &str, did: &Did, ctx: &mut Ctx<Self>) -> Result<(), String> {
+        use updates::Ask;
+        let to = ctx.sender();
+        match self.updates.did(id, did) {
+            Ask::Look => self.look_for_updates(ctx),
+            Ask::Run(what) => {
+                let with_os = self.updates.with_os();
+                self.updates.running(&what);
+                updates::run(what, with_os, move |news| { let _ = to.send(Box::new(move |s: &mut Settings, ctx: &mut Ctx<Settings>| s.updates_said(news, None, ctx))); });
+            }
+            Ask::Set(what, on) => updates::set(what, on, move |news, why| { let _ = to.send(Box::new(move |s: &mut Settings, ctx: &mut Ctx<Settings>| s.updates_said(news, why, ctx))); }),
+            Ask::Open(program, args) => return start(program, &args.iter().map(String::as_str).collect::<Vec<_>>()),
+            Ask::Restart => return start("systemctl", &["reboot"]),
+            Ask::Nothing => {}
+        }
+        Ok(())
     }
 
     fn say(&mut self, why: String, ctx: &mut Ctx<Self>) {
@@ -200,6 +240,7 @@ impl Settings {
             "open-network" => start("brackhorn-network", &[]),
             "cooler" => start(COOLER, &[]),
             "open-bluetooth" => start("brackhorn-bluetooth", &[]),
+            id if SECTIONS[self.section].id == "updates" => self.updates_did(id, &did, ctx),
             "open-before" => start(BEFORE, &["--page", page_before(SECTIONS[self.section].id)]),
             _ => {
                 if let Some(desk) = self.desk.clone()
@@ -438,6 +479,7 @@ impl App for Settings {
     fn started(&mut self, ctx: &mut Ctx<Self>) {
         let to = ctx.sender();
         desk::listen(move |said| to.send(Box::new(move |s: &mut Settings, ctx: &mut Ctx<Settings>| s.heard(said, ctx))).is_ok());
+        self.arrived(ctx);
     }
     fn resized(&mut self, ctx: &mut Ctx<Self>) { self.list = None; self.hold(ctx.width, ctx.height); }
     fn palette_changed(&mut self, palette: AppPalette) { self.palette = palette; }
@@ -475,7 +517,7 @@ impl App for Settings {
             Focus::Search => match e.keysym {
                 Keysym::Escape if !self.search.text.is_empty() => { self.search = Editor::new(String::new()); }
                 Keysym::Escape => self.focus = near,
-                Keysym::Return | Keysym::KP_Enter => if let Some(&i) = sections.first() { self.go(i); self.focus = Focus::Side(i); },
+                Keysym::Return | Keysym::KP_Enter => if let Some(&i) = sections.first() { self.go(i, ctx); self.focus = Focus::Side(i); },
                 Keysym::Down => if let Some(&i) = sections.first() { self.focus = Focus::Side(i); },
                 Keysym::Tab | Keysym::ISO_Left_Tab => self.focus = if back && many > 0 { Focus::Page(many - 1) } else { near },
                 k => match e.utf8.as_deref().filter(|t| !ctrl && !t.is_empty() && !t.chars().any(char::is_control)) {
@@ -487,11 +529,11 @@ impl App for Settings {
                 let at = sections.iter().position(|s| *s == i).unwrap_or(0);
                 match e.keysym {
                     Keysym::Up if at == 0 => self.focus = Focus::Search,
-                    Keysym::Up => { self.focus = Focus::Side(sections[at - 1]); self.go(sections[at - 1]); }
-                    Keysym::Down => if let Some(&n) = sections.get(at + 1) { self.focus = Focus::Side(n); self.go(n); },
-                    Keysym::Right | Keysym::Tab if !back && many > 0 => { self.go(i); self.focus = Focus::Page(0); }
+                    Keysym::Up => { self.focus = Focus::Side(sections[at - 1]); self.go(sections[at - 1], ctx); }
+                    Keysym::Down => if let Some(&n) = sections.get(at + 1) { self.focus = Focus::Side(n); self.go(n, ctx); },
+                    Keysym::Right | Keysym::Tab if !back && many > 0 => { self.go(i, ctx); self.focus = Focus::Page(0); }
                     Keysym::Tab | Keysym::ISO_Left_Tab => self.focus = Focus::Search,
-                    _ if enter => { self.go(i); if many > 0 { self.focus = Focus::Page(0); } }
+                    _ if enter => { self.go(i, ctx); if many > 0 { self.focus = Focus::Page(0); } }
                     // Typing goes to the search from here.
                     _ => if let Some(t) = e.utf8.as_deref().filter(|t| !ctrl && !t.is_empty() && !t.chars().any(char::is_control)) { self.focus = Focus::Search; self.search.insert(t); },
                 }
@@ -549,7 +591,7 @@ impl App for Settings {
                     Some(Hot::Item(i)) => self.pick(i, ctx),
                     _ if self.list.is_some() => self.list = None,
                     Some(Hot::Search) => self.focus = Focus::Search,
-                    Some(Hot::Side(i)) => { self.go(i); self.focus = Focus::Side(i); }
+                    Some(Hot::Side(i)) => { self.go(i, ctx); self.focus = Focus::Side(i); }
                     Some(Hot::Control(i)) => { self.focus = Focus::Page(i); self.use_control(i, Some(x), ctx); }
                     Some(Hot::Screen(i)) => if let Some((name, r)) = self.layout(w).screens.get(i) { self.drag = Some((name.clone(), x - r.x, y + self.down - self.head() - r.y)); },
                     None => if self.focus == Focus::Search { self.focus = Focus::Side(self.section); },
@@ -657,6 +699,13 @@ mod tests {
         let mut s = with("display");
         s.trial = Some((1, Instant::now() + Duration::from_secs(12)));
         shot(&s, "display-keep", 1240.0, 700.0, 1.0);
+        let mut s = with("updates");
+        s.updates = updates::example();
+        shot(&s, "updates", 1240.0, 930.0, 1.5);
+        shot(&s, "updates-small", 700.0, 520.0, 1.5);
+        s.updates.running("");
+        s.updates.heard(updates::News::Line(json!({ "app": "brackhorn-desktop", "state": "downloading", "pct": 40 })));
+        shot(&s, "updates-running", 1240.0, 930.0, 1.0);
         let s = with("server");
         shot(&s, "server", 1240.0, 700.0, 1.0);
     }
