@@ -24,6 +24,18 @@ pub enum Kind {
     /// A list that opens.
     List { names: Vec<String>, at: Option<usize> },
     Slider { at: f32, says: String },
+    /// Colours to pick from, as `#rrggbb`.
+    Colors { list: Vec<String>, at: Option<usize> },
+    /// One of a row of pictures: which file, and whether it's the one in use.
+    Picture { path: String, chosen: bool },
+    /// How loud it is right now (0 to 1). Only looked at.
+    Meter(f32),
+    /// A few words at the end of a row. Only looked at.
+    Note(String),
+}
+
+impl Kind {
+    fn to_look_at(&self) -> bool { matches!(self, Kind::Meter(_) | Kind::Note(_)) }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -39,6 +51,8 @@ pub struct Row {
     pub title: String,
     pub sub: String,
     pub controls: Vec<Control>,
+    /// Instead of all that: pictures beside each other, and which one is in use.
+    pub pictures: Option<(Vec<String>, Option<usize>)>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -61,6 +75,8 @@ impl Row {
     pub fn switch(self, id: &str, on: bool) -> Row { self.with(id, Kind::Switch(on)) }
     pub fn choice(self, id: &str, names: Vec<String>, at: Option<usize>) -> Row { self.with(id, Kind::Choice { names, at }) }
     pub fn list(self, id: &str, names: Vec<String>, at: Option<usize>) -> Row { self.with(id, Kind::List { names, at }) }
+    pub fn colors(self, id: &str, list: Vec<String>, at: Option<usize>) -> Row { self.with(id, Kind::Colors { list, at }) }
+    pub fn pictures(mut self, paths: Vec<String>, at: Option<usize>) -> Row { self.pictures = Some((paths, at)); self }
     pub fn slider(self, id: &str, at: f32, says: String) -> Row { self.with(id, Kind::Slider { at, says }) }
     /// The row's last control can't be used right now, and why (said under the title).
     pub fn off_unless(mut self, can: bool, why: &str) -> Row {
@@ -83,6 +99,8 @@ pub struct Placed { pub rect: Rect, pub control: Control }
 /// A page laid out: from y = 0 at its top, before scrolling.
 pub struct Layout {
     pub controls: Vec<Placed>,
+    /// Meters and words at the end of a row: nothing to use.
+    shows: Vec<Placed>,
     pub height: f32,
     parts: Vec<(Rect, Part)>,
     pub screens: Vec<(String, Rect)>,
@@ -98,6 +116,10 @@ const PAD: f32 = 20.0;
 const GAP: f32 = 10.0;
 pub const BUTTON_H: f32 = 36.0;
 const LIST_ARROW: f32 = 18.0;
+/// From one colour to the next.
+const COLOR: f32 = 46.0;
+/// A wallpaper's picture is this much as high as it's wide.
+const PICTURE: f32 = 0.594;
 
 fn control_width(f: &Fonts, k: &Kind) -> f32 {
     let t = |s: &str| Canvas::text_width(f, s, 14.0, Weight::Medium);
@@ -105,8 +127,13 @@ fn control_width(f: &Fonts, k: &Kind) -> f32 {
         Kind::Button { text, .. } => t(text).ceil() + 36.0,
         Kind::Switch(_) => 52.0,
         Kind::Choice { names, .. } => names.iter().map(|n| segment_width(f, n)).sum(),
+        Kind::List { .. } if crate::input::long_list(k) => 290.0,
         Kind::List { names, .. } => names.iter().map(|n| t(n)).fold(40.0, f32::max).ceil() + 36.0 + LIST_ARROW,
         Kind::Slider { .. } => 320.0,
+        Kind::Colors { list, .. } => list.len() as f32 * COLOR - 12.0,
+        Kind::Picture { .. } => 120.0,
+        Kind::Meter(_) => 250.0,
+        Kind::Note(t2) => t(t2).ceil(),
     }
 }
 fn segment_width(f: &Fonts, name: &str) -> f32 { Canvas::text_width(f, name, 14.0, Weight::Medium).ceil() + 30.0 }
@@ -124,7 +151,7 @@ pub fn wrap(f: &Fonts, text: &str, size: f32, width: f32) -> Vec<String> {
 }
 
 pub fn lay_out(f: &Fonts, blocks: &[Block], x: f32, width: f32) -> Layout {
-    let mut l = Layout { controls: Vec::new(), height: 0.0, parts: Vec::new(), screens: Vec::new(), board: 1.0 };
+    let mut l = Layout { controls: Vec::new(), shows: Vec::new(), height: 0.0, parts: Vec::new(), screens: Vec::new(), board: 1.0 };
     let mut y = 0.0;
     for block in blocks {
         match block {
@@ -152,6 +179,17 @@ pub fn lay_out(f: &Fonts, blocks: &[Block], x: f32, width: f32) -> Layout {
                 y += 4.0;
                 for (i, r) in rows.iter().enumerate() {
                     if i > 0 { l.parts.push((Rect { x: x + PAD, y, w: width - PAD * 2.0, h: 1.0 }, Part::Line)); }
+                    if let Some((paths, at)) = &r.pictures {
+                        let n = paths.len().max(1) as f32;
+                        let gap = if width > 520.0 { 14.0 } else { 8.0 };
+                        let w = ((width - PAD * 2.0 - gap * (n - 1.0)) / n).min(260.0);
+                        for (k, path) in paths.iter().enumerate() {
+                            let rect = Rect { x: x + PAD + k as f32 * (w + gap), y: y + 14.0, w, h: w * PICTURE };
+                            l.controls.push(Placed { rect, control: Control { id: format!("picture:{k}"), kind: Kind::Picture { path: path.clone(), chosen: *at == Some(k) }, on: true } });
+                        }
+                        y += w * PICTURE + 28.0;
+                        continue;
+                    }
                     let left = x + PAD + if r.icon.is_some() { 42.0 } else { 0.0 };
                     let right = x + width - PAD;
                     let widths: Vec<f32> = r.controls.iter().map(|c| control_width(f, &c.kind).min(right - left)).collect();
@@ -172,7 +210,8 @@ pub fn lay_out(f: &Fonts, blocks: &[Block], x: f32, width: f32) -> Layout {
                     let cy = if beside { y + h / 2.0 } else { y + h - 12.0 - BUTTON_H / 2.0 };
                     for (c, w) in r.controls.iter().zip(widths) {
                         let ch = if matches!(c.kind, Kind::Switch(_)) { 32.0 } else { BUTTON_H };
-                        l.controls.push(Placed { rect: Rect { x: cx, y: cy - ch / 2.0, w, h: ch }, control: c.clone() });
+                        let placed = Placed { rect: Rect { x: cx, y: cy - ch / 2.0, w, h: ch }, control: c.clone() };
+                        if c.kind.to_look_at() { l.shows.push(placed) } else { l.controls.push(placed) }
                         cx += w + GAP;
                     }
                     y += h;
@@ -216,7 +255,15 @@ impl Layout {
                 Part::Sub(t) => { c.text(f, t, r.x, y + r.h / 2.0, SUB, Weight::Regular, Align::Start, look.soft); }
             }
         }
-        let _ = p;
+        for placed in &self.shows {
+            if placed.rect.y + dy <= seen && placed.rect.y + placed.rect.h + dy >= 0.0 { draw_control(c, f, p, look, placed, dy, false, false); }
+        }
+    }
+
+    /// Which colour is at `x`.
+    pub fn color(many: usize, from: f32, x: f32) -> Option<usize> {
+        let i = ((x - from + 6.0) / COLOR).floor();
+        (i >= 0.0 && (i as usize) < many).then_some(i as usize)
     }
 
     /// Which segment of a row of choices is at `x`.
@@ -259,11 +306,59 @@ pub fn draw_control(c: &mut Canvas, f: &Fonts, p: &AppPalette, look: &Look, plac
             c.control_slider(x + 10.0, y + r.h / 2.0, r.w - 80.0, *at, p.controls(), on);
             c.text(f, says, x + r.w, y + r.h / 2.0, 14.0, Weight::Medium, Align::End, ink(look.text));
         }
+        Kind::Colors { list, at } => {
+            let mid = y + r.h / 2.0;
+            for (i, hex) in list.iter().enumerate() {
+                let Some(color) = Color::from_hex(hex) else { continue };
+                let cx = x + 17.0 + i as f32 * COLOR;
+                // (white gets a line so it's seen on a light window)
+                if *at == Some(i) { c.circle(cx, mid, 21.0, ink(color)); c.circle(cx, mid, 18.0, look.card); }
+                c.circle(cx, mid, 15.0, ink(color));
+            }
+        }
+        Kind::Picture { path, chosen } => {
+            let round = r.w * 0.062;
+            if *chosen { c.rounded_rect(x - 3.0, y - 3.0, r.w + 6.0, r.h + 6.0, round + 3.0, look.accent); }
+            let there = THUMBS.with_borrow(|t| t.get(path).and_then(Option::as_ref).map(|p| c.image(p, x, y, r.w, r.h, 1.0)).is_some());
+            if !there { c.rounded_rect(x, y, r.w, r.h, round, look.button); }
+            if hover && !*chosen { c.rounded_rect_outline(x, y, r.w, r.h, round, 2.0, look.text.with_alpha(0.6)); }
+        }
+        Kind::Meter(v) => {
+            let (n, gap) = (24, 4.0);
+            let w = (r.w - gap * (n - 1) as f32) / n as f32;
+            for i in 0..n { c.rounded_rect(x + i as f32 * (w + gap), y + r.h / 2.0 - 7.0, w, 14.0, 3.0, if (i as f32) < v * n as f32 { look.accent } else { look.button }); }
+        }
+        Kind::Note(t) => { c.text(f, t, x + r.w, y + r.h / 2.0, 14.0, Weight::Regular, Align::End, look.soft); }
     }
     if focus {
-        let round = match placed.control.kind { Kind::Choice { .. } => 13.0, _ => r.h / 2.0 + 3.0 };
+        let round = match placed.control.kind { Kind::Choice { .. } => 13.0, Kind::Picture { .. } => 13.0, _ => r.h / 2.0 + 3.0 };
         c.rounded_rect_outline(x - 3.0, y - 3.0, r.w + 6.0, r.h + 6.0, round, 2.0, look.text);
     }
+}
+
+thread_local! {
+    /// The wallpapers' small pictures; None for a file that isn't one.
+    static THUMBS: std::cell::RefCell<std::collections::HashMap<String, Option<tiny_skia::Pixmap>>> = Default::default();
+}
+
+pub fn has_thumb(path: &str) -> bool { THUMBS.with_borrow(|t| t.contains_key(path)) }
+pub fn keep_thumb(path: String, picture: Option<tiny_skia::Pixmap>) { THUMBS.with_borrow_mut(|t| { t.insert(path, picture); }); }
+
+/// A picture file as a small one with round corners, as wide as it's shown on a sharp screen.
+pub fn thumb(path: &str) -> Option<tiny_skia::Pixmap> {
+    const W: u32 = 400;
+    let h = (W as f32 * PICTURE) as u32;
+    let small = image::ImageReader::open(path).ok()?.with_guessed_format().ok()?.decode().ok()?.resize_to_fill(W, h, image::imageops::FilterType::Triangle).to_rgba8();
+    let mut out = tiny_skia::Pixmap::new(W, h)?;
+    let r = W as f32 * 0.062;
+    for (i, (to, from)) in out.data_mut().chunks_exact_mut(4).zip(small.pixels()).enumerate() {
+        let (x, y) = ((i as u32 % W) as f32 + 0.5, (i as u32 / W) as f32 + 0.5);
+        let (dx, dy) = ((r - x).max(x - (W as f32 - r)).max(0.0), (r - y).max(y - (h as f32 - r)).max(0.0));
+        let a = (r + 0.5 - dx.hypot(dy)).clamp(0.0, 1.0) * from[3] as f32 / 255.0;
+        for k in 0..3 { to[k] = (from[k] as f32 * a).round() as u8; }
+        to[3] = (a * 255.0).round() as u8;
+    }
+    Some(out)
 }
 
 /// How far along a slider `x` is.
@@ -284,12 +379,13 @@ mod tests {
                 row("Normal brightness while HDR is on", "").slider("c", 0.4, "203".into()),
                 row("Jellyfin", "214 movies").button("d", "Open").switch("e", true),
             ]),
+            Block::Card(vec![row("", "").pictures(vec!["1".into(), "2".into(), "3".into(), "4".into(), "5".into()], Some(1)), row("Color", "").colors("g", vec!["#ffffff".into(); 7], Some(2)), row("Say something", "It moves").with("h", Kind::Meter(0.4))]),
             Block::Heading("From Brackhorn".into()),
             Block::Card(vec![row("Refresh rate", "").list("f", many, Some(0)).off_unless(false, "This screen has one refresh rate, and this is a long reason why nothing can be chosen here at all")]),
         ];
         for width in [260.0, 340.0, 520.0, 900.0, 1400.0] {
             let l = lay_out(&f, &blocks, 30.0, width);
-            assert_eq!(l.controls.len(), 6);
+            assert_eq!((l.controls.len(), l.shows.len()), (12, 1));
             for (i, a) in l.controls.iter().enumerate() {
                 assert!(a.rect.x >= 30.0 && a.rect.x + a.rect.w <= 30.0 + width + 0.5, "{width}: {:?}", a.rect);
                 for b in &l.controls[i + 1..] {

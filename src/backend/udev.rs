@@ -386,6 +386,9 @@ pub fn run(config: Config) -> Result<(), Box<dyn std::error::Error>> {
 }
 
 pub fn configure_device(device: &mut smithay::reexports::input::Device, cfg: &crate::config::Input) {
+    if device.config_left_handed_is_available() {
+        let _ = device.config_left_handed_set(cfg.left_handed);
+    }
     if device.config_tap_finger_count() > 0 {
         let _ = device.config_tap_set_enabled(cfg.tap_to_click);
     }

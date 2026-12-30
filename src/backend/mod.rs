@@ -87,6 +87,11 @@ impl Backend {
         }
     }
 
+    /// Whether there's a touchpad.
+    pub fn touchpad(&self) -> bool {
+        matches!(self, Backend::Udev(u) if u.devices.iter().any(|d| d.config_tap_finger_count() > 0))
+    }
+
     pub fn change_vt(&mut self, vt: i32) {
         if let Backend::Udev(u) = self {
             u.change_vt(vt);

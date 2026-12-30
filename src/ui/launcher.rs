@@ -8,8 +8,9 @@ use smithay::{
     utils::{Logical, Point, Rectangle},
 };
 
+use crate::config::Edge;
 use super::{
-    BAR_HEIGHT, Hit, Layer, Ui, apps,
+    Hit, Layer, bar::beside, Ui, apps,
     canvas::{Align, Canvas, Symbol, Weight},
     hash_of, rk,
 };
@@ -209,12 +210,14 @@ impl Launcher {
     }
 }
 
-/// The start menu's rect relative to the output: flush with the taskbar, left edge.
-pub fn card_rect(output: Rectangle<i32, Logical>) -> Rectangle<i32, Logical> {
-    let avail_h = output.size.h - BAR_HEIGHT;
-    let h = (MENU_H as i32).min(avail_h - 24);
-    let w = (MENU_W as i32).min(output.size.w);
-    Rectangle::new((0, avail_h - h).into(), (w, h).into())
+/// The start menu's rect relative to the output: in the corner where the bar starts, flush with it.
+pub fn card_rect(output: Rectangle<i32, Logical>, edge: Edge) -> Rectangle<i32, Logical> {
+    let free = beside(output, edge);
+    let h = (MENU_H as i32).min(free.size.h - 24);
+    let w = (MENU_W as i32).min(free.size.w);
+    let x = if edge == Edge::Right { free.size.w - w } else { free.loc.x };
+    let y = if edge == Edge::Bottom { free.size.h - h } else { free.loc.y };
+    Rectangle::new((x, y).into(), (w, h).into())
 }
 
 impl Ui {
@@ -272,7 +275,7 @@ impl Ui {
     }
 
     pub fn launcher_hit(&self, output: Rectangle<i32, Logical>, pos: Point<f64, Logical>) -> Hit {
-        let card = card_rect(output);
+        let card = card_rect(output, self.edge);
         let local = pos - (output.loc + card.loc).to_f64();
         if local.x < 0.0 || local.y < 0.0 || local.x >= card.size.w as f64 || local.y >= card.size.h as f64 {
             return Hit::LauncherBackdrop;
@@ -326,7 +329,7 @@ impl Ui {
             return;
         }
         let progress = self.launcher.progress();
-        let card = card_rect(output);
+        let card = card_rect(output, self.edge);
         let key = hash_of(&(
             &self.launcher.query,
             self.launcher.selected,
@@ -361,7 +364,7 @@ impl Ui {
 
     /// Development: time repeated start-menu draws with warm caches.
     pub fn bench(&mut self, output: Rectangle<i32, Logical>, scale: f64) {
-        let card = card_rect(output);
+        let card = card_rect(output, self.edge);
         self.launcher.open(&self.apps);
         for i in 0..4 {
             let t = std::time::Instant::now();
@@ -376,8 +379,8 @@ impl Ui {
         let fonts = self.fonts.clone();
         let (w, h) = (card.size.w as f32, card.size.h as f32);
         let mut c = Canvas::new(w, h, scale);
-        { c.rounded_rect(0.0, 0.0, w, h, 0.0, p.surface_container); c.rounded_rect_outline(0.0, 0.0, w, h, 0.0, 1.0, p.outline_variant) };
-        c.rounded_rect(0.0, 0.0, RAIL_W, h, 0.0, p.surface_container_low);
+        { c.rounded_rect(0.0, 0.0, w, h, 0.0, p.surface_container.with_alpha(self.solid)); c.rounded_rect_outline(0.0, 0.0, w, h, 0.0, 1.0, p.outline_variant) };
+        c.replace_rect(0.0, 0.0, RAIL_W, h, p.surface_container_low.with_alpha(self.solid));
         c.rounded_rect(0.0 + RAIL_W - 1.0, 0.0, 1.0, h, 0.0, p.outline_variant);
         let hover = self.hover.clone();
 
@@ -449,11 +452,14 @@ impl Ui {
             y += rh;
         }
         // Fade the list under the top edge.
-        c.rounded_rect(lx, 0.0, LIST_W, 12.0, 0.0, p.surface_container);
+        c.replace_rect(lx, 0.0, LIST_W, 12.0, p.surface_container.with_alpha(self.solid));
 
         // Pinned tiles.
         let tx = RAIL_W + LIST_W + 16.0;
-        c.text(&fonts, "Pinned", tx, 30.0, 13.0, Weight::Medium, Align::Start, p.on_surface_variant);
+        // (a bar down a side has no room for what's typed)
+        let above = if self.launcher.query.is_empty() || !super::bar::upright(self.edge) { "Pinned".to_string() } else { format!("Search: {}", self.launcher.query) };
+        let above = Canvas::ellipsize(&fonts, &above, 13.0, Weight::Medium, w - tx - 16.0);
+        c.text(&fonts, &above, tx, 30.0, 13.0, Weight::Medium, Align::Start, p.on_surface_variant);
         let tile_icon = (40.0 * scale).round() as u32;
         for (r, app_idx) in self.tile_rects(card) {
             let (x, y) = (r.loc.x as f32, r.loc.y as f32);
@@ -501,7 +507,7 @@ mod tests {
         ui.pinned = vec![ui.apps[0].id.clone()];
         ui.launcher.open(&ui.apps);
         let output = Rectangle::from_size((1920, 1080).into());
-        let card = card_rect(output);
+        let card = card_rect(output, self.edge);
         let row = card.loc.to_f64() + Point::from(((RAIL_W + 30.0) as f64, (16.0 + HEADER_H + ROW_H / 2.0) as f64));
         let (tile, app) = ui.tile_rects(card)[0];
         let pinned = (card.loc + tile.loc).to_f64() + Point::from((TILE as f64 / 2.0, TILE as f64 / 2.0));

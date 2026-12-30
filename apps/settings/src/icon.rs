@@ -33,6 +33,11 @@ pub fn words(name: &str) -> &'static str {
         "folder" => "M5 8h8l2 3h12v14H5z",
         "picture" => "M5 7h22v18H5zM5 21l7-7 6 6 3-3 6 6o20 12 2",
         "doc" => "M8 5h11l5 5v17H8zM19 5v5h5M12 16h8M12 21h8",
+        "battery" => "M4 11h21v10H4zM28 14v4M8 15v2",
+        "wifi" => "M4 13c7-7 17-7 24 0M8 17c5-5 11-5 16 0M12 21c3-3 5-3 8 0M16 25v.1",
+        "keyboard" => "M4 9h24v14H4zM8 13v.1M12 13v.1M16 13v.1M20 13v.1M24 13v.1M10 18h12",
+        "phone" => "M10 4h12v24H10zM15 24h2",
+        "mic" => "M12 8a4 4 0 0 1 8 0v7a4 4 0 0 1-8 0zM8 15a8 8 0 0 0 16 0M16 23v5",
         "open" => "M13 7H7v18h18v-6M18 6h8v8M26 6L15 17",
         _ => "o16 16 10",
     }

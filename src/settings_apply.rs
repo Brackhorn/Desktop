@@ -1,9 +1,9 @@
 //! Applies changes made in Brackhorn Settings to the running session and saves them.
 
-use smithay::output::Output;
+use smithay::{input::keyboard::{Keysym, ModifiersState}, output::Output, reexports::calloop::timer::{TimeoutAction, Timer}};
 
 use crate::{
-    config::VrrMode,
+    config::{Edge, VrrMode},
     state::{Brackhorn, ostate},
     ui::settings::{ACCENTS, AudioView, AudioDeviceView, ChoiceId, SCALES, SCHEMES, SDR_RANGE, SetHit, SettingsView, SliderId, ToggleId},
 };
@@ -79,7 +79,143 @@ impl Brackhorn {
         self.config.display.entry(output.name()).or_default()
     }
 
-    fn retheme(&mut self, wallpaper_changed: bool) {
+    /// A hidden bar comes and goes with the pointer (ui/mod.rs, tend_bar).
+    pub fn tend_bar(&mut self) {
+        if !self.config.bar.hide || self.locked || self.greeter.is_some() { return; }
+        let at = self.pointer.current_location();
+        let Some(output) = self.output_under(at) else { return };
+        let Some(geo) = self.output_geometry(&output) else { return };
+        let full = self.fullscreen_window(&output).is_some();
+        if let Some(wait) = self.ui.tend_bar(geo, at, full) && !self.ui.bar_timer {
+            self.ui.bar_timer = self.loop_handle.insert_source(Timer::from_duration(wait), |_, _, state| {
+                state.ui.bar_timer = false;
+                state.tend_bar();
+                TimeoutAction::Drop
+            }).is_ok();
+        }
+    }
+
+    /// The bar's place, whether it hides and how see-through things are, as the settings say now.
+    fn rebar(&mut self) {
+        self.config.save();
+        self.ui.set_bar(&self.config.bar, self.config.appearance.see_through);
+        for output in self.outputs.clone() { self.relayout_output(&output); }
+    }
+
+    /// Settings asks for something about the look, the bar, the mouse or the keyboard. None when it's none of those.
+    pub fn set_personal(&mut self, what: &str, value: &serde_json::Value) -> Option<Result<(), String>> {
+        let wrong = || Some(Err("That isn't something it can be set to.".to_string()));
+        let words = value.as_str().unwrap_or_default();
+        macro_rules! on { () => { match value.as_bool() { Some(b) => b, None => return wrong() } } }
+        macro_rules! number { () => { match value.as_f64() { Some(n) if n.is_finite() => n, _ => return wrong() } } }
+        let (mut save, mut inputs) = (true, false);
+        match what {
+            "look" => {
+                match words {
+                    "dark" | "light" => { self.config.appearance.by_the_sun = false; self.config.appearance.dark = words == "dark"; }
+                    "sun" => self.config.appearance.by_the_sun = true,
+                    _ => return wrong(),
+                }
+                self.tend_look();
+                self.retheme(false);
+            }
+            "accent" => {
+                if words.len() != 7 || !words.starts_with('#') || u32::from_str_radix(&words[1..], 16).is_err() { return wrong(); }
+                self.config.appearance.accent = Some(words.to_uppercase());
+                self.retheme(false);
+            }
+            "wallpaper" => {
+                let path = std::path::PathBuf::from(words);
+                if !path.is_file() { return Some(Err("That picture isn't there any more.".into())); }
+                if image::image_dimensions(&path).is_err() { return Some(Err("That file isn't a picture the desktop can show.".into())); }
+                self.config.appearance.wallpaper = Some(path);
+                self.retheme(true);
+            }
+            "see-through" => {
+                let n = number!().round().clamp(0.0, 60.0) as u32;
+                if n != self.config.appearance.see_through { self.config.appearance.see_through = n; self.ui.set_see_through(n); }
+            }
+            "movement" => {
+                let (on, less) = match words { "normal" => (true, false), "less" => (true, true), "none" => (false, false), _ => return wrong() };
+                (self.config.appearance.animations, self.config.appearance.less_motion) = (on, less);
+                crate::ui::set_animations(on);
+                crate::ui::set_less_motion(less);
+            }
+            "bar-edge" => {
+                self.config.bar.edge = match words { "bottom" => Edge::Bottom, "top" => Edge::Top, "left" => Edge::Left, "right" => Edge::Right, _ => return wrong() };
+                self.rebar();
+            }
+            "bar-hide" => { self.config.bar.hide = on!(); self.rebar(); }
+            "pointer-speed" => { self.config.input.pointer_accel = (number!().clamp(-1.0, 1.0) * 100.0).round() / 100.0; inputs = true; }
+            "pointer-faster" => { self.config.input.accel_profile = if on!() { "adaptive" } else { "flat" }.into(); inputs = true; }
+            "scroll-speed" => { let (lo, hi) = crate::input::SCROLL_SPEED; self.config.input.scroll_speed = (number!().clamp(lo, hi) * 10.0).round() / 10.0; }
+            "left-handed" => { self.config.input.left_handed = on!(); inputs = true; }
+            "tap" => { self.config.input.tap_to_click = on!(); inputs = true; }
+            "natural" => { self.config.input.natural_scroll = on!(); inputs = true; }
+            "pointer-size" => {
+                let size = number!().clamp(16.0, 96.0) as u32;
+                self.config.appearance.cursor_size = size;
+                self.cursor.set_size(size);
+                self.apply_xwayland_scale();
+            }
+            "repeat" => {
+                let rate = number!().round().clamp(0.0, 80.0) as i32;
+                self.config.input.repeat_rate = rate;
+                self.keyboard.change_repeat_info(rate, self.config.input.repeat_delay);
+            }
+            "layout" => {
+                let (layout, variant) = words.split_once(' ').unwrap_or((words, ""));
+                let plain = |s: &str| s.chars().all(|c| c.is_ascii_alphanumeric() || "_-,".contains(c));
+                if layout.is_empty() || !plain(layout) || !plain(variant) { return wrong(); }
+                let keyboard = self.keyboard.clone();
+                let options = self.config.input.keyboard_options.clone();
+                if keyboard.set_xkb_config(self, smithay::input::keyboard::XkbConfig { layout, variant, options, ..Default::default() }).is_err() {
+                    return Some(Err("That layout can't be used here. The keyboard stays as it was.".into()));
+                }
+                (self.config.input.keyboard_layout, self.config.input.keyboard_variant) = (layout.into(), variant.into());
+            }
+            "shortcut" => {
+                self.desk_link.listen_for(words);
+                save = false;
+                // (and says so when nobody pressed anything)
+                let _ = self.loop_handle.insert_source(Timer::from_duration(std::time::Duration::from_millis(10_200)), |_, _, state| { state.tell_settings(true); TimeoutAction::Drop });
+            }
+            "shortcut-back" => { if words.is_empty() { self.config.shortcuts.clear(); } else { self.config.shortcuts.remove(words); } }
+            _ => return None,
+        }
+        if inputs { self.backend.reconfigure_inputs(&self.config.input); }
+        if save { self.config.save(); }
+        Some(Ok(()))
+    }
+
+    /// The keys somebody pressed for the shortcut Settings asked about.
+    pub fn new_shortcut(&mut self, mods: &ModifiersState, key: Keysym, always: bool) {
+        let Some(id) = self.desk_link.heard_keys() else { return };
+        if key == Keysym::Escape && !mods.ctrl && !mods.alt && !mods.logo && !mods.shift { return self.tell_settings(true); }
+        match crate::shortcuts::why_not(&id, mods, key, &self.config, always) {
+            Some(why) => self.desk_link.shortcut_said(why),
+            None => { self.config.shortcuts.insert(id, crate::shortcuts::written(mods, key)); self.config.save(); }
+        }
+        self.tell_settings(true);
+    }
+
+    /// The look, the bar, the mouse and the keyboard as they are, for Settings.
+    pub fn personal_view(&self) -> serde_json::Value {
+        use serde_json::json;
+        let (a, i) = (&self.config.appearance, &self.config.input);
+        let layout = if i.keyboard_layout.is_empty() { std::env::var("XKB_DEFAULT_LAYOUT").unwrap_or_default() } else { i.keyboard_layout.clone() };
+        json!({
+            "look": { "is": if a.by_the_sun { "sun" } else if a.dark { "dark" } else { "light" }, "accent": a.accent, "wallpaper": a.wallpaper, "see_through": a.see_through.min(60),
+                "movement": if !a.animations { "none" } else if a.less_motion { "less" } else { "normal" } },
+            "bar": { "edge": self.config.bar.edge, "hide": self.config.bar.hide },
+            "input": { "speed": i.pointer_accel, "faster": i.accel_profile == "adaptive", "scroll": crate::input::scroll_speed(i.scroll_speed), "left_handed": i.left_handed,
+                "size": self.cursor.size, "touchpad": self.backend.touchpad(), "tap": i.tap_to_click, "natural": i.natural_scroll,
+                "layout": if layout.is_empty() { "us".into() } else { layout }, "variant": i.keyboard_variant, "repeat": i.repeat_rate },
+            "shortcuts": crate::shortcuts::SHORTCUTS.iter().map(|s| { let (keys, own) = crate::shortcuts::keys(s, &self.config); json!({ "id": s.id, "name": s.name, "keys": keys, "own": own }) }).collect::<Vec<_>>(),
+        })
+    }
+
+    pub fn retheme(&mut self, wallpaper_changed: bool) {
         self.theme = if wallpaper_changed {
             crate::theme::Theme::new(&self.config.appearance)
         } else {
@@ -162,6 +298,7 @@ impl Brackhorn {
             }
             SetHit::Toggle(ToggleId::Dark) => {
                 self.config.appearance.dark = !self.config.appearance.dark;
+                self.config.appearance.by_the_sun = false;
                 self.config.save();
                 self.retheme(false);
             }

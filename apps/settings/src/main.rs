@@ -4,8 +4,11 @@
 mod desk;
 mod display;
 mod icon;
+mod input;
 mod nav;
 mod page;
+mod panel;
+mod personal;
 mod server;
 mod tool;
 mod updates;
@@ -23,10 +26,13 @@ use page::{BUTTON_H, Block, Did, Kind, Layout, Look, Rect, draw_control, row};
 enum Focus { Search, Side(usize), Page(usize) }
 
 #[derive(Debug, Clone, PartialEq)]
-enum Hot { Search, Side(usize), Control(usize), Item(usize), Screen(usize), Keep, Back }
+enum Hot { Search, Side(usize), Control(usize), Item(usize), Screen(usize), Keep, Back, Yes, No, Field }
 
 /// A list that's open: of which control, where, and how far it's scrolled.
 struct Open { id: String, rect: Rect, names: Vec<String>, at: Option<usize>, hot: usize, top: usize }
+
+/// A question a page has: a name or a password to type, or just yes or no.
+struct Dialog { id: String, title: String, text: String, ok: String, field: Option<Editor>, secret: bool, hint: String }
 
 struct Settings {
     palette: AppPalette,
@@ -37,6 +43,10 @@ struct Settings {
     display: Display,
     updates: updates::Updates,
     server: server::Server,
+    input: input::Input,
+    papers: Vec<String>,
+    panel: panel::Panel,
+    dialog: Option<Dialog>,
     section: usize,
     search: Editor,
     focus: Focus,
@@ -58,13 +68,13 @@ struct Settings {
 
 /// Which programs a page can open are on this PC.
 #[derive(Clone, Copy, Default)]
-struct Tools { cooler: bool, before: bool, network: bool, bluetooth: bool }
+struct Tools { cooler: bool, before: bool }
 
 fn on_path(name: &str) -> bool {
     std::env::var_os("PATH").is_some_and(|p| std::env::split_paths(&p).chain(["/usr/libexec/hearth/apps".into()]).any(|d| d.join(name).is_file()))
 }
 impl Tools {
-    fn look() -> Tools { Tools { cooler: on_path(COOLER), before: on_path(BEFORE), network: on_path("brackhorn-network"), bluetooth: on_path("brackhorn-bluetooth") } }
+    fn look() -> Tools { Tools { cooler: on_path(COOLER), before: on_path(BEFORE) } }
 }
 
 /// The Settings from before this one: the pages that aren't in here yet are still there.
@@ -98,7 +108,7 @@ fn clock() -> i64 { std::time::SystemTime::now().duration_since(std::time::UNIX_
 impl Settings {
     fn new(section: usize) -> Settings {
         Settings {
-            palette: AppPalette::load(), fonts: brackhorn_app::fonts(), desk: None, lost: false, display: Display::default(), updates: updates::Updates::default(), server: server::Server::default(), section, search: Editor::new(String::new()),
+            palette: AppPalette::load(), fonts: brackhorn_app::fonts(), desk: None, lost: false, display: Display::default(), updates: updates::Updates::default(), server: server::Server::default(), input: input::Input::default(), papers: Vec::new(), panel: panel::Panel::default(), dialog: None, section, search: Editor::new(String::new()),
             focus: Focus::Side(section), keys: false, hot: None, down: 0.0, side_down: 0.0, list: None, slide: None, drag: None, wrong: None, trial: None, tools: Tools::look(),
         }
     }
@@ -122,15 +132,18 @@ impl Settings {
     fn blocks(&self) -> Vec<Block> {
         let s = &SECTIONS[self.section];
         match s.id {
+            "personalization" | "input" | "display" if self.desk.is_none() => if self.lost {
+                vec![Block::Card(vec![row("The desktop doesn't answer", "Settings asks it again every few seconds. Signing out and in helps if this stays.").icon("pc")])]
+            } else { vec![] },
+            "personalization" => self.desk.as_ref().map(|d| personal::blocks(d, &self.papers)).unwrap_or_default(),
+            "input" => self.desk.as_ref().map(|d| self.input.blocks(d)).unwrap_or_default(),
+            id if panel::PAGES.contains(&id) => self.panel.blocks(),
             "display" => match &self.desk {
                 Some(desk) => self.display.blocks(desk, self.tools.cooler),
-                None if self.lost => vec![Block::Card(vec![row("The desktop doesn't answer", "Settings asks it again every few seconds. Signing out and in helps if this stays.").icon("pc")])],
                 None => vec![],
             },
             "updates" => self.updates.blocks(clock()),
             "server" => self.server.blocks(clock()),
-            "network" => vec![Block::Card(vec![row("Networks", "Wi-Fi, cable and what's connected").icon("net").button("open-network", "Open").off_unless(self.tools.network, "The Network app isn't on this PC.")])],
-            "bluetooth" => vec![Block::Card(vec![row("Bluetooth devices", "Headphones, controllers, mice and keyboards").icon("bt").button("open-bluetooth", "Open").off_unless(self.tools.bluetooth, "The Bluetooth app isn't on this PC.")])],
             _ => vec![Block::Card(vec![row(s.name, "This page is still in the Settings from before.").icon(s.icon).button("open-before", "Open it there").off_unless(self.tools.before, "This page isn't here yet.")])],
         }
     }
@@ -167,6 +180,10 @@ impl Settings {
     }
 
     fn at(&self, x: f32, y: f32, w: f32, h: f32) -> Option<Hot> {
+        if let Some(d) = &self.dialog {
+            let (_, field, no, yes) = self.dialog_rects(d, w, h);
+            return if yes.has(x, y) { Some(Hot::Yes) } else if no.has(x, y) { Some(Hot::No) } else if d.field.is_some() && field.has(x, y) { Some(Hot::Field) } else { None };
+        }
         if self.trial.is_some() {
             let (_, back, keep) = Self::keep_rects(w, h);
             return if keep.has(x, y) { Some(Hot::Keep) } else if back.has(x, y) { Some(Hot::Back) } else { None };
@@ -188,7 +205,7 @@ impl Settings {
     }
 
     fn go(&mut self, section: usize, ctx: &mut Ctx<Self>) {
-        if section != self.section { self.section = section; self.down = 0.0; self.display.moving = None; self.wrong = None; self.arrived(ctx); }
+        if section != self.section { self.section = section; self.down = 0.0; self.display.moving = None; self.input.shortcuts = false; self.wrong = None; self.arrived(ctx); }
         self.list = None;
         self.tools = Tools::look();
     }
@@ -197,6 +214,106 @@ impl Settings {
     fn arrived(&mut self, ctx: &mut Ctx<Self>) {
         if SECTIONS[self.section].id == "updates" && !self.updates.at_it() { self.look_for_updates(ctx); }
         if SECTIONS[self.section].id == "server" && !self.server.at_it() { self.server_does(vec![], ctx); }
+        let id = SECTIONS[self.section].id;
+        if panel::PAGES.contains(&id) { self.open_panel(id, ctx); } else { self.panel.close(); }
+        if id == "personalization" { self.papers = personal::papers(); self.make_thumbs(ctx); }
+        if id == "input" && self.input.layouts.is_empty() {
+            self.input.layouts = std::fs::read_to_string("/usr/share/X11/xkb/rules/evdev.lst").map(|t| input::layouts(&t)).unwrap_or_default();
+        }
+    }
+
+    fn open_panel(&mut self, id: &str, ctx: &mut Ctx<Self>) {
+        let to = ctx.sender();
+        self.panel.open(id, move |number, said| to.send(Box::new(move |s: &mut Settings, ctx: &mut Ctx<Settings>| if s.panel.number == number && !s.panel.page.is_empty() { s.panel_said(said, ctx); })).is_ok());
+    }
+
+    fn panel_said(&mut self, said: Option<Value>, ctx: &mut Ctx<Self>) {
+        use panel::Said;
+        let w = |v: &Value, k: &str| v[k].as_str().unwrap_or("").to_string();
+        let opened = match self.panel.heard(said) {
+            Said::Page => { self.hold(ctx.width, ctx.height); Ok(()) }
+            Said::Say(why) => { self.say(why, ctx); Ok(()) }
+            Said::Dialog(v) => {
+                let field = v["field"].is_object().then(|| Editor::at_end(w(&v["field"], "value")));
+                self.dialog = Some(Dialog { id: w(&v, "id"), title: w(&v, "title"), text: w(&v, "text"), ok: w(&v, "ok"), secret: v["field"]["secret"] == true, hint: w(&v["field"], "hint"), field });
+                self.list = None;
+                Ok(())
+            }
+            Said::Pick(v) => {
+                let kinds: Vec<String> = v["kinds"].as_array().into_iter().flatten().filter_map(|k| k.as_str().map(String::from)).collect();
+                let (id, title, ok) = (w(&v, "id"), w(&v, "title"), w(&v, "ok"));
+                self.pick_file(title, ok, kinds, ctx, move |s, path, _| s.panel.tell(json!({ "id": id, "path": path })));
+                Ok(())
+            }
+            Said::Run(run) => match run.split_first() { Some((p, a)) => start(p, &a.iter().map(String::as_str).collect::<Vec<_>>()), None => Ok(()) },
+            Said::Before(page) => start(BEFORE, &["--page", &page]),
+            Said::Nothing => Ok(()),
+        };
+        if let Err(why) = opened { self.say(why, ctx); }
+        ctx.redraw();
+    }
+
+    fn pick_file(&mut self, title: String, ok: String, kinds: Vec<String>, ctx: &mut Ctx<Self>, then: impl FnOnce(&mut Settings, String, &mut Ctx<Settings>) + Send + 'static) {
+        let to = ctx.sender();
+        std::thread::spawn(move || {
+            let picked = personal::pick(&title, &ok, &kinds.iter().map(String::as_str).collect::<Vec<_>>());
+            let _ = to.send(Box::new(move |s: &mut Settings, ctx: &mut Ctx<Settings>| match picked {
+                Ok(Some(path)) => then(s, path, ctx),
+                Ok(None) => {}
+                Err(why) => s.say(why, ctx),
+            }));
+        });
+    }
+
+    /// The wallpapers' small pictures, made beside the window so it opens at once.
+    fn make_thumbs(&mut self, ctx: &mut Ctx<Self>) {
+        let mut want = self.papers.clone();
+        if let Some(d) = &self.desk { want.extend(personal::shown(d, &self.papers).0); }
+        want.retain(|p| !page::has_thumb(p));
+        want.dedup();
+        if want.is_empty() { return; }
+        let to = ctx.sender();
+        std::thread::spawn(move || for p in want {
+            let made = page::thumb(&p);
+            let _ = to.send(Box::new(move |_: &mut Settings, ctx: &mut Ctx<Settings>| { page::keep_thumb(p, made); ctx.redraw(); }));
+        });
+    }
+
+    fn answer(&mut self, yes: bool, ctx: &mut Ctx<Self>) {
+        let Some(d) = self.dialog.take() else { return };
+        if yes { self.panel.tell(match d.field { Some(f) => json!({ "id": d.id, "text": f.text }), None => json!({ "id": d.id, "yes": true }) }); } else { self.panel.tell(json!({ "id": d.id, "no": true })); }
+        ctx.redraw();
+    }
+
+    fn dialog_rects(&self, d: &Dialog, w: f32, h: f32) -> (Rect, Rect, Rect, Rect) {
+        let bw = (w - 32.0).min(460.0);
+        let lines = page::wrap(&self.fonts, &d.text, 14.0, bw - 48.0).len() as f32;
+        let above = 64.0 + lines * 20.0;
+        let bh = above + if d.field.is_some() { 56.0 } else { 0.0 } + 20.0 + BUTTON_H + 22.0;
+        let b = Rect { x: (w - bw) / 2.0, y: ((h - bh) / 2.0).max(8.0), w: bw, h: bh };
+        let half = (bw - 58.0) / 2.0;
+        let y = b.y + bh - 22.0 - BUTTON_H;
+        (b, Rect { x: b.x + 24.0, y: b.y + above + 8.0, w: bw - 48.0, h: 40.0 }, Rect { x: b.x + 24.0, y, w: half, h: BUTTON_H }, Rect { x: b.x + 34.0 + half, y, w: half, h: BUTTON_H })
+    }
+
+    fn draw_dialog(&self, c: &mut Canvas, look: &Look, w: f32, h: f32) {
+        let Some(d) = &self.dialog else { return };
+        let f = &self.fonts;
+        let (b, field, no, yes) = self.dialog_rects(d, w, h);
+        c.rounded_rect(0.0, 0.0, w, h, 0.0, Color::rgba(0.0, 0.0, 0.0, 0.55));
+        c.rounded_rect(b.x, b.y, b.w, b.h, 14.0, look.card);
+        c.rounded_rect_outline(b.x, b.y, b.w, b.h, 14.0, 1.0, look.line);
+        c.text(f, &Canvas::ellipsize(f, &d.title, 19.0, Weight::Medium, b.w - 48.0), b.x + 24.0, b.y + 36.0, 19.0, Weight::Medium, Align::Start, look.text);
+        for (i, l) in page::wrap(f, &d.text, 14.0, b.w - 48.0).iter().enumerate() { c.text(f, l, b.x + 24.0, b.y + 68.0 + i as f32 * 20.0, 14.0, Weight::Regular, Align::Start, look.soft); }
+        if let Some(e) = &d.field {
+            if d.secret { Editor::at_end("•".repeat(e.text.chars().count())).draw_at(c, f, &self.palette, field.x, field.y, field.w); } else { e.draw_at(c, f, &self.palette, field.x, field.y, field.w); }
+            if e.text.is_empty() { c.text(f, &d.hint, field.x + 18.0, field.y + 19.0, 14.0, Weight::Regular, Align::Start, look.soft); }
+        }
+        for (r, t, main, hot) in [(no, "Cancel", false, Hot::No), (yes, d.ok.as_str(), true, Hot::Yes)] {
+            let (bg, fg) = if main { (look.accent, look.on_accent) } else { (look.button, look.text) };
+            c.rounded_rect(r.x, r.y, r.w, r.h, r.h / 2.0, if self.hot == Some(hot) { bg.layer(fg, 0.1) } else { bg });
+            c.text(f, t, r.x + r.w / 2.0, r.y + r.h / 2.0, 14.0, Weight::Medium, Align::Center, fg);
+        }
     }
 
     fn server_does(&mut self, what: Vec<String>, ctx: &mut Ctx<Self>) {
@@ -268,11 +385,25 @@ impl Settings {
     fn did(&mut self, id: &str, did: Did, ctx: &mut Ctx<Self>) {
         self.wrong = None;
         let opened = match id {
-            "open-network" => start("brackhorn-network", &[]),
             "cooler" => start(COOLER, &[]),
-            "open-bluetooth" => start("brackhorn-bluetooth", &[]),
             id if SECTIONS[self.section].id == "updates" => self.updates_did(id, &did, ctx),
             id if SECTIONS[self.section].id == "server" => self.server_did(id, &did, ctx),
+            "panel-again" => { self.open_panel(SECTIONS[self.section].id, ctx); Ok(()) }
+            id if panel::PAGES.contains(&SECTIONS[self.section].id) => { self.panel.did(id, &did); Ok(()) }
+            id if SECTIONS[self.section].id == "personalization" => {
+                match self.desk.as_ref().map(|d| personal::did(d, &self.papers, id, &did)) {
+                    Some(personal::Ask::Set(what, v)) => self.ask(what, "", v, ctx),
+                    Some(personal::Ask::Pick) => self.pick_file("Pick a wallpaper".into(), "Use it".into(), ["*.jpg", "*.jpeg", "*.png", "*.webp"].map(String::from).to_vec(), ctx, |s, path, ctx| s.ask("wallpaper", "", json!(path), ctx)),
+                    _ => {}
+                }
+                Ok(())
+            }
+            id if SECTIONS[self.section].id == "input" => {
+                let open = self.input.shortcuts;
+                if let input::Ask::Set(what, v) = self.input.did(id, &did) { self.ask(what, "", v, ctx); }
+                if open != self.input.shortcuts { self.down = 0.0; self.focus = Focus::Page(0); }
+                Ok(())
+            }
             "open-before" => start(BEFORE, &["--page", page_before(SECTIONS[self.section].id)]),
             _ => {
                 if let Some(desk) = self.desk.clone()
@@ -299,6 +430,12 @@ impl Settings {
                 let to = match x { Some(x) => Layout::segment(&self.fonts, names, r.x, x), None => Some(at.map_or(0, |a| (a + 1) % names.len())) };
                 if let Some(to) = to.filter(|t| Some(*t) != *at) { self.did(&id, Did::Chose(to), ctx); }
             }
+            Kind::Colors { list, at } => {
+                let to = match x { Some(x) => Layout::color(list.len(), r.x, x), None => Some(at.map_or(0, |a| (a + 1) % list.len().max(1))) };
+                if let Some(to) = to.filter(|t| Some(*t) != *at) { self.did(&id, Did::Chose(to), ctx); }
+            }
+            Kind::Picture { chosen, .. } => if !chosen { self.did(&id, Did::Pressed, ctx); },
+            Kind::Meter(_) | Kind::Note(_) => {}
             Kind::List { names, at } => {
                 let y = r.y - self.down + self.head();
                 let top = at.unwrap_or(0).saturating_sub(4).min(names.len().saturating_sub(9));
@@ -322,6 +459,16 @@ impl Settings {
             Kind::Choice { names, at } => {
                 let to = at.map_or(0, |a| a as i32 + by);
                 if to >= 0 && (to as usize) < names.len() && Some(to as usize) != *at { self.did(&id, Did::Chose(to as usize), ctx); }
+                true
+            }
+            Kind::Colors { list, at } => {
+                let to = at.map_or(0, |a| a as i32 + by);
+                if to >= 0 && (to as usize) < list.len() && Some(to as usize) != *at { self.did(&id, Did::Chose(to as usize), ctx); }
+                true
+            }
+            Kind::Picture { .. } => {
+                let there = |k: usize| l.controls.get(k).is_some_and(|p| matches!(p.control.kind, Kind::Picture { .. }));
+                if let Some(k) = i.checked_add_signed(by as isize).filter(|k| there(*k)) { self.focus = Focus::Page(k); }
                 true
             }
             Kind::Slider { at, .. } => { self.did(&id, Did::Slid((at + by as f32 * 0.05).clamp(0.0, 1.0), true), ctx); true }
@@ -377,6 +524,7 @@ impl Settings {
                     _ => {}
                 }
                 self.desk = Some(v);
+                if SECTIONS[self.section].id == "personalization" { self.make_thumbs(ctx); }
             }
             Some(_) => return,
         }
@@ -495,6 +643,7 @@ impl Settings {
         }
         self.draw_list(c, &look, h);
         self.draw_keep(c, &look, w, h);
+        self.draw_dialog(c, &look, w, h);
     }
 }
 
@@ -522,6 +671,16 @@ impl App for Settings {
         ctx.redraw();
         let (ctrl, shift) = (ctx.modifiers.ctrl, ctx.modifiers.shift);
         let enter = matches!(e.keysym, Keysym::Return | Keysym::KP_Enter | Keysym::space);
+        if let Some(d) = &mut self.dialog {
+            match e.keysym {
+                Keysym::Escape => self.answer(false, ctx),
+                Keysym::Return | Keysym::KP_Enter => self.answer(true, ctx),
+                k => if let Some(field) = &mut d.field {
+                    match e.utf8.as_deref().filter(|t| !ctrl && !t.is_empty() && !t.chars().any(char::is_control)) { Some(t) => field.insert(t), None => field.key(k, ctrl, shift) }
+                },
+            }
+            return;
+        }
         if self.trial.is_some() {
             match e.keysym { Keysym::Escape => self.keep(false, ctx), Keysym::Return | Keysym::KP_Enter => self.keep(true, ctx), _ => {} }
             return;
@@ -535,7 +694,11 @@ impl App for Settings {
                 Keysym::End => o.hot = o.names.len() - 1,
                 Keysym::Escape | Keysym::Left | Keysym::Tab => { self.list = None; return; }
                 _ if enter => { let i = o.hot; return self.pick(i, ctx); }
-                _ => {}
+                // (a letter goes to the next name that starts with it)
+                _ => if let Some(t) = e.utf8.as_deref().filter(|t| !t.is_empty() && !t.chars().any(char::is_control)).map(str::to_lowercase) {
+                    let n = o.names.len();
+                    if let Some(i) = (1..=n).map(|k| (o.hot + k) % n).find(|i| o.names[*i].to_lowercase().starts_with(&t)) { o.hot = i; }
+                }
             }
             o.top = o.top.min(o.hot).max((o.hot + 1).saturating_sub(fits));
             return;
@@ -574,6 +737,7 @@ impl App for Settings {
                 Keysym::Left => if !self.step(i, -1, ctx) { self.focus = near; },
                 Keysym::Right => { self.step(i, 1, ctx); }
                 Keysym::Escape if self.display.moving.take().is_some() => {}
+                Keysym::Escape if self.input.shortcuts => { self.input.shortcuts = false; self.focus = Focus::Page(0); }
                 Keysym::Escape => self.focus = near,
                 Keysym::Up => self.focus = Focus::Page(i.saturating_sub(1)),
                 Keysym::Down => self.focus = Focus::Page((i + 1).min(many.saturating_sub(1))),
@@ -618,6 +782,10 @@ impl App for Settings {
             Pointer::Press { x, y, button: BTN_LEFT } => {
                 self.keys = false;
                 match self.at(x, y, w, h) {
+                    Some(Hot::Yes) => self.answer(true, ctx),
+                    Some(Hot::No) => self.answer(false, ctx),
+                    Some(Hot::Field) => {}
+                    _ if self.dialog.is_some() => {}
                     Some(Hot::Keep) => self.keep(true, ctx),
                     Some(Hot::Back) => self.keep(false, ctx),
                     Some(Hot::Item(i)) => self.pick(i, ctx),
@@ -667,14 +835,22 @@ mod tests {
     fn with(section: &str) -> Settings {
         let mut s = Settings::new(nav::index(section).unwrap());
         s.desk = Some(display::example());
-        s.tools = Tools { cooler: true, before: true, network: true, bluetooth: true };
+        s.tools = Tools { cooler: true, before: true };
+        let (i, desk) = input::example();
+        s.input = i;
+        s.papers = personal::example();
+        let more = desk.as_object().unwrap().clone();
+        let d = s.desk.as_mut().unwrap().as_object_mut().unwrap();
+        d.extend(more);
+        d.insert("look".into(), json!({ "is": "dark", "accent": "#F7630C", "wallpaper": "/usr/share/brackhorn/wallpaper.jpg", "see_through": 20, "movement": "normal" }));
+        d.insert("bar".into(), json!({ "edge": "bottom", "hide": false }));
         s
     }
 
     #[test]
     fn everything_drawn_can_be_clicked_where_its_drawn() {
-        for (w, h) in [(1180.0, 860.0), (700.0, 500.0), (430.0, 330.0)] {
-            let mut s = with("display");
+        for (section, (w, h)) in ["display", "personalization", "input"].into_iter().flat_map(|s| [(1180.0, 860.0), (700.0, 500.0), (430.0, 330.0)].map(|z| (s, z))) {
+            let mut s = with(section);
             let n = s.layout(w).controls.len();
             assert!(n >= 8);
             for i in 0..n {
@@ -741,6 +917,30 @@ mod tests {
         let mut s = with("server");
         s.server = server::example();
         shot(&s, "server", 1240.0, 700.0, 1.0);
+        for (i, p) in personal::example().into_iter().enumerate() {
+            let file = std::env::var_os("BRACKHORN_WALLPAPERS").map(std::path::PathBuf::from).and_then(|d| { let mut l: Vec<_> = std::fs::read_dir(d).ok()?.flatten().map(|e| e.path()).collect(); l.sort(); l.get(i).cloned() });
+            page::keep_thumb(p, file.and_then(|f| page::thumb(&f.to_string_lossy())));
+        }
+        let mut s = with("personalization");
+        shot(&s, "personalization", 1240.0, 930.0, 1.5);
+        shot(&s, "personalization-small", 520.0, 620.0, 1.5);
+        s.keys = true;
+        s.focus = Focus::Page(1);
+        shot(&s, "personalization-keys", 1240.0, 930.0, 1.0);
+        let mut s = with("input");
+        shot(&s, "input", 1240.0, 930.0, 1.5);
+        s.input.shortcuts = true;
+        shot(&s, "input-shortcuts", 1240.0, 700.0, 1.0);
+        // The pages hearth-pc-panel makes, from what it says about a made-up PC (its own test writes them).
+        for id in panel::PAGES {
+            let Some(said) = std::env::var_os("BRACKHORN_PANEL_PAGES").and_then(|d| std::fs::read_to_string(std::path::Path::new(&d).join(format!("{id}.json"))).ok()) else { continue };
+            let mut s = with(id);
+            s.panel = panel::Panel::example(id, &serde_json::from_str::<Value>(&said).unwrap()["blocks"]);
+            shot(&s, id, 1240.0, 930.0, 1.5);
+        }
+        let mut s = with("system");
+        s.dialog = Some(Dialog { id: "x".into(), title: "Join Home 5G".into(), text: "Type its password. It's on the router, or ask whoever set it up.".into(), ok: "Join".into(), field: Some(Editor::at_end("secret12".into())), secret: true, hint: "Password".into() });
+        shot(&s, "dialog", 1240.0, 700.0, 1.0);
     }
 
     impl Settings {

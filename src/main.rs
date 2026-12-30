@@ -31,6 +31,7 @@ mod resize_test;
 mod snap_test;
 mod session;
 mod settings_apply;
+mod shortcuts;
 mod shell;
 mod state;
 mod theme;
@@ -113,6 +114,7 @@ fn main() {
 
     let config = config::Config::load();
     ui::set_animations(config.appearance.animations);
+    ui::set_less_motion(config.appearance.less_motion);
     let result = if nested {
         backend::winit::run(config)
     } else {
@@ -358,6 +360,7 @@ fn watch_screenshot_requests(state: &mut Brackhorn) {
 impl Brackhorn {
     /// Per-iteration housekeeping.
     pub fn refresh(&mut self) {
+        self.tend_bar();
         for space in &mut self.workspaces {
             space.refresh();
         }

@@ -37,6 +37,20 @@ pub struct DeskLink {
     looked: Option<Instant>,
     trial: Option<Trial>,
     trials: u64,
+    /// Which shortcut's new keys Settings waits for, and until when; and what was said about the last ones.
+    keys_for: Option<(String, Instant)>,
+    keys_said: Option<String>,
+}
+
+impl DeskLink {
+    /// Settings waits for a shortcut's new keys (nothing: not any more). It never waits for ever: the next key press is somebody's.
+    pub fn listen_for(&mut self, id: &str) {
+        self.keys_said = None;
+        self.keys_for = crate::shortcuts::SHORTCUTS.iter().any(|s| s.id == id).then(|| (id.to_string(), Instant::now() + Duration::from_secs(10)));
+    }
+    pub fn wants_keys(&self) -> bool { self.keys_for.as_ref().is_some_and(|(_, until)| Instant::now() < *until) }
+    pub fn heard_keys(&mut self) -> Option<String> { self.keys_for.take().map(|k| k.0) }
+    pub fn shortcut_said(&mut self, why: String) { self.keys_said = Some(why); }
 }
 
 pub fn path(display: &std::ffi::OsStr) -> Option<PathBuf> {
@@ -95,10 +109,14 @@ impl Brackhorn {
                 "vrr_capable": st.vrr_capable.get(), "vrr": match st.vrr_mode.get() { VrrMode::Auto => "auto", VrrMode::On => "on", VrrMode::Off => "off" },
             }))
         }).collect();
-        json!({
+        let mut view = self.personal_view();
+        let desk = json!({
             "screens": screens, "night_light": self.config.comfort.night_light, "screen_off": self.config.comfort.screen_off_minutes,
+            "keys_for": self.desk_link.keys_for.as_ref().filter(|_| self.desk_link.wants_keys()).map(|k| &k.0), "keys_said": self.desk_link.keys_said,
             "trial": self.desk_link.trial.as_ref().map(|t| json!({ "screen": t.screen, "number": t.number, "seconds": t.until.saturating_duration_since(Instant::now()).as_secs_f64().ceil() })),
-        })
+        });
+        if let (Some(view), Value::Object(desk)) = (view.as_object_mut(), desk) { view.extend(desk); }
+        view
     }
 
     /// Tells Settings when something it shows has changed. Costs nothing while no Settings is open.
@@ -135,6 +153,11 @@ impl Brackhorn {
     }
 
     fn set_from_settings(&mut self, what: &str, screen: &str, value: &Value) -> Result<(), String> {
+        if let Some(done) = self.set_personal(what, value) {
+            self.ui.mark_dirty();
+            self.queue_redraw_all();
+            return done;
+        }
         let output = self.outputs.iter().find(|o| o.name() == screen).cloned();
         let output = || output.clone().ok_or_else(|| "That screen isn't connected any more.".to_string());
         let number = || value.as_f64().ok_or_else(|| "That isn't a number.".to_string());

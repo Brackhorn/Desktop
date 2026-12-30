@@ -66,7 +66,7 @@ use tracing::{info, warn};
 use crate::{
     backend::Backend,
     color::ColorManagementState,
-    config::{Config, VrrMode},
+    config::{Config, Edge, VrrMode},
     cursor::CursorManager,
     focus::KeyboardFocusTarget,
     theme::Theme,
@@ -546,12 +546,15 @@ impl Brackhorn {
         if right_gap == 1 {
             area.size.w += right_gap;
         }
-        let bar = crate::ui::BAR_HEIGHT;
-        let bottom_gap = (geo.loc.y + geo.size.h) - (area.loc.y + area.size.h);
-        if bottom_gap < bar {
-            area.size.h -= bar - bottom_gap;
-        }
-        area
+        if self.config.bar.hide { return area; }
+        let edge = self.config.bar.edge;
+        let gap = match edge {
+            Edge::Bottom => (geo.loc.y + geo.size.h) - (area.loc.y + area.size.h),
+            Edge::Top => area.loc.y - geo.loc.y,
+            Edge::Left => area.loc.x - geo.loc.x,
+            Edge::Right => (geo.loc.x + geo.size.w) - (area.loc.x + area.size.w),
+        };
+        crate::ui::without(area, edge, (crate::ui::thickness(edge) - gap).max(0))
     }
 
     /// The fullscreen window currently shown on `output`, if any.

@@ -6,6 +6,7 @@ pub mod apps;
 pub mod default_apps;
 pub mod greeter;
 mod bar;
+pub use bar::{thickness, without};
 pub use brackhorn_ui::canvas;
 pub mod icons;
 pub(crate) mod game_icons;
@@ -38,6 +39,7 @@ use smithay::{
     utils::{Logical, Point, Rectangle, Transform},
 };
 
+use crate::config::Edge;
 use self::{
     apps::App,
     canvas::{Canvas, Fonts},
@@ -53,6 +55,8 @@ use crate::{
 
 /// Height reserved for the top bar, in logical pixels.
 pub const BAR_HEIGHT: i32 = 44;
+/// A bar down a side of the screen is as wide as the date.
+pub const BAR_WIDTH: i32 = 68;
 
 pub use launcher::RailItem;
 
@@ -127,7 +131,7 @@ impl Ui {
             let action = MenuAction::Tray { bus: bus.clone(), path: path.clone(), id: item.id, enabled: item.enabled, shows_window: item.shows_window() };
             (item.label, action)
         }).collect();
-        self.context_menu = Some(ContextMenu { anchor: anchor.into(), up: true, title, items, opened: Instant::now() });
+        self.context_menu = Some(ContextMenu { anchor: anchor.into(), up: self.edge == Edge::Bottom, title, items, opened: Instant::now() });
     }
 }
 
@@ -267,6 +271,17 @@ pub struct Ui {
     /// Volume flyout: when it opened, and when it auto-closes (for volume keys).
     pub volume_flyout: Option<(Instant, Option<Instant>)>,
     pub volume_drag: bool,
+    /// The side of the screen the bar is on, and whether it's away until it's wanted.
+    pub edge: Edge,
+    pub bar_hide: bool,
+    /// The screen a hidden bar has come out on.
+    bar_out: Option<Rectangle<i32, Logical>>,
+    bar_slide: Tween,
+    bar_left: Option<Instant>,
+    /// Somebody looks again soon.
+    pub bar_timer: bool,
+    /// How solid the bar and the menus are (1 is entirely).
+    pub solid: f32,
     pub settings: Option<settings::SettingsState>,
     warmed_scale: Option<u32>,
     snap_preview: Option<Rectangle<i32, Logical>>,
@@ -340,6 +355,13 @@ impl Ui {
             context_menu: None,
             volume_flyout: None,
             volume_drag: false,
+            edge: config.bar.edge,
+            bar_hide: config.bar.hide,
+            bar_out: None,
+            bar_slide: Tween::default(),
+            bar_left: None,
+            bar_timer: false,
+            solid: solid_of(config.appearance.see_through),
             settings: None,
             warmed_scale: None,
             snap_preview: None,
@@ -400,6 +422,7 @@ impl Ui {
     /// reported here as well as animations sampled through `anim_t()`.
     pub fn animations_running(&self) -> bool {
         self.volume_anim.animating()
+            || self.bar_slide.animating()
             || self.launcher.animating()
     }
 
@@ -431,6 +454,61 @@ impl Ui {
         self.overlays.clear();
         self.titlebars.clear();
         self.dirty = true;
+    }
+
+    /// The bar's place or how see-through things are has changed: everything of ours is drawn again.
+    pub fn set_bar(&mut self, bar: &crate::config::Bar, see_through: u32) {
+        (self.edge, self.bar_hide, self.solid) = (bar.edge, bar.hide, solid_of(see_through));
+        self.bar_out = None;
+        self.bar_slide = Tween::default();
+        self.bar.clear();
+        self.overlays.clear();
+        self.dirty = true;
+    }
+
+    pub fn set_see_through(&mut self, percent: u32) {
+        self.solid = solid_of(percent);
+        self.bar.clear();
+        self.overlays.clear();
+        self.dirty = true;
+    }
+
+    /// Whether the bar is there to be used on this screen.
+    pub fn bar_there(&self, output: Rectangle<i32, Logical>) -> bool {
+        !self.bar_hide || (self.bar_out == Some(output) && self.bar_slide.target() > 0.5)
+    }
+
+    /// A hidden bar comes out where the pointer touches its side of the screen or a menu of it is open, and goes a moment after. How long until
+    /// it's worth looking again.
+    pub fn tend_bar(&mut self, output: Rectangle<i32, Logical>, at: Point<f64, Logical>, fullscreen: bool) -> Option<Duration> {
+        const STAYS: Duration = Duration::from_millis(400);
+        if !self.bar_hide { return None; }
+        let there = self.bar_there(output);
+        let rect = bar::bar_rect(output, self.edge);
+        // The strip that calls it is two dots of the screen's own edge.
+        let zone = if there { rect } else { bar::edge_strip(output, self.edge) };
+        let mut zone = zone.to_f64();
+        zone.loc += output.loc.to_f64();
+        let menus = self.launcher.is_open() || self.power_menu.is_some() || self.volume_flyout.is_some() || self.context_menu.is_some();
+        if !fullscreen && (menus || zone.contains(at)) {
+            self.bar_left = None;
+            if !there {
+                if self.bar_out != Some(output) { self.bar_slide = Tween::default(); }
+                self.bar_out = Some(output);
+                self.bar_slide.retarget(1.0, Duration::from_millis(160), Curve::FLUENT_DECELERATE);
+                self.dirty = true;
+            }
+            return None;
+        }
+        // (on whichever screen it's out)
+        if self.bar_slide.target() < 0.5 { return None; }
+        let since = *self.bar_left.get_or_insert_with(Instant::now);
+        let left = STAYS.saturating_sub(since.elapsed());
+        if !left.is_zero() && !fullscreen { return Some(left); }
+        self.bar_left = None;
+        self.bar_slide.retarget(0.0, Duration::from_millis(160), Curve::FLUENT_ACCELERATE);
+        self.dirty = true;
+        None
     }
 
     pub fn workspace_changed(&mut self, from: usize, to: usize) {
@@ -576,7 +654,7 @@ impl Ui {
     /// The workspace slide offset (in output widths) for the outgoing and incoming spaces.
     pub fn workspace_transition(&self) -> Option<(usize, usize, f64)> {
         let (from, to, start) = self.ws_anim?;
-        if !animations() {
+        if !animations() || less_motion() {
             return None;
         }
         let t = anim_t(start, WS_ANIM);
@@ -657,9 +735,23 @@ fn default_taskbar(apps: &[App]) -> Vec<String> {
         .collect()
 }
 
+/// The most that shows through is 60 %: the words on the bar stay readable on any wallpaper.
+fn solid_of(see_through: u32) -> f32 { 1.0 - see_through.min(60) as f32 / 100.0 }
+
 pub const WS_ANIM: Duration = Duration::from_millis(300);
 
 static ANIMATIONS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
+
+static LESS_MOTION: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+pub fn set_less_motion(on: bool) {
+    LESS_MOTION.store(on, std::sync::atomic::Ordering::Relaxed);
+}
+
+/// Fades only, and quicker.
+pub fn less_motion() -> bool {
+    LESS_MOTION.load(std::sync::atomic::Ordering::Relaxed)
+}
 
 pub fn set_animations(on: bool) {
     ANIMATIONS.store(on, std::sync::atomic::Ordering::Relaxed);
@@ -749,6 +841,7 @@ pub fn anim_t(start: Instant, duration: Duration) -> f64 {
     if !animations() {
         return 1.0;
     }
+    let duration = if less_motion() { duration.mul_f64(0.6) } else { duration };
     let t = (frame_now().saturating_duration_since(start).as_secs_f64() / duration.as_secs_f64()).min(1.0);
     if t < 1.0 {
         ANIM_RUNNING.store(true, std::sync::atomic::Ordering::Relaxed);

@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use ab_glyph::{Font, FontArc, GlyphId, PxScale, ScaleFont, point};
 use tiny_skia::{
-    self, FillRule, LineCap, Paint, PathBuilder, Pixmap, PixmapPaint, Rect, Stroke, Transform,
+    self, BlendMode, FillRule, LineCap, Paint, PathBuilder, Pixmap, PixmapPaint, Rect, Stroke, Transform,
 };
 
 use crate::{Color, glyph::{Hinter, Mask}};
@@ -424,6 +424,16 @@ impl Canvas {
 
     pub fn clear(&mut self, color: Color) {
         self.pixmap.fill(color.to_skia());
+    }
+
+    /// Puts `color` there instead of over what was there: a see-through colour then shows nothing of it.
+    pub fn replace_rect(&mut self, x: f32, y: f32, w: f32, h: f32, color: Color) {
+        let ((x, w), (y, h)) = (self.snapped_span(x, w), self.snapped_span(y, h));
+        if let Some(path) = rounded_rect_path(x, y, w, h, 0.0) {
+            let mut paint = Self::paint(color);
+            paint.blend_mode = BlendMode::Source;
+            self.pixmap.fill_path(&path, &paint, FillRule::Winding, self.transform(), None);
+        }
     }
 
     pub fn rounded_rect(&mut self, x: f32, y: f32, w: f32, h: f32, r: f32, color: Color) {

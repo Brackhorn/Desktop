@@ -1,6 +1,6 @@
 //! User configuration, loaded from `~/.config/brackhorn/config.toml`.
 
-use std::{collections::HashMap, path::PathBuf};
+use std::{collections::{BTreeMap, HashMap}, path::PathBuf};
 
 use serde::{Deserialize, Serialize};
 use tracing::{info, warn};
@@ -12,6 +12,9 @@ pub struct Config {
     pub input: Input,
     pub apps: Apps,
     pub comfort: Comfort,
+    pub bar: Bar,
+    /// Shortcuts the person changed: what it does, and its keys (`super+shift+h`).
+    pub shortcuts: BTreeMap<String, String>,
     /// Per-connector display settings, keyed by connector name (e.g. `DP-1`).
     pub display: HashMap<String, Display>,
     pub workspaces: usize,
@@ -33,6 +36,8 @@ impl Default for Config {
             input: Input::default(),
             apps: Apps::default(),
             comfort: Comfort::default(),
+            bar: Bar::default(),
+            shortcuts: BTreeMap::new(),
             display: HashMap::new(),
             workspaces: 4,
             autostart: Vec::new(),
@@ -53,8 +58,14 @@ pub struct Appearance {
     /// `tonal-spot` (default), `vibrant`, `expressive`, `neutral`, `fidelity`, `content`, `monochrome`.
     pub scheme: String,
     pub dark: bool,
+    /// Dark from sunset to sunrise, light by day.
+    pub by_the_sun: bool,
+    /// How much of what's behind shows through the bar and the menus, in percent (0 to 60).
+    pub see_through: u32,
     /// Window, menu and workspace animations.
     pub animations: bool,
+    /// With animations on: windows and menus only fade, and quicker; nothing glides.
+    pub less_motion: bool,
     pub corner_radius: f32,
     pub font: Option<String>,
     pub icon_theme: Option<String>,
@@ -76,7 +87,10 @@ impl Default for Appearance {
             accent: Some("#F7630C".into()),
             scheme: "tonal-spot".into(),
             dark: true,
+            by_the_sun: false,
+            see_through: 0,
             animations: true,
+            less_motion: false,
             corner_radius: 12.0,
             font: None,
             icon_theme: None,
@@ -103,6 +117,8 @@ pub struct Input {
     pub accel_profile: String,
     /// Multiplies how far each wheel notch or touchpad swipe scrolls apps.
     pub scroll_speed: f64,
+    /// The right button is the main one.
+    pub left_handed: bool,
 }
 
 impl Default for Input {
@@ -118,8 +134,28 @@ impl Default for Input {
             pointer_accel: 0.0,
             accel_profile: "adaptive".into(),
             scroll_speed: 1.0,
+            left_handed: false,
         }
     }
+}
+
+/// The side of the screen the bar is on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Deserialize, Serialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum Edge {
+    #[default]
+    Bottom,
+    Top,
+    Left,
+    Right,
+}
+
+#[derive(Debug, Clone, Default, Deserialize, Serialize)]
+#[serde(default)]
+pub struct Bar {
+    pub edge: Edge,
+    /// Away until the pointer goes to that side of the screen.
+    pub hide: bool,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]

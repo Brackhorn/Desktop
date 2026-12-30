@@ -28,6 +28,7 @@ impl Default for Comfort {
 pub fn install(state: &mut Brackhorn) {
     let _ = state.loop_handle.insert_source(Timer::immediate(), |_, _, state| {
         state.tend_night_light();
+        state.tend_look();
         TimeoutAction::ToDuration(Duration::from_secs(60))
     });
     let _ = state.loop_handle.insert_source(Timer::immediate(), |_, _, state| TimeoutAction::ToDuration(state.tend_screens_off()));
@@ -103,6 +104,18 @@ impl Brackhorn {
             let want = if st.hdr_enabled.get() { 0.0 } else { dark };
             if (st.warmth.get() - want).abs() < 0.01 { continue; }
             if self.backend.set_warmth(&output, want) { st.warmth.set(want); }
+        }
+    }
+
+    /// Dark or light by the sun, when that's chosen.
+    pub fn tend_look(&mut self) {
+        if !self.config.appearance.by_the_sun { return; }
+        let dark = dark_now() >= 0.5;
+        if self.config.appearance.dark != dark {
+            info!("{}: the {} look", if dark { "the sun is down" } else { "the sun is up" }, if dark { "dark" } else { "light" });
+            self.config.appearance.dark = dark;
+            self.config.save();
+            self.retheme(false);
         }
     }
 

@@ -337,6 +337,14 @@ impl Brackhorn {
                     }
                     state.super_tap = false;
 
+                    // Settings asked for a shortcut's new keys: these are they.
+                    if state.desk_link.wants_keys() && !crate::shortcuts::is_modifier(raw_sym) {
+                        state.suppressed_keys.push(raw);
+                        let fixed = always(mods, raw_sym).is_some();
+                        state.new_shortcut(mods, raw_sym, fixed);
+                        return FilterResult::Intercept(None);
+                    }
+
                     if state.ui.launcher.is_open() && !mods.logo {
                         state.suppressed_keys.push(raw);
                         let apps = std::mem::take(&mut state.ui.apps);
@@ -1528,8 +1536,8 @@ impl Brackhorn {
                     let label = if item.windows.len() > 1 { "Close all windows" } else { "Close window" };
                     items.push((label.into(), MenuAction::CloseWindows(item.windows.clone())));
                 }
-                let bar_top = geo.size.h - crate::ui::BAR_HEIGHT;
-                (title, items, true, (local.x - 24, bar_top - 4).into())
+                let (anchor, up) = self.ui.bar_menu_anchor(geo, local);
+                (title, items, up, anchor)
             }
             Hit::LauncherApp(app) | Hit::LauncherTile(app) => {
                 let app = *app;
@@ -1551,8 +1559,8 @@ impl Brackhorn {
             Hit::Tray(index) => {
                 self.ui.close_all();
                 if let (Some(item), Some(events)) = (self.ui.tray_items.get(*index).cloned(), self.tray_events.clone()) {
-                    let bar_top = geo.size.h - crate::ui::BAR_HEIGHT;
-                    item.open_menu(local.x, local.y, (local.x - 24, bar_top - 4), events);
+                    let (at, _) = self.ui.bar_menu_anchor(geo, local);
+                    item.open_menu(local.x, local.y, (at.x, at.y), events);
                 }
                 self.queue_redraw_all();
                 return true;
@@ -1753,6 +1761,11 @@ fn allowed_binding(mods: &ModifiersState, raw: Keysym, config: &crate::config::C
 }
 
 fn binding(mods: &ModifiersState, raw: Keysym, config: &crate::config::Config) -> Option<Action> {
+    always(mods, raw).or_else(|| crate::shortcuts::action(mods, raw, config))
+}
+
+/// The keys that always do the same (shortcuts.rs has the ones somebody can change).
+fn always(mods: &ModifiersState, raw: Keysym) -> Option<Action> {
     use Keysym as K;
     let digit = |k: Keysym| -> Option<usize> {
         let r = k.raw();
@@ -1766,17 +1779,7 @@ fn binding(mods: &ModifiersState, raw: Keysym, config: &crate::config::Config) -
         K::XF86_AudioMute => return Some(Action::Mute),
         K::XF86_MonBrightnessUp => return Some(Action::Brightness(5)),
         K::XF86_MonBrightnessDown => return Some(Action::Brightness(-5)),
-        // Most layouts turn Alt+Print into Sys_Req.
-        K::Print | K::Sys_Req if mods.alt && mods.shift => return Some(Action::ScreenshotWindow),
-        K::Print if mods.shift => return Some(Action::ScreenshotArea),
-        K::Print => return Some(Action::Screenshot),
         _ => {}
-    }
-    if mods.ctrl && mods.shift && !mods.alt && !mods.logo && matches!(raw, K::r | K::R) {
-        return Some(Action::StopRecording);
-    }
-    if mods.ctrl && mods.shift && !mods.alt && !mods.logo && raw == K::Escape {
-        return Some(Action::Spawn("brackhorn-monitor".into()));
     }
     if mods.alt && !mods.logo && raw == K::Tab {
         return Some(if mods.shift { Action::SwitcherPrev } else { Action::SwitcherNext });
@@ -1785,37 +1788,13 @@ fn binding(mods: &ModifiersState, raw: Keysym, config: &crate::config::Config) -
     if !crate::session::is_session() && mods.shift && !mods.alt && !mods.ctrl && !mods.logo && raw == K::Tab {
         return Some(Action::SwitcherNext);
     }
-    if mods.alt && raw == K::F4 {
-        return Some(Action::Close);
+    if mods.logo && raw == K::Tab {
+        return Some(if mods.shift { Action::SwitcherPrev } else { Action::SwitcherNext });
     }
-    if !mods.logo {
-        return None;
-    }
-    if let Some(i) = digit(raw) {
+    if mods.logo && let Some(i) = digit(raw) {
         return Some(if mods.shift { Action::MoveToWorkspace(i) } else { Action::Workspace(i) });
     }
-    Some(match (raw, mods.shift) {
-        (K::Return, false) | (K::t, false) => Action::Spawn(config.terminal()),
-        (K::e, false) => Action::Spawn(config.files()),
-        (K::b, false) => Action::Spawn(config.browser()),
-        (K::space, false) | (K::a, false) => Action::ToggleLauncher,
-        (K::q, false) | (K::w, false) => Action::Close,
-        (K::f, false) => Action::ToggleFullscreen,
-        (K::Up, false) => Action::ToggleMaximize,
-        (K::Down, false) => Action::Minimize,
-        (K::Left, false) => Action::TileLeft,
-        (K::Right, false) => Action::TileRight,
-        (K::Page_Up, false) | (K::Left, true) => Action::WorkspaceRelative(-1),
-        (K::Page_Down, false) | (K::Right, true) => Action::WorkspaceRelative(1),
-        (K::Tab, false) => Action::SwitcherNext,
-        (K::i, false) => Action::Settings,
-        (K::l, false) => Action::Lock,
-        (K::H, true) | (K::h, true) => Action::ToggleHdr,
-        (K::V, true) | (K::v, true) => Action::CycleVrr,
-        (K::E, true) | (K::e, true) | (K::Escape, false) => Action::PowerMenu,
-        (K::S, true) | (K::s, true) => Action::Screenshot,
-        _ => return None,
-    })
+    None
 }
 
 #[cfg(test)]

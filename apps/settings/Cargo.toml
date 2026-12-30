@@ -9,3 +9,4 @@ license = "GPL-3.0-or-later"
 brackhorn-app = { path = "../../crates/brackhorn-app" }
 tiny-skia = "0.12"
 serde_json = "1"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }

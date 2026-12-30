@@ -5,8 +5,9 @@ use smithay::{
     utils::{Logical, Point, Rectangle},
 };
 
+use crate::config::Edge;
 use super::{
-    BAR_HEIGHT, Hit, Layer, PowerAction, Ui, UiInfo,
+    Hit, Layer, bar::{bar_rect, beside}, PowerAction, Ui, UiInfo,
     canvas::{Align, Canvas, Symbol, Weight},
     hash_of, rk, solid,
 };
@@ -61,9 +62,15 @@ impl Ui {
     fn power_menu_rect(&self, output: Rectangle<i32, Logical>) -> Rectangle<i32, Logical> {
         let n = self.power_actions().len() as i32;
         let h = n * MENU_ITEM_H + 16;
-        let bottom = output.size.h - BAR_HEIGHT - 8;
-        let x = if self.launcher.is_open() { 52 } else { 8 };
-        Rectangle::new((x, bottom - h).into(), (MENU_W, h).into())
+        let free = beside(output, self.edge);
+        if self.launcher.is_open() {
+            // (above its button, which is at the foot of the start menu)
+            let card = super::launcher::card_rect(output, self.edge);
+            return Rectangle::new((card.loc.x + 52, card.loc.y + card.size.h - 8 - h).into(), (MENU_W, h).into());
+        }
+        let x = if self.edge == Edge::Right { free.size.w - MENU_W - 8 } else { free.loc.x + 8 };
+        let y = if self.edge == Edge::Bottom { free.size.h - 8 - h } else { free.loc.y + 8 };
+        Rectangle::new((x, y).into(), (MENU_W, h).into())
     }
 
     /// A notice's words in lines that fit it.
@@ -76,8 +83,9 @@ impl Ui {
         let tall = |n: &super::Notification| TOAST_H + (n.lines.len() as i32 - 1).max(0) * TOAST_LINE_H;
         let below: i32 = self.notifications.iter().take(i).map(|n| tall(n) + 8).sum();
         let h = self.notifications.get(i).map_or(TOAST_H, tall);
+        let free = beside(output, self.edge);
         Rectangle::new(
-            (output.size.w - TOAST_W - 12, output.size.h - BAR_HEIGHT - 12 - below - h).into(),
+            (free.loc.x + free.size.w - TOAST_W - 12, free.loc.y + free.size.h - 12 - below - h).into(),
             (TOAST_W, h).into(),
         )
     }
@@ -93,7 +101,11 @@ impl Ui {
 
     pub fn volume_rect(&self, output: Rectangle<i32, Logical>) -> Rectangle<i32, Logical> {
         let (w, h) = (360, 104);
-        Rectangle::new((output.size.w - w - 8, output.size.h - BAR_HEIGHT - h - 8).into(), (w, h).into())
+        let free = beside(output, self.edge);
+        // (next to its button: the far end of the bar)
+        let x = if self.edge == Edge::Left { free.loc.x + 8 } else { free.loc.x + free.size.w - w - 8 };
+        let y = if self.edge == Edge::Top { free.loc.y + 8 } else { free.loc.y + free.size.h - h - 8 };
+        Rectangle::new((x, y).into(), (w, h).into())
     }
 
     /// The slider track within the flyout, relative to the output.
@@ -119,8 +131,8 @@ impl Ui {
     pub fn hit_test(&mut self, output: Rectangle<i32, Logical>, pos: Point<f64, Logical>, info: &UiInfo) -> Option<Hit> {
         let local = pos - output.loc.to_f64();
         let inside = |r: Rectangle<i32, Logical>| r.to_f64().contains(local);
-        let bar_top = (output.size.h - BAR_HEIGHT) as f64;
-        let on_bar = !info.fullscreen && local.y >= bar_top && local.y < output.size.h as f64;
+        let bar = bar_rect(output, self.edge);
+        let on_bar = !info.fullscreen && self.bar_there(output) && inside(bar);
 
         if self.volume_flyout.is_some() {
             let r = self.volume_rect(output);
@@ -184,8 +196,8 @@ impl Ui {
             }
         }
         if on_bar {
-            let hits = self.bar_hits(output.size.w, info);
-            let p: Point<i32, Logical> = (local.x as i32, (local.y - bar_top) as i32).into();
+            let hits = self.bar_hits((bar.size.w, bar.size.h), info);
+            let p: Point<i32, Logical> = (local - bar.loc.to_f64()).to_i32_floor();
             return Some(
                 hits.into_iter()
                     .find(|(r, _)| r.contains(p))
@@ -292,7 +304,7 @@ impl Ui {
             let fonts = self.fonts.clone();
             let (w, h) = (rect.size.w as f32, rect.size.h as f32);
             let mut c = Canvas::new(w, h, scale as f32);
-            c.rounded_rect(0.0, 0.0, w, h, 8.0, p.surface);
+            c.rounded_rect(0.0, 0.0, w, h, 8.0, p.surface.with_alpha(self.solid));
             c.rounded_rect_outline(0.0, 0.0, w, h, 8.0, 1.0, p.outline_variant.with_alpha(0.6));
             c.text(&fonts, "Speakers", 20.0, 26.0, 13.0, Weight::Medium, Align::Start, p.on_surface_variant);
             let (tx, tw, ty) = (track.0 as f32, track.1 as f32, track.2 as f32);
@@ -339,7 +351,7 @@ impl Ui {
             let fonts = ui.fonts.clone();
             let (w, h) = (rect.size.w as f32, rect.size.h as f32);
             let mut c = Canvas::new(w, h, s);
-            c.rounded_rect(0.0, 0.0, w, h, 8.0, p.surface);
+            c.rounded_rect(0.0, 0.0, w, h, 8.0, p.surface.with_alpha(ui.solid));
             c.rounded_rect_outline(0.0, 0.0, w, h, 8.0, 1.0, p.outline_variant.with_alpha(0.6));
             let title = Canvas::ellipsize(&fonts, &menu.title, 12.0, Weight::Medium, w - 32.0);
             c.text(&fonts, &title, 16.0, 24.0, 12.0, Weight::Medium, Align::Start, p.on_surface_variant);
@@ -396,7 +408,7 @@ impl Ui {
             let (w, h) = (rect.size.w as f32, rect.size.h as f32);
             let mut c = Canvas::new(w, h, s);
             // Same surface + outline as the Alt-Tab switcher (white in light mode).
-            c.rounded_rect(0.0, 0.0, w, h, 20.0, p.surface);
+            c.rounded_rect(0.0, 0.0, w, h, 20.0, p.surface.with_alpha(ui.solid));
             c.rounded_rect_outline(0.0, 0.0, w, h, 20.0, 1.0, p.outline_variant.with_alpha(0.6));
             for (i, action) in actions.iter().enumerate() {
                 let y = 8.0 + i as f32 * MENU_ITEM_H as f32;
@@ -559,7 +571,7 @@ impl Ui {
             let fonts = ui.fonts.clone();
             let (w, h) = (rect.size.w as f32, rect.size.h as f32);
             let mut c = Canvas::new(w, h, s);
-            c.rounded_rect(0.0, 0.0, w, h, 28.0, p.surface);
+            c.rounded_rect(0.0, 0.0, w, h, 28.0, p.surface.with_alpha(ui.solid));
             c.rounded_rect_outline(0.0, 0.0, w, h, 28.0, 1.0, p.outline_variant.with_alpha(0.6));
             let icon_px = (56.0 * s).round() as u32;
             for (i, (app_id, _)) in items.iter().enumerate() {

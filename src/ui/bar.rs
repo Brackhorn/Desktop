@@ -6,14 +6,13 @@ use smithay::{
 };
 
 use super::{
-    BAR_HEIGHT, Hit, Layer, Ui, UiInfo,
+    BAR_HEIGHT, BAR_WIDTH, Hit, Layer, Ui, UiInfo,
     canvas::{Align, Canvas, Symbol, Weight},
     hash_of,
 };
-use crate::{render::BrackhornElement, tray::NetworkLink};
+use crate::{config::Edge, render::BrackhornElement, tray::NetworkLink};
 use resvg::tiny_skia::Pixmap;
 
-const H: f32 = BAR_HEIGHT as f32;
 const START_W: f32 = 48.0;
 const SEARCH_W: f32 = 300.0;
 const ICON_BTN: f32 = 48.0;
@@ -244,6 +243,18 @@ mod tests {
     }
 
     #[test]
+    fn the_bar_and_the_rest_make_a_whole_screen_on_every_side() {
+        let screen = Rectangle::new((1920, 0).into(), (1280, 800).into());
+        for edge in [Edge::Bottom, Edge::Top, Edge::Left, Edge::Right] {
+            let (bar, rest) = (bar_rect(screen, edge), beside(screen, edge));
+            assert!(!bar.overlaps(rest), "{edge:?}");
+            assert_eq!(bar.merge(rest), Rectangle::from_size(screen.size), "{edge:?}");
+            assert_eq!(bar.size.w * bar.size.h + rest.size.w * rest.size.h, 1280 * 800, "{edge:?}");
+            assert!(bar.contains_rect(edge_strip(screen, edge)), "{edge:?}: called from where it comes out");
+        }
+    }
+
+    #[test]
     fn volume_icon_tracks_zero_mute_and_wave_levels() {
         assert!(matches!(volume_symbol(Some((0.0, false))), Symbol::VolumeMute));
         assert!(matches!(volume_symbol(Some((1.0, true))), Symbol::VolumeMute));
@@ -255,8 +266,46 @@ mod tests {
 }
 
 /// The taskbar's rect relative to its output.
-pub fn bar_rect(output: Rectangle<i32, Logical>) -> Rectangle<i32, Logical> {
-    Rectangle::new((0, output.size.h - BAR_HEIGHT).into(), (output.size.w, BAR_HEIGHT).into())
+pub fn bar_rect(output: Rectangle<i32, Logical>, edge: Edge) -> Rectangle<i32, Logical> {
+    let (w, h) = (output.size.w, output.size.h);
+    match edge {
+        Edge::Bottom => Rectangle::new((0, h - BAR_HEIGHT).into(), (w, BAR_HEIGHT).into()),
+        Edge::Top => Rectangle::new((0, 0).into(), (w, BAR_HEIGHT).into()),
+        Edge::Left => Rectangle::new((0, 0).into(), (BAR_WIDTH, h).into()),
+        Edge::Right => Rectangle::new((w - BAR_WIDTH, 0).into(), (BAR_WIDTH, h).into()),
+    }
+}
+
+/// How much of a screen the bar takes on its side.
+pub fn thickness(edge: Edge) -> i32 { if upright(edge) { BAR_WIDTH } else { BAR_HEIGHT } }
+/// Down a side instead of along the top or bottom.
+pub fn upright(edge: Edge) -> bool { matches!(edge, Edge::Left | Edge::Right) }
+
+/// `area` without `by` on that side.
+pub fn without(mut area: Rectangle<i32, Logical>, edge: Edge, by: i32) -> Rectangle<i32, Logical> {
+    match edge {
+        Edge::Bottom => area.size.h -= by,
+        Edge::Top => { area.loc.y += by; area.size.h -= by; }
+        Edge::Left => { area.loc.x += by; area.size.w -= by; }
+        Edge::Right => area.size.w -= by,
+    }
+    area
+}
+
+/// The rest of the screen, relative to its output: where menus and notices open.
+pub fn beside(output: Rectangle<i32, Logical>, edge: Edge) -> Rectangle<i32, Logical> {
+    without(Rectangle::from_size(output.size), edge, thickness(edge))
+}
+
+/// The screen's very edge, where a hidden bar is called.
+pub fn edge_strip(output: Rectangle<i32, Logical>, edge: Edge) -> Rectangle<i32, Logical> {
+    let (w, h) = (output.size.w, output.size.h);
+    match edge {
+        Edge::Bottom => Rectangle::new((0, h - 2).into(), (w, 2).into()),
+        Edge::Top => Rectangle::new((0, 0).into(), (w, 2).into()),
+        Edge::Left => Rectangle::new((0, 0).into(), (2, h).into()),
+        Edge::Right => Rectangle::new((w - 2, 0).into(), (2, h).into()),
+    }
 }
 
 /// One taskbar button: a pinned app and/or a group of windows of the same app.
@@ -330,14 +379,14 @@ impl Ui {
         }
     }
 
-    fn bar_key(&self, info: &UiInfo, width: i32, scale: f64) -> u64 {
+    fn bar_key(&self, info: &UiInfo, size: (i32, i32), scale: f64) -> u64 {
         let tasks: Vec<_> = info
             .tasks
             .iter()
             .map(|t| (t.id, t.app_id.clone(), t.focused, t.minimized))
             .collect();
         hash_of(&(
-            (width, (scale * 1000.0) as i64, &self.taskbar_pins),
+            (size, self.edge, (scale * 1000.0) as i64, &self.taskbar_pins),
             (tasks, &self.clock_text, self.battery, format!("{:?}", self.hover)),
             (self.launcher.is_open(), &self.launcher.query),
             (self.volume.map(|(v, m)| ((v * 100.0) as i32, m)), self.switcher.is_some()),
@@ -353,38 +402,46 @@ impl Ui {
         scale: f64,
         info: &UiInfo,
     ) -> Option<BrackhornElement> {
-        let key = self.bar_key(info, output_geo.size.w, scale);
+        let rect = bar_rect(output_geo, self.edge);
+        let out = if !self.bar_hide { 1.0 } else if self.bar_out == Some(output_geo) { self.bar_slide.value() } else { 0.0 };
+        if out <= 0.001 { return None; }
+        let key = self.bar_key(info, (rect.size.w, rect.size.h), scale);
         if self.bar.get(output_name).is_none_or(|l| l.key != key) {
             let t = std::time::Instant::now();
-            let canvas = self.draw_bar(output_geo.size.w as f32, scale as f32, info);
+            let canvas = self.draw_bar((rect.size.w, rect.size.h), scale as f32, info);
             tracing::debug!(elapsed = ?t.elapsed(), "drew taskbar");
-            self.bar
-                .insert(output_name.to_string(), Layer::from_canvas(&canvas, bar_rect(output_geo), key));
+            self.bar.insert(output_name.to_string(), Layer::from_canvas(&canvas, rect, key));
         }
-        self.bar
-            .get(output_name)?
-            .element(renderer, output_geo.loc, scale, 1.0, Point::default())
+        let away = (1.0 - out) * thickness(self.edge) as f64;
+        let offset = match self.edge { Edge::Bottom => (0.0, away), Edge::Top => (0.0, -away), Edge::Left => (-away, 0.0), Edge::Right => (away, 0.0) };
+        self.bar.get(output_name)?.element(renderer, output_geo.loc, scale, 1.0, offset.into())
     }
 
     /// Hit regions relative to the taskbar's top-left corner.
-    pub fn bar_hits(&mut self, width: i32, info: &UiInfo) -> Vec<(Rectangle<i32, Logical>, Hit)> {
-        let width = width as f32;
-        let r = |x: f32, w: f32| Rectangle::new((x as i32, 0).into(), (w.max(1.0) as i32, BAR_HEIGHT).into());
+    pub fn bar_hits(&mut self, size: (i32, i32), info: &UiInfo) -> Vec<(Rectangle<i32, Logical>, Hit)> {
+        let up = upright(self.edge);
+        // Everything stands one after the other along the bar: `at` is how far along, `n` how much of it.
+        let long = if up { size.1 } else { size.0 } as f32;
+        let r = |at: f32, n: f32| -> Rectangle<i32, Logical> {
+            let (at, n) = (at as i32, n.max(1.0) as i32);
+            if up { Rectangle::new((0, at).into(), (BAR_WIDTH, n).into()) } else { Rectangle::new((at, 0).into(), (n, BAR_HEIGHT).into()) }
+        };
         let mut hits = Vec::new();
 
         hits.push((r(0.0, START_W), Hit::LauncherButton));
-        let search_w = SEARCH_W.min(width * 0.22);
+        let search_w = if up { ICON_BTN } else { SEARCH_W.min(long * 0.22) };
         hits.push((r(START_W, search_w), Hit::Search));
         let mut x = START_W + search_w;
         hits.push((r(x, ICON_BTN), Hit::TaskView));
         x += ICON_BTN;
 
-        // Tray from the right edge inwards.
-        let mut rx = width;
-        let clock_w = Canvas::text_width(&self.fonts, &self.clock_date(), 12.0, Weight::Regular).max(
-            Canvas::text_width(&self.fonts, &self.clock_time(), 12.0, Weight::Regular),
-        ).ceil() + 20.0;
-        // Whole pixels, so every slot left of the clock starts on a pixel edge.
+        // Tray from the far end inwards.
+        let mut rx = long;
+        let clock_w = if up { 44.0 } else {
+            // Whole pixels, so every slot left of the clock starts on a pixel edge.
+            Canvas::text_width(&self.fonts, &self.clock_date(), 12.0, Weight::Regular)
+                .max(Canvas::text_width(&self.fonts, &self.clock_time(), 12.0, Weight::Regular)).ceil() + 20.0
+        };
         rx -= clock_w;
         hits.push((r(rx, clock_w), Hit::Clock));
         for hit in [Hit::Volume, Hit::Network, Hit::Bluetooth] {
@@ -400,8 +457,9 @@ impl Ui {
         }
         if self.battery.is_some() {
             // A little breathing room between the battery and the tray icons.
-            rx -= 8.0 + 56.0;
-            hits.push((r(rx, 56.0), Hit::Status));
+            let n = if up { 40.0 } else { 56.0 };
+            rx -= 8.0 + n;
+            hits.push((r(rx, n), Hit::Status));
         }
 
         for item in self.bar_items(info) {
@@ -412,6 +470,17 @@ impl Ui {
             x += ICON_BTN;
         }
         hits
+    }
+
+    /// Where a menu of something on the bar opens, for a click at `local`, and whether it grows upwards from there.
+    pub fn bar_menu_anchor(&self, output: Rectangle<i32, Logical>, local: Point<i32, Logical>) -> (Point<i32, Logical>, bool) {
+        let free = beside(output, self.edge);
+        match self.edge {
+            Edge::Bottom => ((local.x - 24, free.size.h - 4).into(), true),
+            Edge::Top => ((local.x - 24, free.loc.y + 4).into(), false),
+            Edge::Left => ((free.loc.x + 4, local.y - 24).into(), false),
+            Edge::Right => ((free.size.w - 264, local.y - 24).into(), false),
+        }
     }
 
     /// Each tray app's icon as a symbolic glyph in the taskbar's text colour, as KDE
@@ -465,27 +534,30 @@ impl Ui {
         }).collect()
     }
 
-    fn draw_bar(&mut self, width: f32, scale: f32, info: &UiInfo) -> Canvas {
-        let hits = self.bar_hits(width as i32, info);
+    fn draw_bar(&mut self, size: (i32, i32), scale: f32, info: &UiInfo) -> Canvas {
+        let up = upright(self.edge);
+        let hits = self.bar_hits(size, info);
         let items = self.bar_items(info);
         let tray_icons = self.tray_icons((TRAY_ICON * scale).ceil() as u32);
         let p = self.palette.clone();
         let fonts = self.fonts.clone();
-        let mut c = Canvas::new(width, H, scale);
-        c.rounded_rect(0.0, 0.0, width, H, 0.0, p.surface_container_lowest);
+        let (all_w, all_h) = (size.0 as f32, size.1 as f32);
+        let mut c = Canvas::new(all_w, all_h, scale);
+        c.rounded_rect(0.0, 0.0, all_w, all_h, 0.0, p.surface_container_lowest.with_alpha(self.solid));
         let hover_bg = p.secondary_container.with_alpha(0.3);
         let hovered = |hit: &Hit| self.hover.as_ref() == Some(hit);
-        let cy = H / 2.0;
 
         for (rect, hit) in &hits {
             let (x, w) = (rect.loc.x as f32, rect.size.w as f32);
+            let (y, h) = (rect.loc.y as f32, rect.size.h as f32);
+            let cy = y + h / 2.0;
             match hit {
                 Hit::LauncherButton => {
                     let open = self.launcher.is_open();
                     if open {
-                        c.rounded_rect(x, 0.0, w, H, 0.0, p.on_surface.with_alpha(0.14));
+                        c.rounded_rect(x, y, w, h, 0.0, p.on_surface.with_alpha(0.14));
                     } else if hovered(hit) {
-                        c.rounded_rect(x, 0.0, w, H, 0.0, hover_bg);
+                        c.rounded_rect(x, y, w, h, 0.0, hover_bg);
                     }
                     let color = if hovered(hit) || open { p.primary } else { p.on_surface };
                     c.symbol(Symbol::Start, x + w / 2.0, cy, 28.0, color);
@@ -493,10 +565,12 @@ impl Ui {
                 Hit::Search => {
                     // Flush with the bar: no fill and no outline (outlines are for windows).
                     if hovered(hit) || self.launcher.is_open() {
-                        c.rounded_rect(x, 0.0, w, H, 0.0, hover_bg);
+                        c.rounded_rect(x, y, w, h, 0.0, hover_bg);
                     }
-                    c.symbol(Symbol::Search, x + 22.0, cy, 18.0, p.on_surface_variant);
-                    if self.launcher.is_open() && !self.launcher.query.is_empty() {
+                    c.symbol(Symbol::Search, if up { x + w / 2.0 } else { x + 22.0 }, cy, 18.0, p.on_surface_variant);
+                    if up {
+                        // (what's typed is shown in the menu itself)
+                    } else if self.launcher.is_open() && !self.launcher.query.is_empty() {
                         let q = Canvas::ellipsize(&fonts, &self.launcher.query, 14.0, Weight::Regular, w - 60.0);
                         let tw = c.text(&fonts, &q, x + 44.0, cy, 14.0, Weight::Regular, Align::Start, p.on_surface);
                         c.rounded_rect(x + 46.0 + tw, cy - 9.0, 1.5, 18.0, 0.0, p.primary);
@@ -507,7 +581,7 @@ impl Ui {
                 }
                 Hit::TaskView => {
                     if hovered(hit) || self.switcher.is_some() {
-                        c.rounded_rect(x, 0.0, w, H, 0.0, hover_bg);
+                        c.rounded_rect(x, y, w, h, 0.0, hover_bg);
                     }
                     c.symbol(Symbol::TaskView, x + w / 2.0, cy, 20.0, p.on_surface);
                 }
@@ -517,18 +591,22 @@ impl Ui {
                     };
                     let running = !item.windows.is_empty();
                     if item.focused {
-                        c.rounded_rect(x, 0.0, w, H, 0.0, p.on_surface.with_alpha(if hovered(hit) { 0.18 } else { 0.13 }));
+                        c.rounded_rect(x, y, w, h, 0.0, p.on_surface.with_alpha(if hovered(hit) { 0.18 } else { 0.13 }));
                     } else if hovered(hit) {
-                        c.rounded_rect(x, 0.0, w, H, 0.0, hover_bg);
+                        c.rounded_rect(x, y, w, h, 0.0, hover_bg);
                     }
                     if running {
-                        // Accent underline: full width when focused, inset when merely running.
-                        let (ux, uw) = if item.focused { (x, w) } else { (x + 6.0, w - 12.0) };
+                        // Accent line on the screen's side: all of it when focused, inset when merely running.
                         let ucolor = if item.all_minimized { p.outline } else { p.primary };
-                        c.rounded_rect(ux, H - 2.5, uw, 2.5, 0.0, ucolor);
+                        let inset = if item.focused { 0.0 } else { 6.0 };
+                        match self.edge {
+                            Edge::Left => c.rounded_rect(x, y + inset, 2.5, h - inset * 2.0, 0.0, ucolor),
+                            Edge::Right => c.rounded_rect(x + w - 2.5, y + inset, 2.5, h - inset * 2.0, 0.0, ucolor),
+                            _ => c.rounded_rect(x + inset, y + h - 2.5, w - inset * 2.0, 2.5, 0.0, ucolor),
+                        }
                         if item.windows.len() > 1 {
                             // A second, offset edge hints that several windows are grouped.
-                            c.rounded_rect(x + w - 3.0, 4.0, 1.5, H - 10.0, 0.0, ucolor);
+                            if up { c.rounded_rect(x + 10.0, y + h - 3.0, w - 20.0, 1.5, 0.0, ucolor); } else { c.rounded_rect(x + w - 3.0, y + 4.0, 1.5, h - 10.0, 0.0, ucolor); }
                         }
                     }
                     let px = (24.0 * scale).round() as u32;
@@ -554,20 +632,25 @@ impl Ui {
                         let (icon, gap) = (22.0, 2.0);
                         let group = icon + gap + Canvas::text_width(&fonts, &label, 11.0, Weight::Regular);
                         let left = (x + (w - group) / 2.0).round();
-                        c.symbol(Symbol::Battery(level, charging), left + icon / 2.0, cy, icon, p.on_surface);
-                        c.text(&fonts, &label, left + icon + gap, cy, 11.0, Weight::Regular, Align::Start, p.on_surface);
+                        if up {
+                            c.symbol(Symbol::Battery(level, charging), x + w / 2.0, cy - 8.0, icon, p.on_surface);
+                            c.text(&fonts, &label, x + w / 2.0, cy + 10.0, 11.0, Weight::Regular, Align::Center, p.on_surface);
+                        } else {
+                            c.symbol(Symbol::Battery(level, charging), left + icon / 2.0, cy, icon, p.on_surface);
+                            c.text(&fonts, &label, left + icon + gap, cy, 11.0, Weight::Regular, Align::Start, p.on_surface);
+                        }
                     }
                 }
                 Hit::Volume => {
                     if hovered(hit) {
-                        c.rounded_rect(x, 0.0, w, H, 0.0, hover_bg);
+                        c.rounded_rect(x, y, w, h, 0.0, hover_bg);
                     }
                     let symbol = volume_symbol(self.volume);
                     c.symbol(symbol, x + w / 2.0, cy, 18.0, p.on_surface);
                 }
                 Hit::Network => {
                     if hovered(hit) {
-                        c.rounded_rect(x, 0.0, w, H, 0.0, hover_bg);
+                        c.rounded_rect(x, y, w, h, 0.0, hover_bg);
                     }
                     let (symbol, color) = match self.network {
                         NetworkLink::Wifi => (Symbol::Wifi, p.on_surface),
@@ -578,13 +661,13 @@ impl Ui {
                 }
                 Hit::Bluetooth => {
                     if hovered(hit) {
-                        c.rounded_rect(x, 0.0, w, H, 0.0, hover_bg);
+                        c.rounded_rect(x, y, w, h, 0.0, hover_bg);
                     }
                     c.symbol(Symbol::Bluetooth, x + w / 2.0, cy, 18.0, p.on_surface);
                 }
                 Hit::Tray(index) => {
                     if hovered(hit) {
-                        c.rounded_rect(x, 0.0, w, H, 0.0, hover_bg);
+                        c.rounded_rect(x, y, w, h, 0.0, hover_bg);
                     }
                     if let Some(icon) = tray_icons.get(*index).and_then(Option::as_ref) {
                         c.image(icon, x + (w - TRAY_ICON) / 2.0, cy - TRAY_ICON / 2.0, TRAY_ICON, TRAY_ICON, 1.0);
@@ -592,7 +675,7 @@ impl Ui {
                 }
                 Hit::Clock => {
                     if hovered(hit) {
-                        c.rounded_rect(x, 0.0, w, H, 0.0, hover_bg);
+                        c.rounded_rect(x, y, w, h, 0.0, hover_bg);
                     }
                     c.text(&fonts, &self.clock_time(), x + w / 2.0, cy - 8.0, 12.0, Weight::Regular, Align::Center, p.on_surface);
                     c.text(&fonts, &self.clock_date(), x + w / 2.0, cy + 9.0, 12.0, Weight::Regular, Align::Center, p.on_surface);

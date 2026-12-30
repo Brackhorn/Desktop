@@ -218,7 +218,7 @@ impl GeoAnim {
 
     fn shown_at(&self, actual: Rectangle<f64, Logical>, now: Instant, enabled: bool) -> Rectangle<f64, Logical> {
         if !enabled { return actual; }
-        if self.stationary || self.fade_only { return actual; }
+        if self.stationary || self.fade_only || crate::ui::less_motion() { return actual; }
         let remaining = 1.0 - self.curve.at(self.progress(now));
         let delta = self.from.loc - actual.loc;
         Rectangle::new(actual.loc + Point::from((delta.x.clamp(-32.0, 32.0) * remaining,
@@ -339,7 +339,7 @@ impl Ghost {
             GhostKind::Minimize => (self.from, (1.0 - crate::ui::Curve::STANDARD.at(t)) as f32),
             GhostKind::Close => {
                 let e = crate::ui::Curve::ACCELERATE.at(t);
-                (Rectangle::new(self.from.loc + Point::from((0.0, 8.0 * e)), self.from.size), (1.0 - e) as f32)
+                (Rectangle::new(self.from.loc + Point::from((0.0, if crate::ui::less_motion() { 0.0 } else { 8.0 * e })), self.from.size), (1.0 - e) as f32)
             }
             GhostKind::Reconfigure => (self.from, ((1.0 - crate::ui::Curve::STANDARD.at(t)) * 0.55) as f32),
         };

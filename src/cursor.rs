@@ -55,6 +55,13 @@ impl CursorManager {
         }
     }
 
+    /// Another size from now on. (What's already open keeps the one it started with where it draws its own.)
+    pub fn set_size(&mut self, size: u32) {
+        self.size = size.clamp(8, 256);
+        self.cache.clear();
+        self.buffers.clear();
+    }
+
     /// Forces a cursor regardless of what clients asked for (used during resize).
     pub fn set_override(&mut self, icon: Option<CursorIcon>) {
         self.override_icon = icon;
