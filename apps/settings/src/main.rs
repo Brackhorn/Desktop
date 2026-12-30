@@ -6,6 +6,8 @@ mod display;
 mod icon;
 mod nav;
 mod page;
+mod server;
+mod tool;
 mod updates;
 
 use std::{sync::Arc, time::{Duration, Instant}};
@@ -34,6 +36,7 @@ struct Settings {
     lost: bool,
     display: Display,
     updates: updates::Updates,
+    server: server::Server,
     section: usize,
     search: Editor,
     focus: Focus,
@@ -89,10 +92,13 @@ const SIDE_ROW: f32 = 36.0;
 const SIDE_TOP: f32 = 64.0;
 const ITEM: f32 = 34.0;
 
+/// Seconds since 1970.
+fn clock() -> i64 { std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64) }
+
 impl Settings {
     fn new(section: usize) -> Settings {
         Settings {
-            palette: AppPalette::load(), fonts: brackhorn_app::fonts(), desk: None, lost: false, display: Display::default(), updates: updates::Updates::default(), section, search: Editor::new(String::new()),
+            palette: AppPalette::load(), fonts: brackhorn_app::fonts(), desk: None, lost: false, display: Display::default(), updates: updates::Updates::default(), server: server::Server::default(), section, search: Editor::new(String::new()),
             focus: Focus::Side(section), keys: false, hot: None, down: 0.0, side_down: 0.0, list: None, slide: None, drag: None, wrong: None, trial: None, tools: Tools::look(),
         }
     }
@@ -121,7 +127,8 @@ impl Settings {
                 None if self.lost => vec![Block::Card(vec![row("The desktop doesn't answer", "Settings asks it again every few seconds. Signing out and in helps if this stays.").icon("pc")])],
                 None => vec![],
             },
-            "updates" => self.updates.blocks(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64)),
+            "updates" => self.updates.blocks(clock()),
+            "server" => self.server.blocks(clock()),
             "network" => vec![Block::Card(vec![row("Networks", "Wi-Fi, cable and what's connected").icon("net").button("open-network", "Open").off_unless(self.tools.network, "The Network app isn't on this PC.")])],
             "bluetooth" => vec![Block::Card(vec![row("Bluetooth devices", "Headphones, controllers, mice and keyboards").icon("bt").button("open-bluetooth", "Open").off_unless(self.tools.bluetooth, "The Bluetooth app isn't on this PC.")])],
             _ => vec![Block::Card(vec![row(s.name, "This page is still in the Settings from before.").icon(s.icon).button("open-before", "Open it there").off_unless(self.tools.before, "This page isn't here yet.")])],
@@ -189,6 +196,30 @@ impl Settings {
     /// A page that asks for what it shows does so when it's opened.
     fn arrived(&mut self, ctx: &mut Ctx<Self>) {
         if SECTIONS[self.section].id == "updates" && !self.updates.at_it() { self.look_for_updates(ctx); }
+        if SECTIONS[self.section].id == "server" && !self.server.at_it() { self.server_does(vec![], ctx); }
+    }
+
+    fn server_does(&mut self, what: Vec<String>, ctx: &mut Ctx<Self>) {
+        if !what.is_empty() { self.server.busy(); }
+        let to = ctx.sender();
+        server::run(what, move |v, why| { let _ = to.send(Box::new(move |s: &mut Settings, ctx: &mut Ctx<Settings>| {
+            s.server.heard(v);
+            if let Some(w) = why { s.say(w, ctx); }
+            s.hold(ctx.width, ctx.height);
+            ctx.redraw();
+        })); });
+    }
+
+    fn server_did(&mut self, id: &str, did: &Did, ctx: &mut Ctx<Self>) -> Result<(), String> {
+        use server::Ask;
+        match self.server.did(id, did) {
+            Ask::Do(what) => self.server_does(what, ctx),
+            Ask::Link(link) => { ctx.copy_text(link.as_str()); self.say(format!("Copied: {link}"), ctx); }
+            Ask::Web(at) => return start("xdg-open", &[&at]),
+            Ask::Page(page) => return start(BEFORE, &["--page", &page]),
+            Ask::Nothing => {}
+        }
+        Ok(())
     }
 
     fn look_for_updates(&mut self, ctx: &mut Ctx<Self>) {
@@ -241,6 +272,7 @@ impl Settings {
             "cooler" => start(COOLER, &[]),
             "open-bluetooth" => start("brackhorn-bluetooth", &[]),
             id if SECTIONS[self.section].id == "updates" => self.updates_did(id, &did, ctx),
+            id if SECTIONS[self.section].id == "server" => self.server_did(id, &did, ctx),
             "open-before" => start(BEFORE, &["--page", page_before(SECTIONS[self.section].id)]),
             _ => {
                 if let Some(desk) = self.desk.clone()
@@ -404,7 +436,7 @@ impl Settings {
         c.text(f, SECTIONS[self.section].name, x, 42.0 - self.down, 26.0, Weight::Medium, Align::Start, look.text);
         if let Some((why, _)) = &self.wrong {
             let y = 70.0 - self.down;
-            c.rounded_rect(x, y, width, 46.0, 12.0, look.back.layer(p.error, 0.22));
+            c.rounded_rect(x, y, width, 46.0, 12.0, if why.starts_with("Copied: ") { look.button } else { look.back.layer(p.error, 0.22) });
             c.text(f, &Canvas::ellipsize(f, why, 14.0, Weight::Medium, width - 36.0), x + 18.0, y + 23.0, 14.0, Weight::Medium, Align::Start, look.text);
         }
         let dy = head - self.down;
@@ -706,7 +738,8 @@ mod tests {
         s.updates.running("");
         s.updates.heard(updates::News::Line(json!({ "app": "brackhorn-desktop", "state": "downloading", "pct": 40 })));
         shot(&s, "updates-running", 1240.0, 930.0, 1.0);
-        let s = with("server");
+        let mut s = with("server");
+        s.server = server::example();
         shot(&s, "server", 1240.0, 700.0, 1.0);
     }
 

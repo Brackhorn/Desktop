@@ -5,7 +5,7 @@ use std::{collections::HashMap, io::{BufRead, BufReader}, path::Path, process::{
 
 use serde_json::{Value, json};
 
-use crate::page::{Block, Did, Row, row};
+use crate::{page::{Block, Did, Row, row}, tool};
 
 const STORE: &str = "/usr/libexec/hearth/apps/hearth-store-app";
 const ADMIN: &str = "/usr/libexec/nimbus/hearth-admin";
@@ -211,22 +211,11 @@ impl Updates {
     }
 }
 
-/// Without a window, whatever happens: a Store too old to know the question can't open one instead of answering.
-fn quiet(program: &str, args: &[&str]) -> Command {
-    let mut c = Command::new("timeout");
-    c.arg("120").arg(program).args(args).env_remove("WAYLAND_DISPLAY").env_remove("DISPLAY").stdin(Stdio::null()).stderr(Stdio::null());
-    c
-}
-
-/// The last line that's JSON.
-fn answer(mut c: Command, error: &str) -> Value {
-    let said = c.output().map(|o| String::from_utf8_lossy(&o.stdout).into_owned()).unwrap_or_default();
-    said.lines().rev().find_map(|l| serde_json::from_str::<Value>(l.trim()).ok().filter(Value::is_object)).unwrap_or_else(|| json!({ "error": error }))
-}
+fn quiet(program: &str, args: &[&str]) -> Command { tool::quiet(program, args, 120) }
 
 fn os(look: bool) -> Value {
     if !Path::new(ADMIN).is_file() { return json!({ "error": "not here" }); }
-    answer(quiet("pkexec", &[ADMIN, if look { "update-check" } else { "update-status" }]), "no answer")
+    tool::answer(quiet("pkexec", &[ADMIN, if look { "update-check" } else { "update-status" }]), "no answer")
 }
 
 /// The driver in use, by what the kernel says.
@@ -259,16 +248,16 @@ pub fn look(now: bool, tell: impl Fn(News) + Send + Clone + 'static) {
     std::thread::spawn(move || b(News::Os(os(now))));
     std::thread::spawn(move || {
         let args: &[&str] = if now { &["--updates-list", "--ask"] } else { &["--updates-list"] };
-        c(News::List(if Path::new(STORE).is_file() { answer(quiet(STORE, args), "The Store didn't answer.") } else { json!({ "error": "The Store isn't on this PC." }) }));
+        c(News::List(if Path::new(STORE).is_file() { tool::answer(quiet(STORE, args), "The Store didn't answer.") } else { json!({ "error": "The Store isn't on this PC." }) }));
     });
 }
 
 pub fn set(what: &'static str, on: bool, tell: impl Fn(News, Option<String>) + Send + 'static) {
     std::thread::spawn(move || {
-        let said = answer(quiet(STORE, &["--set-updates", what, if on { "on" } else { "off" }]), "The Store didn't answer, so the switch stayed as it was.");
+        let said = tool::answer(quiet(STORE, &["--set-updates", what, if on { "on" } else { "off" }]), "The Store didn't answer, so the switch stayed as it was.");
         let why = said["error"].as_str().map(String::from);
         // (what it is now, by the Store itself, not what was asked for)
-        tell(News::List(answer(quiet(STORE, &["--updates-list"]), "The Store didn't answer.")), why);
+        tell(News::List(tool::answer(quiet(STORE, &["--updates-list"]), "The Store didn't answer.")), why);
     });
 }
 
