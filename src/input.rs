@@ -97,6 +97,7 @@ pub enum Action {
     StopRecording,
     PowerMenu,
     Settings,
+    Lock,
 }
 
 /// What lies under the pointer.
@@ -410,6 +411,7 @@ impl Brackhorn {
                 self.loop_signal.stop();
             }
             Action::VtSwitch(vt) => self.backend.change_vt(vt),
+            Action::Lock => self.lock_screen(),
             Action::Spawn(cmd) => crate::session::spawn(&cmd),
             Action::ToggleLauncher => {
                 if self.ui.launcher.is_open() {
@@ -736,11 +738,12 @@ impl Brackhorn {
         let systemctl = |verb: &str| crate::session::spawn(&format!("systemctl {verb}"));
         match action {
             PowerAction::Lock => {
-                if let Some(locker) = crate::config::first_installed(&["swaylock", "hyprlock", "gtklock"]) {
-                    crate::session::spawn(&locker);
-                }
+                self.lock_screen();
             }
-            PowerAction::Suspend => systemctl("suspend"),
+            PowerAction::Suspend => {
+                self.lock_screen();
+                systemctl("suspend");
+            }
             PowerAction::Logout => self.loop_signal.stop(),
             PowerAction::Reboot => systemctl("reboot"),
             PowerAction::Shutdown => systemctl("poweroff"),
@@ -756,6 +759,9 @@ impl Brackhorn {
         let Some(out_geo) = self.output_geometry(&output) else {
             return Under::Nothing;
         };
+        if self.greeter.is_some() {
+            return Under::Nothing;
+        }
         if self.locked {
             if let Some(lock) = ostate(&output).lock_surface.borrow().as_ref() {
                 return Under::Surface(PointerFocusTarget::WlSurface(lock.wl_surface().clone()), out_geo.loc.to_f64());
@@ -1796,6 +1802,7 @@ fn binding(mods: &ModifiersState, raw: Keysym, config: &crate::config::Config) -
         (K::Page_Down, false) | (K::Right, true) => Action::WorkspaceRelative(1),
         (K::Tab, false) => Action::SwitcherNext,
         (K::i, false) => Action::Settings,
+        (K::l, false) => Action::Lock,
         (K::H, true) | (K::h, true) => Action::ToggleHdr,
         (K::V, true) | (K::v, true) => Action::CycleVrr,
         (K::E, true) | (K::e, true) | (K::Escape, false) => Action::PowerMenu,

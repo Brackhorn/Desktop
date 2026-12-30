@@ -17,6 +17,7 @@ mod focus;
 mod handlers;
 mod hdr;
 mod input;
+mod lock;
 mod keyboard_test;
 mod layout_test;
 mod polkit_agent;

@@ -519,7 +519,7 @@ impl Brackhorn {
     /// Release game capture before an explicit window focus change. Only the
     /// Xwayland keyboard grab overrides focus requests; leave other grab types
     /// (e.g. popup grabs) to their existing protocol lifecycle.
-    fn release_window_input(&mut self, serial: smithay::utils::Serial) {
+    pub(crate) fn release_window_input(&mut self, serial: smithay::utils::Serial) {
         use smithay::wayland::{seat::WaylandFocus, pointer_constraints::with_pointer_constraint,
             xwayland_keyboard_grab::XWaylandKeyboardGrab};
         let keyboard = self.keyboard.clone();

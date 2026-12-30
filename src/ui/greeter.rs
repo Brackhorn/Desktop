@@ -77,6 +77,8 @@ pub struct Greeter {
     /// Signed in: fade out, then quit so greetd starts the session.
     pub done_at: Option<Instant>,
     results: Option<mpsc::Receiver<Result<(), String>>>,
+    /// The lock screen of a running session, not the login screen: one person, no sessions to pick, no power buttons.
+    lock: bool,
 }
 
 impl Greeter {
@@ -107,7 +109,32 @@ impl Greeter {
             opened: Instant::now(),
             done_at: None,
             results: None,
+            lock: false,
         }
+    }
+
+    /// The lock screen for whoever is signed in. None when their password couldn't be checked: nobody is ever locked out.
+    pub fn locked() -> Option<Greeter> {
+        checker()?;
+        let name = crate::polkit_agent::me()?;
+        let user = read_users().into_iter().find(|u| u.name == name).unwrap_or(User { full_name: name.clone(), name });
+        Some(Greeter {
+            users: vec![user],
+            user: 0,
+            sessions: Vec::new(),
+            session: 0,
+            password: String::new(),
+            status: Status::Idle,
+            error_at: None,
+            opened: Instant::now(),
+            done_at: None,
+            results: None,
+            lock: true,
+        })
+    }
+
+    pub fn is_lock(&self) -> bool {
+        self.lock
     }
 
     fn busy(&self) -> bool {
@@ -163,6 +190,17 @@ impl Greeter {
         if self.busy() {
             return;
         }
+        if self.lock {
+            let Some(user) = self.users.get(self.user).map(|u| u.name.clone()) else { return };
+            self.status = Status::Busy;
+            let password = std::mem::take(&mut self.password);
+            let (tx, rx) = mpsc::channel();
+            self.results = Some(rx);
+            std::thread::spawn(move || {
+                let _ = tx.send(check_password(&user, &password));
+            });
+            return;
+        }
         let (Some(user), Some(session)) = (self.users.get(self.user), self.sessions.get(self.session)) else {
             self.fail("No user or session to sign in to".into());
             return;
@@ -198,6 +236,9 @@ impl Greeter {
             match result {
                 Ok(()) => {
                     self.done_at = Some(Instant::now());
+                    if self.lock {
+                        return false;
+                    }
                     let (u, s) = (&self.users[self.user].name, &self.sessions[self.session].id);
                     let _ = std::fs::write(last_path(), format!("{u}\n{s}\n"));
                 }
@@ -213,6 +254,37 @@ impl Greeter {
             || self.status == Status::Busy
             || self.done_at.is_some()
     }
+}
+
+/// The system's own program for checking a person's own password (part of Linux-PAM).
+fn checker() -> Option<&'static str> {
+    ["/usr/bin/unix_chkpwd", "/usr/sbin/unix_chkpwd", "/sbin/unix_chkpwd", "/bin/unix_chkpwd"]
+        .into_iter()
+        .find(|p| Path::new(p).exists())
+}
+
+/// Checks `password` for `user`. Blocking: call from a worker thread. An account without a password opens with an empty one.
+fn check_password(user: &str, password: &str) -> Result<(), String> {
+    let program = checker().ok_or("The password can't be checked on this PC")?;
+    let mut child = std::process::Command::new(program)
+        .args([user, "nullok"])
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .map_err(|e| format!("The password couldn't be checked: {e}"))?;
+    if let Some(mut stdin) = child.stdin.take() {
+        let mut said = password.as_bytes().to_vec();
+        said.push(0);
+        let _ = stdin.write_all(&said);
+    }
+    let right = child.wait().map(|s| s.success()).unwrap_or(false);
+    if right {
+        return Ok(());
+    }
+    // A wrong one takes a moment, so guessing is slow.
+    std::thread::sleep(Duration::from_millis(1200));
+    Err("Incorrect password".into())
 }
 
 fn last_path() -> std::path::PathBuf {
@@ -472,15 +544,17 @@ impl Ui {
         let name = g.sessions.get(g.session).map(|s| s.name.as_str()).unwrap_or("");
         let l = layout(output.size.w as f32, output.size.h as f32, session_chip_w(self, name));
         let near = |(cx, cy): (f32, f32), r: f32| (x - cx).powi(2) + (y - cy).powi(2) <= r * r;
-        if near(l.power, 22.0) {
-            return Some(GreetHit::Power);
-        }
-        if near(l.restart, 22.0) {
-            return Some(GreetHit::Restart);
-        }
-        let (sx, sy, sw, sh) = l.session;
-        if x >= sx && x <= sx + sw && y >= sy && y <= sy + sh {
-            return Some(GreetHit::Session);
+        if !g.lock {
+            if near(l.power, 22.0) {
+                return Some(GreetHit::Power);
+            }
+            if near(l.restart, 22.0) {
+                return Some(GreetHit::Restart);
+            }
+            let (sx, sy, sw, sh) = l.session;
+            if x >= sx && x <= sx + sw && y >= sy && y <= sy + sh {
+                return Some(GreetHit::Session);
+            }
         }
         let (fx, fy) = l.field;
         if y >= fy && y <= fy + FIELD_H {
@@ -531,6 +605,7 @@ impl Ui {
         let session_w = session_chip_w(self, name);
         for part in GreeterPart::ALL {
             if part == GreeterPart::Users && g.users.len() <= 1 { continue; }
+            if part == GreeterPart::Footer && g.lock { continue; }
             let rect = part.rect(w, h, session_w, g.users.len());
             let hover = part.hover(hover);
             let content = match part {
@@ -646,7 +721,7 @@ impl Ui {
             }
             let status = match &g.status {
                 Status::Error(e) => Some((e.as_str(), p.error)),
-                Status::Busy => Some(("Signing in…", soft)),
+                Status::Busy => Some((if g.lock { "Checking…" } else { "Signing in…" }, soft)),
                 Status::Idle => None,
             };
             if let Some((text, color)) = status {
@@ -714,6 +789,36 @@ mod tests {
         g.password = "test input".into();
         let canvas = ui.draw_greeter(&g, 1920.0, 1080.0, 2.0, "1:23", "Tuesday, October 27", None, None, GreeterPart::Field);
         assert_eq!(canvas.physical_size(), (rect.size.w * 2, rect.size.h * 2));
+    }
+
+    #[test]
+    fn the_lock_screen_takes_only_the_password() {
+        let ui = review_ui();
+        let mut g = Greeter::new();
+        g.lock = true;
+        g.users.truncate(1);
+        let screen = Rectangle::new((0, 0).into(), (1920, 1080).into());
+        // Where the login screen has its power, restart and session buttons there is nothing to press.
+        for x in (1500..1920).step_by(8) {
+            assert_eq!(ui.greeter_hit(&g, screen, Point::from((x as f64, 1028.0))), None);
+        }
+        let (fx, fy) = layout(1920.0, 1080.0, 0.0).field;
+        assert_eq!(ui.greeter_hit(&g, screen, Point::from((fx as f64 + 20.0, fy as f64 + 20.0))), Some(GreetHit::Field));
+    }
+
+    #[test]
+    fn a_right_answer_opens_the_lock_and_a_wrong_one_does_not() {
+        for (answer, opens) in [(Ok(()), true), (Err("Incorrect password".to_string()), false)] {
+            let mut g = Greeter::new();
+            g.lock = true;
+            g.status = Status::Busy;
+            let (tx, rx) = mpsc::channel();
+            g.results = Some(rx);
+            tx.send(answer).unwrap();
+            assert!(!g.poll(), "it fades out first");
+            std::thread::sleep(FADE_OUT + Duration::from_millis(30));
+            assert_eq!(g.poll(), opens);
+        }
     }
 
     #[test]

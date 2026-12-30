@@ -13,7 +13,7 @@ jobs:
     env: { CARGO_PROFILE_RELEASE_LTO: 'off', CARGO_PROFILE_RELEASE_DEBUG: '0' }
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/cache@v4
+      - uses: actions/cache/restore@v4
         with: { path: "~/.cargo/registry\n~/.cargo/git\ntarget", key: "build-${{ github.sha }}", restore-keys: build- }
       - name: Tools
         run: |
@@ -21,12 +21,16 @@ jobs:
           sudo apt-get install -yqq libgbm-dev libegl-dev libgles-dev libseat-dev libudev-dev libinput-dev libxkbcommon-dev libxkbcommon-x11-0 libwayland-dev libdrm-dev libpixman-1-dev libfontconfig-dev libdbus-1-dev libavformat-dev libavcodec-dev libavutil-dev libswscale-dev libavfilter-dev libavdevice-dev libswresample-dev pkg-config clang xvfb xwayland x11-apps imagemagick libgl1-mesa-dri fonts-inter ffmpeg >/dev/null
           rustup update stable >/dev/null 2>&1
       - name: Build
-        run: cargo build --release --workspace --bins 2>&1 | grep -vE '^\s+(Compiling|Downloaded|Downloading)' | tail -80; exit ${PIPESTATUS[0]}
+        run: |
+          r=0; cargo build --release --workspace --bins > build.txt 2>&1 || r=$?
+          grep -vE '^ +(Compiling|Downloaded|Downloading)' build.txt | tail -80 || true
+          [ $r = 0 ] || { grep -E -A14 '^error' build.txt | head -110 | awk 'BEGIN{ORS="%0A"} {print}' | cut -c1-12000 | sed 's/^/::error title=Build::/'; echo; }
+          exit $r
       - name: Tests
         run: |
-          cargo test --release --workspace > tests.txt 2>&1; r=$?
-          grep -E '^test result|FAILED|panicked' tests.txt | sort | uniq -c | head -60
-          [ $r = 0 ] || grep -E 'FAILED|panicked|^error' tests.txt | head -20 | sed 's/^/::error title=Tests::/'
+          r=0; cargo test --release --workspace --no-fail-fast > tests.txt 2>&1 || r=$?
+          grep -E '^test result' tests.txt | sort | uniq -c | head -60 || true
+          [ $r = 0 ] || { grep -E -A6 'panicked at|^error' tests.txt | head -90 | awk 'BEGIN{ORS="%0A"} {print}' | cut -c1-9000 | sed 's/^/::error title=Tests::/'; echo; }
           exit $r
       - name: Pictures
         if: ${{ !cancelled() }}
@@ -39,3 +43,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with: { name: pictures, path: shots }
+      - uses: actions/cache/save@v4
+        if: ${{ !cancelled() }}
+        with: { path: "~/.cargo/registry\n~/.cargo/git\ntarget", key: "build-${{ github.sha }}" }

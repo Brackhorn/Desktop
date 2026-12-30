@@ -86,6 +86,11 @@ fn current_uid() -> u32 {
     std::fs::metadata("/proc/self").map(|m| std::os::unix::fs::MetadataExt::uid(&m)).unwrap_or(u32::MAX)
 }
 
+/// The account this session is.
+pub(crate) fn me() -> Option<String> {
+    user_name(current_uid())
+}
+
 fn user_name(uid: u32) -> Option<String> {
     let passwd = std::fs::read_to_string("/etc/passwd").ok()?;
     passwd.lines().find_map(|l| {
@@ -282,7 +287,10 @@ impl crate::state::Brackhorn {
 
     /// Shows the next waiting request, if the dialog is free.
     pub fn auth_next(&mut self) {
+        // Nothing is asked over a locked screen: it waits until the screen is open again.
         if self.auth.is_none()
+            && self.greeter.is_none()
+            && !self.locked
             && let Some(request) = self.auth_queue.pop_front()
         {
             info!(action = request.action_id, "asking for authentication");

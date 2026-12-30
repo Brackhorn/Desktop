@@ -10,7 +10,7 @@ use super::{
     canvas::{Align, Canvas, Symbol, Weight},
     hash_of, rk, solid,
 };
-use crate::{config::first_installed, render::BrackhornElement, shell::TITLEBAR};
+use crate::{render::BrackhornElement, shell::TITLEBAR};
 
 const MENU_W: i32 = 232;
 const MENU_ITEM_H: i32 = 48;
@@ -43,9 +43,7 @@ fn snap_strips(w: i32, h: i32, r: i32) -> [(i32, i32, i32, i32, f32); 7] {
 impl Ui {
     pub fn power_actions(&self) -> Vec<PowerAction> {
         let mut actions = Vec::new();
-        if first_installed(&["swaylock", "hyprlock", "gtklock"]).is_some() {
-            actions.push(PowerAction::Lock);
-        }
+        actions.push(PowerAction::Lock);
         actions.extend([
             PowerAction::Suspend,
             PowerAction::Logout,
