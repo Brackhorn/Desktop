@@ -840,6 +840,7 @@ pub enum Symbol {
     Document,
     Monitor,
     Brightness,
+    Gamepad,
 }
 
 impl Canvas {
@@ -1362,6 +1363,20 @@ impl Canvas {
                 for row in [8.0, 12.0, 16.0] {
                     let (a, b) = (p(8.0, row), p(16.0, row));
                     self.line(a.0, a.1, b.0, b.1, 1.4 * u, color);
+                }
+            }
+            Symbol::Gamepad => {
+                let (x, y) = p(2.0, 6.5);
+                if let Some(path) = rounded_rect_path(x, y, 20.0 * u, 11.5 * u, 5.5 * u) {
+                    self.stroke_path(&path, 1.6 * u, color);
+                }
+                for (from, to) in [((5.8, 12.2), (10.2, 12.2)), ((8.0, 10.0), (8.0, 14.4))] {
+                    let (a, b) = (p(from.0, from.1), p(to.0, to.1));
+                    self.line(a.0, a.1, b.0, b.1, stroke, color);
+                }
+                for (x, y) in [(14.8, 13.6), (17.4, 10.8)] {
+                    let (x, y) = p(x, y);
+                    self.rounded_rect(x - 1.1 * u, y - 1.1 * u, 2.2 * u, 2.2 * u, 1.1 * u, color);
                 }
             }
             Symbol::Monitor => {

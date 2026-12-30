@@ -38,6 +38,7 @@ chrono = "0.4"
 async-channel = "2"
 zbus = { version = "5", default-features = false, features = ["blocking-api", "async-io"] }
 thiserror = "2"
+signal-hook = "0.4"
 brackhorn-ui = { path = "crates/brackhorn-ui" }
 
 [dev-dependencies]

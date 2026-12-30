@@ -252,6 +252,7 @@ pub fn startup(state: &mut Brackhorn) {
         );
     }
 
+    session::end_when_told(state.loop_signal.clone());
     session::run_autostart(&state.config.autostart.clone());
 
     // Development helpers for the nested window.

@@ -133,6 +133,7 @@ impl Ui {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PowerAction {
+    GameMode,
     Lock,
     Suspend,
     Logout,
@@ -143,6 +144,7 @@ pub enum PowerAction {
 impl PowerAction {
     pub fn label(self) -> &'static str {
         match self {
+            PowerAction::GameMode => "Game Mode",
             PowerAction::Lock => "Lock",
             PowerAction::Suspend => "Suspend",
             PowerAction::Logout => "Log out",

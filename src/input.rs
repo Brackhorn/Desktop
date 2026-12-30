@@ -737,6 +737,12 @@ impl Brackhorn {
         self.ui.mark_dirty();
         let systemctl = |verb: &str| crate::session::spawn(&format!("systemctl {verb}"));
         match action {
+            PowerAction::GameMode => {
+                if let Some(cmd) = crate::session::game_mode() {
+                    info!("Game Mode asked for");
+                    crate::session::spawn(cmd);
+                }
+            }
             PowerAction::Lock => {
                 self.lock_screen();
             }

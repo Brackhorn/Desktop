@@ -43,6 +43,7 @@ fn snap_strips(w: i32, h: i32, r: i32) -> [(i32, i32, i32, i32, f32); 7] {
 impl Ui {
     pub fn power_actions(&self) -> Vec<PowerAction> {
         let mut actions = Vec::new();
+        if crate::session::game_mode().is_some() { actions.push(PowerAction::GameMode); }
         actions.push(PowerAction::Lock);
         actions.extend([
             PowerAction::Suspend,
@@ -399,6 +400,7 @@ impl Ui {
                     c.rounded_rect(8.0, y, w - 16.0, MENU_ITEM_H as f32, 14.0, bg);
                 }
                 let sym = match action {
+                    PowerAction::GameMode => Symbol::Gamepad,
                     PowerAction::Lock => Symbol::Lock,
                     PowerAction::Suspend => Symbol::Sleep,
                     PowerAction::Logout => Symbol::Logout,

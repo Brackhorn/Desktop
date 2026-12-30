@@ -30,6 +30,40 @@ pub fn is_greeter() -> bool {
     IS_GREETER.load(Ordering::Relaxed)
 }
 
+/// How this PC goes over to Game Mode, when it has one: a command the session gives in BRACKHORN_GAME_MODE.
+pub fn game_mode() -> Option<&'static str> {
+    static COMMAND: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+    COMMAND.get_or_init(|| std::env::var("BRACKHORN_GAME_MODE").ok().filter(|c| !c.trim().is_empty())).as_deref()
+}
+
+/// Tells whoever started the desktop that it's on the screen: the file named in BRACKHORN_READY is made, once.
+pub fn say_ready() {
+    static SAID: std::sync::Once = std::sync::Once::new();
+    SAID.call_once(|| {
+        if let Some(path) = std::env::var_os("BRACKHORN_READY").filter(|p| !p.is_empty())
+            && let Err(err) = std::fs::write(&path, "")
+        {
+            warn!(?path, "couldn't say the desktop is up: {err}");
+        }
+    });
+}
+
+/// Asked to end (signing out, or on the way to Game Mode): the desktop closes properly and gives the screen back.
+pub fn end_when_told(stop: smithay::reexports::calloop::LoopSignal) {
+    match signal_hook::iterator::Signals::new([signal_hook::consts::SIGTERM, signal_hook::consts::SIGINT]) {
+        Ok(mut signals) => {
+            let _ = std::thread::Builder::new().name("brackhorn-signals".into()).spawn(move || {
+                for signal in signals.forever() {
+                    info!(signal, "asked to end");
+                    stop.stop();
+                    stop.wakeup();
+                }
+            });
+        }
+        Err(err) => warn!("can't listen for being asked to end: {err}"),
+    }
+}
+
 /// Runs `cmd` through the shell, detached into its own process group.
 pub fn spawn(cmd: &str) {
     let cmd = cmd.to_string();
