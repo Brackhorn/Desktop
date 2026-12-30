@@ -16,6 +16,9 @@ const MENU_W: i32 = 232;
 const MENU_ITEM_H: i32 = 48;
 const TOAST_W: i32 = 380;
 const TOAST_H: i32 = 76;
+/// A notice shows this many lines of its words at most; each after the first makes it this much taller.
+const TOAST_LINES: usize = 4;
+const TOAST_LINE_H: i32 = 18;
 const SWITCH_TILE: i32 = 104;
 /// Title bar button width, as on Windows 10.
 const BTN_W: f32 = 46.0;
@@ -63,16 +66,19 @@ impl Ui {
         Rectangle::new((x, bottom - h).into(), (MENU_W, h).into())
     }
 
-    /// Toasts stack upwards from the bottom-right corner, above the taskbar.
+    /// A notice's words in lines that fit it.
+    pub fn toast_lines(&self, body: &str) -> Vec<String> {
+        Canvas::wrap(&self.fonts, body, 13.0, Weight::Regular, TOAST_W as f32 - 88.0, TOAST_LINES)
+    }
+
+    /// Toasts stack upwards from the bottom-right corner, above the taskbar, each as tall as its words.
     fn toast_rect(&self, output: Rectangle<i32, Logical>, i: usize) -> Rectangle<i32, Logical> {
-        let right = 12;
+        let tall = |n: &super::Notification| TOAST_H + (n.lines.len() as i32 - 1).max(0) * TOAST_LINE_H;
+        let below: i32 = self.notifications.iter().take(i).map(|n| tall(n) + 8).sum();
+        let h = self.notifications.get(i).map_or(TOAST_H, tall);
         Rectangle::new(
-            (
-                output.size.w - TOAST_W - right,
-                output.size.h - BAR_HEIGHT - 12 - (i as i32 + 1) * (TOAST_H + 8) + 8,
-            )
-                .into(),
-            (TOAST_W, TOAST_H).into(),
+            (output.size.w - TOAST_W - 12, output.size.h - BAR_HEIGHT - 12 - below - h).into(),
+            (TOAST_W, h).into(),
         )
     }
 
@@ -511,13 +517,13 @@ impl Ui {
                     let tx = 72.0;
                     let tw = w - tx - 16.0;
                     let summary = Canvas::ellipsize(&fonts, &n.summary, 14.0, Weight::Medium, tw);
-                    let body_line = n.body.lines().next().unwrap_or("").to_string();
-                    let body = Canvas::ellipsize(&fonts, &body_line, 13.0, Weight::Regular, tw);
-                    if body.is_empty() {
-                        c.text(&fonts, &summary, tx, h / 2.0, 14.0, Weight::Medium, Align::Start, p.on_surface);
-                    } else {
-                        c.text(&fonts, &summary, tx, h / 2.0 - 10.0, 14.0, Weight::Medium, Align::Start, p.on_surface);
-                        c.text(&fonts, &body, tx, h / 2.0 + 11.0, 13.0, Weight::Regular, Align::Start, p.on_surface_variant);
+                    // (the middle of the title and its words together stays in the middle of the notice)
+                    let mut y = (h - n.lines.len() as f32 * TOAST_LINE_H as f32) / 2.0;
+                    c.text(&fonts, &summary, tx, y, 14.0, Weight::Medium, Align::Start, p.on_surface);
+                    y += 21.0;
+                    for line in &n.lines {
+                        c.text(&fonts, line, tx, y, 13.0, Weight::Regular, Align::Start, p.on_surface_variant);
+                        y += TOAST_LINE_H as f32;
                     }
                     c
                 },

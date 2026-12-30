@@ -690,6 +690,13 @@ impl Canvas {
         String::new()
     }
 
+    /// `text` in lines no wider than `max_width`, at most `max_lines` of them; the last one ends in "…" when there's more.
+    pub fn wrap(fonts: &Fonts, text: &str, size: f32, weight: Weight, max_width: f32, max_lines: usize) -> Vec<String> {
+        wrap_by(text, max_lines, |t| Self::text_width(fonts, t, size, weight) <= max_width, |t| {
+            Self::ellipsize(fonts, t, size, weight, max_width)
+        })
+    }
+
     /// Draws a single line of text; `y` is the vertical centre of the line.
     #[allow(clippy::too_many_arguments)]
     pub fn text(
@@ -1577,5 +1584,49 @@ mod fallback_tests {
             c.text(&fonts, "米津玄師 - Lemon · 周杰倫 · YOASOBI「夜に駆ける」", 10.0, 75.0, 16.0, Weight::Medium, Align::Start, black);
             c.pixmap.save_png(path).unwrap();
         }
+    }
+}
+
+/// The words of `text` in lines that `fits`; a line that can't (one long word), and the last one when there's more, are `cut`.
+fn wrap_by(text: &str, max_lines: usize, fits: impl Fn(&str) -> bool, cut: impl Fn(&str) -> String) -> Vec<String> {
+    let mut lines: Vec<String> = Vec::new();
+    for part in text.lines().map(str::trim).filter(|p| !p.is_empty()) {
+        let mut line = String::new();
+        for word in part.split_whitespace() {
+            let longer = if line.is_empty() { word.to_string() } else { format!("{line} {word}") };
+            if line.is_empty() || fits(&longer) {
+                line = longer;
+            } else {
+                lines.push(std::mem::replace(&mut line, word.to_string()));
+            }
+        }
+        lines.push(line);
+    }
+    if lines.len() > max_lines {
+        let rest = lines.split_off(max_lines.max(1) - 1).join(" ");
+        lines.push(rest);
+    }
+    lines.iter().map(|l| if fits(l) { l.clone() } else { cut(l) }).collect()
+}
+
+#[cfg(test)]
+mod wrap_tests {
+    use super::wrap_by;
+
+    fn wrap(text: &str, width: usize, lines: usize) -> Vec<String> {
+        wrap_by(text, lines, |t| t.chars().count() <= width, |t| t.chars().take(width - 1).collect::<String>() + "…")
+    }
+
+    #[test]
+    fn words_go_to_the_next_line_and_nothing_is_lost() {
+        assert_eq!(wrap("Click here to get it. Steam isn't on this PC yet.", 22, 4), ["Click here to get it.", "Steam isn't on this PC", "yet."]);
+        assert_eq!(wrap("one\n\ntwo", 22, 4), ["one", "two"]);
+        assert!(wrap("  ", 22, 4).is_empty());
+    }
+
+    #[test]
+    fn too_much_ends_in_dots() {
+        assert_eq!(wrap("aaaa bbbb cccc dddd", 5, 2), ["aaaa", "bbbb…"]);
+        assert_eq!(wrap("averyveryverylongword", 10, 4), ["averyvery…"]);
     }
 }

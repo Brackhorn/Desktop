@@ -200,7 +200,8 @@ pub fn startup(state: &mut Brackhorn) {
         let _ = state.loop_handle.insert_source(rx, |event, _, state| {
             if let channel::Event::Msg(event) = event {
                 match event {
-                    NotifyEvent::Show(n) => {
+                    NotifyEvent::Show(mut n) => {
+                        n.lines = state.ui.toast_lines(&n.body);
                         state.ui.notifications.retain(|x| x.id != n.id);
                         state.ui.notifications.insert(0, n);
                     }

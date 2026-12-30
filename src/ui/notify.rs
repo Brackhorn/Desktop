@@ -21,6 +21,8 @@ pub struct Notification {
     pub app_name: String,
     pub summary: String,
     pub body: String,
+    /// The words as they're drawn, one line each (set when it's shown).
+    pub lines: Vec<String>,
     pub icon: String,
     pub created: Instant,
     pub until: Option<Instant>,
@@ -84,6 +86,7 @@ impl Server {
             app_name,
             summary,
             body: strip_markup(&body),
+            lines: Vec::new(),
             icon,
             created: now,
             until,
