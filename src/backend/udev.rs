@@ -167,6 +167,11 @@ impl UdevData {
     pub fn set_hdr(&mut self, output: &Output, on: bool) {
         let st = ostate(output);
         st.hdr_enabled.set(on);
+        self.rebuild_output(output);
+    }
+
+    /// Sets the screen up again (a new mode, HDR on or off).
+    pub fn rebuild_output(&mut self, output: &Output) {
         // The output is rebuilt on the next idle so it picks up new formats and
         // connector properties.
         if let Some((crtc, _)) = self.surfaces.iter().find(|(_, s)| &s.output == output) {
@@ -535,6 +540,12 @@ fn connector_connected(state: &mut Brackhorn, connector: connector::Info, crtc: 
         output
     });
     let st = ostate(&output);
+    {
+        let mut modes: Vec<WlMode> = connector.modes().iter().filter(|m| !m.flags().contains(smithay::reexports::drm::control::ModeFlags::INTERLACE)).map(|m| WlMode::from(*m)).collect();
+        modes.sort_by_key(|m| std::cmp::Reverse((m.size.w * m.size.h, m.size.w, m.refresh)));
+        modes.dedup();
+        *st.modes.borrow_mut() = modes;
+    }
     let hdr_capable = crate::hdr::connector_supports_hdr(&u.drm, connector.handle())
         && edid.hdr.is_some_and(|h| h.pq);
     st.hdr_capable.set(hdr_capable);

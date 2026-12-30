@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Settings
+Comment=Everything about this PC
+Exec=brackhorn-settings %u
+Icon=preferences-system
+Terminal=false
+Categories=Settings;
+Keywords=display;sound;network;bluetooth;updates;theme;wallpaper;home server;

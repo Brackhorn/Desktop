@@ -136,6 +136,8 @@ pub fn wstate(window: &Window) -> &WindowState {
 /// Per-output settings and runtime state.
 pub struct OutputState {
     pub connector: String,
+    /// Every resolution and refresh rate the screen has.
+    pub modes: RefCell<Vec<smithay::output::Mode>>,
     pub vrr_mode: Cell<VrrMode>,
     pub vrr_capable: Cell<bool>,
     pub vrr_active: Cell<bool>,
@@ -156,6 +158,7 @@ impl OutputState {
         let display = config.display(connector);
         Self {
             connector: connector.to_string(),
+            modes: RefCell::new(Vec::new()),
             vrr_mode: Cell::new(display.vrr),
             vrr_capable: Cell::new(false),
             vrr_active: Cell::new(false),
@@ -243,6 +246,7 @@ pub struct Brackhorn {
     pub screenshot: crate::screenshot::ScreenshotState,
     pub recording: crate::recording::RecordingState,
     pub capture: crate::capture::CaptureState,
+    pub desk_link: crate::desk_link::DeskLink,
     pub cursor: CursorManager,
     pub dnd_icon: Option<WlSurface>,
     /// The login screen, when running as the greetd greeter.
@@ -438,6 +442,7 @@ impl Brackhorn {
             screenshot: crate::screenshot::ScreenshotState::default(),
             recording: crate::recording::RecordingState::default(),
             capture,
+            desk_link: Default::default(),
             cursor,
             dnd_icon: None,
             greeter: None,

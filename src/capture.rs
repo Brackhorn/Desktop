@@ -172,6 +172,7 @@ impl Brackhorn {
     /// A screen was drawn with something new on it: the programs waiting for that get their picture.
     pub fn screen_changed(&mut self, output: &Output) {
         crate::session::say_ready();
+        self.tell_settings(false);
         changes(output);
         if let Some(c) = output.user_data().get::<Changes>() { c.0.fetch_add(1, Ordering::Relaxed); }
         if self.capture.waiting_wlr.is_empty() && self.capture.waiting_ext.is_empty() { return; }

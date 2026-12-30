@@ -243,6 +243,54 @@ pub fn expand_home(path: &std::path::Path) -> PathBuf {
     }
 }
 
+fn beside(path: &std::path::Path, end: &str) -> PathBuf {
+    let mut name = path.as_os_str().to_os_string();
+    name.push(".");
+    name.push(end);
+    name.into()
+}
+
+/// The whole file or none of it, whatever happens meanwhile; what was there before (when it can be read) is kept as `.bak`.
+fn write_whole(path: &std::path::Path, text: &str) -> std::io::Result<()> {
+    use std::io::Write;
+    // (a settings file that's a link, as people with their own dotfiles have, stays one)
+    let path = std::fs::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+    let before = std::fs::read_to_string(&path).ok();
+    if before.as_deref() == Some(text) {
+        return Ok(());
+    }
+    if before.is_some_and(|b| toml::from_str::<Config>(&b).is_ok()) {
+        let _ = std::fs::copy(&path, beside(&path, "bak"));
+    }
+    let temp = beside(&path, "new");
+    let mut file = std::fs::File::create(&temp)?;
+    file.write_all(text.as_bytes())?;
+    file.sync_all()?;
+    std::fs::rename(&temp, &path)
+}
+
+#[cfg(test)]
+mod file_tests {
+    use super::*;
+
+    #[test]
+    fn a_broken_settings_file_costs_nothing() {
+        let dir = std::env::temp_dir().join(format!("brackhorn-config-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("config.toml");
+        let with = |n: usize| toml::to_string_pretty(&Config { workspaces: n, ..Config::default() }).unwrap();
+        write_whole(&path, &with(2)).unwrap();
+        write_whole(&path, &with(3)).unwrap();
+        assert_eq!(Config::read_from(&path).workspaces, 3);
+        std::fs::write(&path, "workspaces = [cut o").unwrap();
+        assert_eq!(Config::read_from(&path).workspaces, 2, "the copy from before");
+        assert!(std::fs::read_to_string(beside(&path, "broken")).unwrap().contains("cut o"));
+        write_whole(&path, &with(5)).unwrap();
+        assert_eq!(toml::from_str::<Config>(&std::fs::read_to_string(beside(&path, "bak")).unwrap()).unwrap().workspaces, 2, "a broken file never becomes the copy");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
 impl Config {
     pub fn path() -> PathBuf {
         if crate::session::is_greeter() {
@@ -254,27 +302,38 @@ impl Config {
 
     pub fn load() -> Self {
         let path = Self::path();
-        let mut config = match std::fs::read_to_string(&path) {
-            Ok(text) => match toml::from_str::<Config>(&text) {
-                Ok(config) => {
-                    info!(?path, "loaded config");
-                    config
-                }
-                Err(err) => {
-                    warn!(?path, "invalid config, using defaults: {err}");
-                    Config::default()
-                }
-            },
-            Err(_) => {
-                info!(?path, "no config file, using defaults");
-                Config::default()
-            }
-        };
+        let mut config = Self::read_from(&path);
         config.workspaces = config.workspaces.clamp(1, 10);
         if let Some(wallpaper) = &config.appearance.wallpaper {
             config.appearance.wallpaper = Some(expand_home(wallpaper));
         }
         config
+    }
+
+    /// The file, or the copy kept from before the last change when the file can't be read. One that can't be read is put
+    /// aside (`.broken`), never written over.
+    fn read_from(path: &std::path::Path) -> Self {
+        let backup = beside(path, "bak");
+        for file in [path, backup.as_path()] {
+            match std::fs::read_to_string(file) {
+                Ok(text) => match toml::from_str::<Config>(&text) {
+                    Ok(config) => {
+                        info!(?file, "loaded config");
+                        return config;
+                    }
+                    Err(err) => {
+                        warn!(?file, "this settings file can't be read: {err}");
+                        if file == path {
+                            let _ = std::fs::copy(path, beside(path, "broken"));
+                        }
+                    }
+                },
+                Err(err) if err.kind() == std::io::ErrorKind::NotFound => {}
+                Err(err) => warn!(?file, "couldn't open the settings file: {err}"),
+            }
+        }
+        info!(?path, "no config file, using defaults");
+        Config::default()
     }
 
     /// Writes the config back to disk (used by the Settings app).
@@ -289,7 +348,7 @@ impl Config {
         match toml::to_string_pretty(self) {
             Ok(text) => {
                 let text = format!("# Brackhorn configuration (edited by Brackhorn Settings).\n\n{text}");
-                if let Err(err) = std::fs::write(Self::path(), text) {
+                if let Err(err) = write_whole(&Self::path(), &text) {
                     warn!("failed to save config: {err}");
                 }
             }

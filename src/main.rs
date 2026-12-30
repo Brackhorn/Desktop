@@ -24,6 +24,7 @@ mod polkit_agent;
 mod render;
 mod screenshot;
 mod capture;
+mod desk_link;
 mod recording;
 mod resize_test;
 mod snap_test;
@@ -252,6 +253,7 @@ pub fn startup(state: &mut Brackhorn) {
         );
     }
 
+    desk_link::install(state);
     session::end_when_told(state.loop_signal.clone());
     session::run_autostart(&state.config.autostart.clone());
 

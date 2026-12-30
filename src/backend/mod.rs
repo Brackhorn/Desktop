@@ -93,6 +93,10 @@ impl Backend {
         }
     }
 
+    pub fn rebuild_output(&mut self, output: &Output) {
+        if let Backend::Udev(u) = self { u.rebuild_output(output); }
+    }
+
     pub fn set_hdr(&mut self, output: &Output, on: bool) {
         match self {
             Backend::Udev(u) => u.set_hdr(output, on),

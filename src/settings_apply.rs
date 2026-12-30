@@ -1,6 +1,6 @@
 //! Applies changes made in Brackhorn Settings to the running session and saves them.
 
-use smithay::output::{Output, Scale};
+use smithay::output::Output;
 
 use crate::{
     config::VrrMode,
@@ -158,9 +158,7 @@ impl Brackhorn {
             }
             SetHit::Toggle(ToggleId::Hdr) => {
                 let on = !ostate(&output).hdr_enabled.get();
-                self.backend.set_hdr(&output, on);
-                self.display_config(&output).hdr = on;
-                self.config.save();
+                self.set_output_hdr(&output, on);
             }
             SetHit::Toggle(ToggleId::Dark) => {
                 self.config.appearance.dark = !self.config.appearance.dark;
@@ -184,21 +182,11 @@ impl Brackhorn {
             }
             SetHit::Choice(ChoiceId::Scale, i) => {
                 let scale = SCALES[i];
-                self.finish_layout_grab();
-                output.change_current_state(None, None, Some(Scale::Fractional(scale)), None);
-                self.display_config(&output).scale = scale;
-                self.config.save();
-                self.relayout_output(&output);
-                // The wallpaper request key includes physical size; retain the
-                // displayed buffer until the resized replacement is ready.
-                // X11 apps pick up the new DPI when they next start.
-                self.apply_xwayland_scale();
+                self.set_output_scale(&output, scale);
             }
             SetHit::Choice(ChoiceId::Vrr, i) => {
                 let mode = [VrrMode::Auto, VrrMode::On, VrrMode::Off][i];
-                ostate(&output).vrr_mode.set(mode);
-                self.display_config(&output).vrr = mode;
-                self.config.save();
+                self.set_output_vrr(&output, mode);
             }
             SetHit::Choice(ChoiceId::Scheme, i) => {
                 self.config.appearance.scheme = SCHEMES[i].0.to_string();
