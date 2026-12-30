@@ -45,7 +45,7 @@ fn s(v: &Value, k: &str) -> String { v[k].as_str().unwrap_or("").to_string() }
 fn icon(id: &str) -> &'static str {
     let has = |w: &str| id.contains(w);
     if id == OS || has("session") { "pc" } else if has("mantel") || has("desktop") || has("settings") { "brush" } else if has("remote") || has("link") || has("tv") { "cast" }
-    else if has("game") || has("steam") || has("controller") { "game" } else if has("server") { "server" } else if has("sound") || has("music") { "sound" }
+    else if has("game") || has("steam") || has("controller") { "game" } else if has("server") { "server" } else if has("note") || has("document") { "doc" } else if has("sound") || has("music") { "sound" }
     else if id.split('-').any(|w| w == "ai") || has("forge") { "ai" } else { "apps" }
 }
 

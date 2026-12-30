@@ -28,6 +28,7 @@ pub fn words(name: &str) -> &'static str {
         "ai" => "M20 6a10 10 0 1 0 6 15A9 9 0 0 1 20 6z",
         "help" => "o16 16 10M13 13c0-4 6-4 6 0 0 2-3 2-3 5M16 22v.1",
         "find" => "o14 14 8M20 20l7 7",
+        "doc" => "M8 5h11l5 5v17H8zM19 5v5h5M12 16h8M12 21h8",
         "open" => "M13 7H7v18h18v-6M18 6h8v8M26 6L15 17",
         _ => "o16 16 10",
     }
@@ -168,7 +169,7 @@ mod tests {
 
     #[test]
     fn every_icon_draws_inside_its_field() {
-        for name in crate::nav::SECTIONS.iter().map(|s| s.icon).chain(["find", "open", "pc"]) {
+        for name in crate::nav::SECTIONS.iter().map(|s| s.icon).chain(["find", "open", "pc", "doc"]) {
             let b = path(words(name), 16.0, 16.0, 32.0).unwrap_or_else(|| panic!("{name} can't be read")).bounds();
             assert!(b.left() >= 2.0 && b.top() >= 2.0 && b.right() <= 30.0 && b.bottom() <= 30.0, "{name}: {b:?}");
             assert!(b.width() > 9.0 && b.height() > 9.0, "{name} is too small: {b:?}");
