@@ -18,7 +18,7 @@ jobs:
       - name: Tools
         run: |
           sudo apt-get update -qq
-          sudo apt-get install -yqq libgbm-dev libegl-dev libgles-dev libseat-dev libudev-dev libinput-dev libxkbcommon-dev libxkbcommon-x11-0 libwayland-dev libdrm-dev libpixman-1-dev libfontconfig-dev libdbus-1-dev libavformat-dev libavcodec-dev libavutil-dev libswscale-dev libavfilter-dev libavdevice-dev libswresample-dev pkg-config clang xvfb xwayland x11-apps imagemagick libgl1-mesa-dri fonts-inter fonts-noto-core fonts-noto-cjk fonts-noto-color-emoji ffmpeg >/dev/null
+          sudo apt-get install -yqq libgbm-dev libegl-dev libgles-dev libseat-dev libudev-dev libinput-dev libxkbcommon-dev libxkbcommon-x11-0 libwayland-dev libdrm-dev libpixman-1-dev libfontconfig-dev libdbus-1-dev libavformat-dev libavcodec-dev libavutil-dev libswscale-dev libavfilter-dev libavdevice-dev libswresample-dev pkg-config clang xvfb xwayland x11-apps imagemagick xdotool libgl1-mesa-dri fonts-inter fonts-noto-core fonts-noto-cjk fonts-noto-color-emoji ffmpeg grim wf-recorder >/dev/null
           rustup update stable >/dev/null 2>&1
       - name: Build
         run: |
@@ -39,7 +39,15 @@ jobs:
           export XDG_RUNTIME_DIR=$PWD/rt HOME=$PWD/home LIBGL_ALWAYS_SOFTWARE=1 PATH=$PWD/target/release:$PATH
           Xvfb :9 -screen 0 1920x1080x24 & sleep 2; export DISPLAY=:9
           shot() { n=$1; shift; env "$@" dbus-run-session timeout 30 brackhorn --nested > shots/$n.txt 2>&1 & sleep 16; import -window root shots/$n.png; pkill -x brackhorn; wait $!; sleep 1; }
-          shot desktop A=1; shot menu BRACKHORN_TEST_OPEN=launcher; shot files BRACKHORN_DEV_SPAWN=brackhorn-files; true
+          # Other programs can picture and record the screen (grim, wf-recorder), and a still screen doesn't keep a recorder busy.
+          dbus-run-session timeout 40 brackhorn --nested > shots/capture.txt 2>&1 & sleep 12; export WAYLAND_DISPLAY=$(ls rt | grep -xE 'wayland-[0-9]+' | head -1)
+          bad=''; timeout 10 grim shots/grim.png || bad="$bad grim"; timeout 10 grim -g '100,100 400x300' shots/grim-part.png || bad="$bad grim-part"
+          [ "$(identify -format %wx%h shots/grim-part.png)" = 400x300 ] || bad="$bad part-size"; [ "$(identify -format %k shots/grim.png)" -gt 50 ] || bad="$bad grim-empty"
+          (for i in $(seq 1 40); do xdotool mousemove $((300 + i * 9)) 400; sleep 0.1; done) & timeout -s INT 5 wf-recorder -y -c libx264 -f shots/rec.mp4 > shots/rec.txt 2>&1
+          ffprobe -v error -count_frames -show_entries stream=nb_read_frames,width,height -of csv=p=0 shots/rec.mp4 | tee shots/rec-size.txt; [ -s shots/rec-size.txt ] || bad="$bad record"
+          unset WAYLAND_DISPLAY; pkill -x brackhorn; wait %2 2>/dev/null; sleep 1
+          [ -z "$bad" ] || echo "::error title=Capture::$bad $(tail -5 shots/rec.txt | tr '\n' ' ') $(grep -i picture shots/capture.txt | tail -3 | tr '\n' ' ')"
+          shot desktop A=1; shot menu BRACKHORN_TEST_OPEN=launcher; shot files BRACKHORN_DEV_SPAWN=brackhorn-files; [ -z "$bad" ]
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with: { name: pictures, path: shots }

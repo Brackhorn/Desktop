@@ -242,6 +242,7 @@ pub struct Brackhorn {
     pub shell_cursor: Option<smithay::input::pointer::CursorIcon>,
     pub screenshot: crate::screenshot::ScreenshotState,
     pub recording: crate::recording::RecordingState,
+    pub capture: crate::capture::CaptureState,
     pub cursor: CursorManager,
     pub dnd_icon: Option<WlSurface>,
     /// The login screen, when running as the greetd greeter.
@@ -357,6 +358,7 @@ impl Brackhorn {
         RelativePointerManagerState::new::<Self>(&dh);
         PointerGesturesState::new::<Self>(&dh);
 
+        let capture = crate::capture::CaptureState::new(&dh);
         let mut seat_state = SeatState::new();
         let mut seat = seat_state.new_wl_seat(&dh, backend.seat_name());
         let pointer = seat.add_pointer();
@@ -435,6 +437,7 @@ impl Brackhorn {
             shell_cursor: None,
             screenshot: crate::screenshot::ScreenshotState::default(),
             recording: crate::recording::RecordingState::default(),
+            capture,
             cursor,
             dnd_icon: None,
             greeter: None,

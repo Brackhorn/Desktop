@@ -221,6 +221,7 @@ fn render(state: &mut Brackhorn) {
                 return;
             }
             w.last_states = states.clone();
+            let changed = damage.is_some();
             let mut feedback = super::take_presentation_feedback(state, &output, &states);
             feedback.presented::<_, smithay::utils::Monotonic>(
                 state.clock.now(),
@@ -228,6 +229,7 @@ fn render(state: &mut Brackhorn) {
                 0,
                 smithay::reexports::wayland_protocols::wp::presentation_time::server::wp_presentation_feedback::Kind::Vsync,
             );
+            if changed { state.screen_changed(&output); }
             super::post_repaint(state, &output, state.clock.now().into(), &states);
         }
         Err(err) => {

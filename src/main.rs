@@ -23,6 +23,7 @@ mod layout_test;
 mod polkit_agent;
 mod render;
 mod screenshot;
+mod capture;
 mod recording;
 mod resize_test;
 mod snap_test;

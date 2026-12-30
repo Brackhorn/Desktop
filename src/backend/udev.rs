@@ -946,6 +946,7 @@ fn render(state: &mut Brackhorn, crtc: crtc::Handle) {
         };
     }
 
+    if !is_empty { state.screen_changed(&output); }
     super::post_repaint(state, &output, state.clock.now().into(), &states);
     let total = frame_start.elapsed();
     if total > Duration::from_millis(4) {
