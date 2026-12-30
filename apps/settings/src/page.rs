@@ -243,7 +243,7 @@ pub fn draw_control(c: &mut Canvas, f: &Fonts, p: &AppPalette, look: &Look, plac
             let mut sx = x;
             for (i, name) in names.iter().enumerate() {
                 let w = segment_width(f, name).min(r.w - (sx - x));
-                if *at == Some(i) { c.segment_rect(sx, y, w, r.h, i == 0, i + 1 == names.len(), ink(look.accent)); }
+                if *at == Some(i) { let (l, e) = (if i == 0 { 10.0 } else { 0.0 }, if i + 1 == names.len() { 10.0 } else { 0.0 }); c.corners_rect(sx, y, w, r.h, [l, e, e, l], ink(look.accent)); }
                 c.text(f, name, sx + w / 2.0, y + r.h / 2.0, 14.0, Weight::Medium, Align::Center, ink(if *at == Some(i) { look.on_accent } else { look.text }));
                 sx += w;
             }
