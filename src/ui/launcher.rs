@@ -507,7 +507,7 @@ mod tests {
         ui.pinned = vec![ui.apps[0].id.clone()];
         ui.launcher.open(&ui.apps);
         let output = Rectangle::from_size((1920, 1080).into());
-        let card = card_rect(output, self.edge);
+        let card = card_rect(output, Edge::Bottom);
         let row = card.loc.to_f64() + Point::from(((RAIL_W + 30.0) as f64, (16.0 + HEADER_H + ROW_H / 2.0) as f64));
         let (tile, app) = ui.tile_rects(card)[0];
         let pinned = (card.loc + tile.loc).to_f64() + Point::from((TILE as f64 / 2.0, TILE as f64 / 2.0));
