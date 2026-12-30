@@ -53,16 +53,17 @@ struct Settings {
 
 /// Which programs a page can open are on this PC.
 #[derive(Clone, Copy, Default)]
-struct Tools { before: bool, network: bool, bluetooth: bool }
+struct Tools { cooler: bool, before: bool, network: bool, bluetooth: bool }
 
 fn on_path(name: &str) -> bool {
     std::env::var_os("PATH").is_some_and(|p| std::env::split_paths(&p).chain(["/usr/libexec/hearth/apps".into()]).any(|d| d.join(name).is_file()))
 }
 impl Tools {
-    fn look() -> Tools { Tools { before: on_path(BEFORE), network: on_path("brackhorn-network"), bluetooth: on_path("brackhorn-bluetooth") } }
+    fn look() -> Tools { Tools { cooler: on_path(COOLER), before: on_path(BEFORE), network: on_path("brackhorn-network"), bluetooth: on_path("brackhorn-bluetooth") } }
 }
 
 /// The Settings from before this one: the pages that aren't in here yet are still there.
+const COOLER: &str = "hearth-cooler-screen-app";
 const BEFORE: &str = "hearth-settings-app";
 fn page_before(section: &str) -> &str {
     match section {
@@ -114,7 +115,7 @@ impl Settings {
         let s = &SECTIONS[self.section];
         match s.id {
             "display" => match &self.desk {
-                Some(desk) => self.display.blocks(desk),
+                Some(desk) => self.display.blocks(desk, self.tools.cooler),
                 None if self.lost => vec![Block::Card(vec![row("The desktop doesn't answer", "Settings asks it again every few seconds. Signing out and in helps if this stays.").icon("pc")])],
                 None => vec![],
             },
@@ -197,6 +198,7 @@ impl Settings {
         self.wrong = None;
         let opened = match id {
             "open-network" => start("brackhorn-network", &[]),
+            "cooler" => start(COOLER, &[]),
             "open-bluetooth" => start("brackhorn-bluetooth", &[]),
             "open-before" => start(BEFORE, &["--page", page_before(SECTIONS[self.section].id)]),
             _ => {
@@ -591,7 +593,7 @@ mod tests {
     fn with(section: &str) -> Settings {
         let mut s = Settings::new(nav::index(section).unwrap());
         s.desk = Some(display::example());
-        s.tools = Tools { before: true, network: true, bluetooth: true };
+        s.tools = Tools { cooler: true, before: true, network: true, bluetooth: true };
         s
     }
 

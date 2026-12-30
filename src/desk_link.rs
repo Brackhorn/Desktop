@@ -91,12 +91,12 @@ impl Brackhorn {
                 "name": o.name(), "make": props.make, "model": props.model, "mm": [props.size.w, props.size.h],
                 "mode": mode_words(&mode), "modes": st.modes.borrow().iter().map(mode_words).collect::<Vec<_>>(),
                 "scale": o.current_scale().fractional_scale(), "rect": [geo.loc.x, geo.loc.y, geo.size.w, geo.size.h],
-                "hdr_capable": st.hdr_capable.get(), "hdr": st.hdr_enabled.get(), "sdr_white": st.sdr_white_nits.get().round(),
+                "warm_capable": st.warm_capable.get(), "hdr_capable": st.hdr_capable.get(), "hdr": st.hdr_enabled.get(), "sdr_white": st.sdr_white_nits.get().round(),
                 "vrr_capable": st.vrr_capable.get(), "vrr": match st.vrr_mode.get() { VrrMode::Auto => "auto", VrrMode::On => "on", VrrMode::Off => "off" },
             }))
         }).collect();
         json!({
-            "screens": screens,
+            "screens": screens, "night_light": self.config.comfort.night_light, "screen_off": self.config.comfort.screen_off_minutes,
             "trial": self.desk_link.trial.as_ref().map(|t| json!({ "screen": t.screen, "number": t.number, "seconds": t.until.saturating_duration_since(Instant::now()).as_secs_f64().ceil() })),
         })
     }
@@ -161,6 +161,8 @@ impl Brackhorn {
                 let Some(trial) = self.desk_link.trial.take() else { return Ok(()) };
                 if on()? { info!(screen = trial.screen, "the new resolution is kept"); self.config.save(); } else { self.mode_back(trial); }
             }
+            "night-light" => { self.config.comfort.night_light = on()?; self.config.save(); self.tend_night_light(); }
+            "screen-off" => { self.config.comfort.screen_off_minutes = number()?.clamp(0.0, 600.0) as u32; self.config.save(); }
             "positions" => {
                 let places: Vec<(String, i32, i32)> = value.as_array().ok_or("Those aren't places.")?.iter()
                     .filter_map(|p| Some((p[0].as_str()?.to_string(), p[1].as_f64()?.round() as i32, p[2].as_f64()?.round() as i32))).collect();

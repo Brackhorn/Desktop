@@ -113,6 +113,13 @@ fn copy_part(from: &[u8], width: usize, height: usize, upside_down: bool, area: 
     }
 }
 
+impl CaptureState {
+    /// A program is looking at a screen (Remote Play, a recorder, a call), or did a moment ago.
+    pub fn watched(&self) -> bool {
+        !self.waiting_wlr.is_empty() || !self.waiting_ext.is_empty() || self.targets.iter().any(|t| t.used.elapsed().as_secs() < 30)
+    }
+}
+
 impl Brackhorn {
     /// Draws the screen and copies `area` of it into a program's buffer.
     fn picture_into(&mut self, output: &Output, cursor: bool, area: Option<Rectangle<i32, Physical>>, buffer: &WlBuffer) -> Result<(), String> {

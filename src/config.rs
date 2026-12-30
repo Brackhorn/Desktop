@@ -11,6 +11,7 @@ pub struct Config {
     pub appearance: Appearance,
     pub input: Input,
     pub apps: Apps,
+    pub comfort: Comfort,
     /// Per-connector display settings, keyed by connector name (e.g. `DP-1`).
     pub display: HashMap<String, Display>,
     pub workspaces: usize,
@@ -31,6 +32,7 @@ impl Default for Config {
             appearance: Appearance::default(),
             input: Input::default(),
             apps: Apps::default(),
+            comfort: Comfort::default(),
             display: HashMap::new(),
             workspaces: 4,
             autostart: Vec::new(),
@@ -117,6 +119,21 @@ impl Default for Input {
             accel_profile: "adaptive".into(),
             scroll_speed: 1.0,
         }
+    }
+}
+
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(default)]
+pub struct Comfort {
+    /// Warmer colors from sunset to sunrise.
+    pub night_light: bool,
+    /// The screens go off after this long without anybody; 0 is never.
+    pub screen_off_minutes: u32,
+}
+
+impl Default for Comfort {
+    fn default() -> Self {
+        Self { night_light: false, screen_off_minutes: 15 }
     }
 }
 

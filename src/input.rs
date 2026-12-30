@@ -111,6 +111,7 @@ enum Under {
 
 impl Brackhorn {
     pub fn process_input_event<I: InputBackend>(&mut self, event: InputEvent<I>) {
+        if !matches!(&event, InputEvent::DeviceAdded { .. } | InputEvent::DeviceRemoved { .. }) { self.somebody_here(); }
         // Selection owns the seat; gestures must not reach a client behind it.
         if self.screenshot_active() && !matches!(&event,
             InputEvent::Keyboard { .. } | InputEvent::PointerMotion { .. }

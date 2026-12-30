@@ -133,6 +133,8 @@ pub struct UdevData {
     libinput: Libinput,
     /// Outputs to rebuild after an HDR toggle.
     pending_rebuild: Vec<crtc::Handle>,
+    /// The screens are off until somebody comes back: nothing is drawn, which would turn them on.
+    dark: bool,
     /// wl_output globals kept alive while their output is being rebuilt.
     global_stash: HashMap<String, Option<GlobalId>>,
 }
@@ -168,6 +170,35 @@ impl UdevData {
         let st = ostate(output);
         st.hdr_enabled.set(on);
         self.rebuild_output(output);
+    }
+
+    pub fn set_warmth(&mut self, output: &Output, warm: f32) -> bool {
+        let Some((&crtc, _)) = self.surfaces.iter().find(|(_, s)| &s.output == output) else { return false };
+        let size = self.drm.get_crtc(crtc).map_or(0, |c| c.gamma_length()) as usize;
+        if size < 2 { return false; }
+        let [r, g, b] = crate::comfort::curves(size, warm);
+        self.drm.set_gamma(crtc, &r, &g, &b).inspect_err(|e| warn!(output = output.name(), "the colors can't be made warmer: {e}")).is_ok()
+    }
+
+    pub fn screens_off(&mut self) -> bool {
+        if !self.session.is_active() { return false; }
+        for surface in self.surfaces.values_mut() {
+            if let Err(err) = surface.compositor.clear() { warn!("a screen doesn't turn off: {err}"); }
+            surface.redraw = RedrawState::Idle;
+            surface.redraw_needed = true;
+        }
+        self.dark = true;
+        true
+    }
+
+    pub fn screens_on(&mut self) {
+        self.dark = false;
+        for surface in self.surfaces.values_mut() {
+            if let Err(err) = surface.compositor.reset_state() { warn!("a screen doesn't come back by itself: {err}"); }
+            surface.compositor.reset_buffer_ages();
+            surface.redraw = RedrawState::Idle;
+            surface.redraw_needed = true;
+        }
     }
 
     /// Sets the screen up again (a new mode, HDR on or off).
@@ -237,6 +268,7 @@ pub fn run(config: Config) -> Result<(), Box<dyn std::error::Error>> {
         devices: Vec::new(),
         libinput: libinput.clone(),
         pending_rebuild: Vec::new(),
+        dark: false,
         global_stash: HashMap::new(),
     };
     let mut state = Brackhorn::new(display, event_loop.handle(), event_loop.get_signal(), Backend::Udev(data), config);
@@ -307,7 +339,12 @@ pub fn run(config: Config) -> Result<(), Box<dyn std::error::Error>> {
                 let _ = s.compositor.reset_state();
                 s.redraw = RedrawState::Idle;
             }
+            u.dark = false;
+            state.comfort.off = false;
+            for output in &state.outputs { ostate(output).warmth.set(-1.0); }
+            state.somebody_here();
             scan_connectors(state);
+            state.tend_night_light();
             state.queue_redraw_all();
         }
     })?;
@@ -644,6 +681,8 @@ fn connector_connected(state: &mut Brackhorn, connector: connector::Info, crtc: 
         Ok(smithay::backend::drm::VrrSupport::NotSupported) | Err(_)
     );
     st.vrr_capable.set(vrr_capable);
+    st.warm_capable.set(u.drm.get_crtc(crtc).is_ok_and(|c| c.gamma_length() > 1));
+    st.warmth.set(-1.0);
     st.vrr_active.set(false);
 
     let hdr = if hdr_on {
@@ -709,6 +748,7 @@ fn connector_connected(state: &mut Brackhorn, connector: connector::Info, crtc: 
         }
     }
     state.relayout_output(&output);
+    state.tend_night_light();
     state.ui.mark_dirty();
     state.queue_redraw(&output);
 }
@@ -835,8 +875,9 @@ fn render(state: &mut Brackhorn, crtc: crtc::Handle) {
     let output = {
         let Backend::Udev(u) = &mut state.backend else { return };
         let Some(surface) = u.surfaces.get_mut(&crtc) else { return };
-        if !u.session.is_active() {
+        if !u.session.is_active() || u.dark {
             surface.redraw = RedrawState::Idle;
+            surface.redraw_needed = true;
             return;
         }
         if surface.redraw != RedrawState::Queued {

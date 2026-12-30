@@ -93,6 +93,20 @@ impl Backend {
         }
     }
 
+    /// Warmer colors, 0 (none) to 1. False when the screen or its card can't.
+    pub fn set_warmth(&mut self, output: &Output, warm: f32) -> bool {
+        match self { Backend::Udev(u) => u.set_warmth(output, warm), Backend::Winit(_) => false }
+    }
+
+    /// False when there's nothing to turn off (a window on another desktop).
+    pub fn screens_off(&mut self) -> bool {
+        match self { Backend::Udev(u) => u.screens_off(), Backend::Winit(_) => false }
+    }
+
+    pub fn screens_on(&mut self) {
+        if let Backend::Udev(u) = self { u.screens_on(); }
+    }
+
     pub fn rebuild_output(&mut self, output: &Output) {
         if let Backend::Udev(u) = self { u.rebuild_output(output); }
     }

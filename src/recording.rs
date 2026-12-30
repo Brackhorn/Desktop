@@ -55,6 +55,9 @@ pub struct RecordingState {
         smithay::backend::renderer::element::memory::MemoryRenderBuffer,
     )>,
 }
+impl RecordingState {
+    pub fn running(&self) -> bool { self.active.is_some() }
+}
 struct Capture {
     output: Output,
     size: Size<i32, Physical>,

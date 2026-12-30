@@ -6,6 +6,12 @@ use crate::page::{Block, Did, row};
 
 const SCALES: [f64; 5] = [1.0, 1.25, 1.5, 1.75, 2.0];
 const WHITE: (f64, f64) = (80.0, 480.0);
+/// Minutes until the screens go off; 0 is never.
+const OFF: [u64; 9] = [1, 3, 5, 10, 15, 30, 60, 120, 0];
+
+fn minutes(m: u64) -> String {
+    match m { 0 => "Never".into(), 1 => "1 minute".into(), 60 => "1 hour".into(), 120 => "2 hours".into(), m => format!("{m} minutes") }
+}
 const VRR: [&str; 3] = ["auto", "on", "off"];
 
 #[derive(Default)]
@@ -46,7 +52,7 @@ impl Display {
         self.screen.as_deref().and_then(|n| screens.iter().position(|s| s["name"] == n)).unwrap_or(0)
     }
 
-    pub fn blocks(&self, desk: &Value) -> Vec<Block> {
+    pub fn blocks(&self, desk: &Value, cooler: bool) -> Vec<Block> {
         let screens = desk["screens"].as_array().map_or(&[][..], Vec::as_slice);
         let Some(s) = screens.get(self.at(desk)) else { return vec![Block::Card(vec![row("No screen is on", "Plug one in, and it shows up here.").icon("pc")])] };
         if let Some(places) = &self.moving {
@@ -73,6 +79,10 @@ impl Display {
             row("HDR", "Brighter highlights in games and movies").switch("hdr", yes("hdr")).off_unless(yes("hdr_capable"), "This screen can't show HDR."),
             row("Normal brightness while HDR is on", "").slider("white", ((white - WHITE.0) / (WHITE.1 - WHITE.0)) as f32, format!("{white:.0}")).off_unless(yes("hdr"), "Turn HDR on to change this."),
             row("Smooth refresh (VRR)", "The screen follows the game").choice("vrr", ["In games", "Always", "Off"].map(String::from).to_vec(), VRR.iter().position(|v| s["vrr"] == *v)).off_unless(yes("vrr_capable"), "This screen can't do it."),
+        ]), Block::Heading("From Brackhorn".into()), Block::Card(vec![
+            row("Night light", "Warmer colors from sunset to sunrise").switch("night", desk["night_light"].as_bool() == Some(true)).off_unless(screens.iter().any(|s| s["warm_capable"].as_bool() == Some(true)), "This graphics card can't change a screen's colors."),
+            row("Turn the screen off", "After nobody has used the PC for a while").list("screen-off", OFF.iter().map(|m| minutes(*m)).collect(), OFF.iter().position(|m| desk["screen_off"].as_u64() == Some(*m))),
+            row("Cooler screen", "The little screen on your cooler. Apps and the mouse stay off it.").button("cooler", "Choose what it shows").off_unless(cooler, "The Cooler Screen app isn't on this PC. It's in the Store."),
         ])]
     }
 
@@ -96,6 +106,8 @@ impl Display {
             ("hdr", Did::Switched(on)) => Ask::Set("hdr", screen, json!(on)),
             ("white", Did::Slid(v, _)) => Ask::Set("sdr-white", screen, json!((WHITE.0 + *v as f64 * (WHITE.1 - WHITE.0)).round())),
             ("vrr", Did::Chose(i)) => Ask::Set("vrr", screen, json!(VRR[*i])),
+            ("night", Did::Switched(on)) => Ask::Set("night-light", String::new(), json!(on)),
+            ("screen-off", Did::Chose(i)) => Ask::Set("screen-off", String::new(), json!(OFF[*i])),
             ("move", _) => {
                 self.moving = Some(screens.iter().map(|s| { let n = |i: usize| s["rect"][i].as_f64().unwrap_or(0.0) as f32; (name_of(s), n(0), n(1), n(2), n(3)) }).collect());
                 Ask::Nothing
@@ -152,9 +164,9 @@ pub fn example() -> Value {
     json!({ "screens": [
         { "name": "DP-1", "make": "MSI", "model": "MAG 27", "mm": [597, 336], "mode": "2560x1440@179.999", "scale": 1.25, "rect": [0, 0, 2048, 1152],
           "modes": ["2560x1440@179.999", "2560x1440@144.000", "2560x1440@59.951", "1920x1080@120.000", "1920x1080@60.000", "1280x720@60.000"],
-          "hdr_capable": true, "hdr": true, "sdr_white": 203.0, "vrr_capable": true, "vrr": "auto" },
+          "warm_capable": true, "hdr_capable": true, "hdr": true, "sdr_white": 203.0, "vrr_capable": true, "vrr": "auto" },
         { "name": "HDMI-A-1", "make": "TCL", "model": "55R635", "mm": [1210, 680], "mode": "1920x1080@60.000", "scale": 1.0, "rect": [2048, 0, 1920, 1080],
-          "modes": ["1920x1080@60.000"], "hdr_capable": false, "hdr": false, "sdr_white": 203.0, "vrr_capable": false, "vrr": "auto" } ], "trial": null })
+          "modes": ["1920x1080@60.000"], "hdr_capable": false, "hdr": false, "sdr_white": 203.0, "vrr_capable": false, "vrr": "auto" } ], "trial": null, "night_light": false, "screen_off": 15 })
 }
 
 #[cfg(test)]
@@ -191,10 +203,10 @@ mod tests {
     #[test]
     fn what_a_screen_cant_do_says_so() {
         let mut d = Display { screen: Some("HDMI-A-1".into()), moving: None };
-        let blocks = d.blocks(&example());
+        let blocks = d.blocks(&example(), true);
         let off: Vec<String> = blocks.iter().flat_map(|b| if let Block::Card(r) = b { r.clone() } else { vec![] }).filter(|r| r.controls.iter().any(|c| !c.on)).map(|r| { assert!(!r.sub.is_empty(), "{} doesn't say why", r.title); r.title }).collect();
         assert_eq!(off, ["Resolution", "Refresh rate", "HDR", "Normal brightness while HDR is on", "Smooth refresh (VRR)"]);
         d.screen = Some("gone".into());
-        assert!(!d.blocks(&example()).is_empty());
+        assert!(!d.blocks(&example(), true).is_empty());
     }
 }

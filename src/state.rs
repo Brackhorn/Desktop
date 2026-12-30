@@ -138,6 +138,9 @@ pub struct OutputState {
     pub connector: String,
     /// Every resolution and refresh rate the screen has.
     pub modes: RefCell<Vec<smithay::output::Mode>>,
+    /// How warm its colors are now, 0 to 1; below 0: not known (it was just set up).
+    pub warmth: Cell<f32>,
+    pub warm_capable: Cell<bool>,
     pub vrr_mode: Cell<VrrMode>,
     pub vrr_capable: Cell<bool>,
     pub vrr_active: Cell<bool>,
@@ -159,6 +162,8 @@ impl OutputState {
         Self {
             connector: connector.to_string(),
             modes: RefCell::new(Vec::new()),
+            warmth: Cell::new(-1.0),
+            warm_capable: Cell::new(false),
             vrr_mode: Cell::new(display.vrr),
             vrr_capable: Cell::new(false),
             vrr_active: Cell::new(false),
@@ -247,6 +252,7 @@ pub struct Brackhorn {
     pub recording: crate::recording::RecordingState,
     pub capture: crate::capture::CaptureState,
     pub desk_link: crate::desk_link::DeskLink,
+    pub comfort: crate::comfort::Comfort,
     pub cursor: CursorManager,
     pub dnd_icon: Option<WlSurface>,
     /// The login screen, when running as the greetd greeter.
@@ -443,6 +449,7 @@ impl Brackhorn {
             recording: crate::recording::RecordingState::default(),
             capture,
             desk_link: Default::default(),
+            comfort: Default::default(),
             cursor,
             dnd_icon: None,
             greeter: None,
