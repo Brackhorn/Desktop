@@ -626,7 +626,7 @@ impl Ui {
                 l.element(renderer, output.loc, scale, alpha, (rect.loc - l.rect.loc).to_f64() + Point::from((dx, rise)))
             }) { out.push(e); }
         }
-        out.push(solid(&mut self.scrim, output, scale, Color::rgba(0.0, 0.0, 0.0, 0.32 * alpha)));
+        out.push(solid(&mut self.scrim, output, scale, Color::rgba(0.0, 0.0, 0.0, if g.lock { 0.74 } else { 0.32 } * alpha)));
     }
 
     #[allow(clippy::too_many_arguments)]

@@ -238,9 +238,17 @@ pub fn discover() -> Vec<App> {
 // Native entries have canonical ids and built-in launch handling. Installed
 // .desktop files register those same apps for other desktops, not extra menu
 // entries inside Brackhorn. Keep the built-in metadata and merge by identity.
+/// Brackhorn OS's older apps carry this in front of their ids. One that does what a built-in app does isn't shown twice;
+/// Settings is, until every page of the older one is in the built-in one.
+const OLDER: &str = "hearth-";
+
+fn is_older_twin(app: &App, native: &App) -> bool {
+    app.id.starts_with(OLDER) && native.id != "brackhorn-settings" && app.name.eq_ignore_ascii_case(&native.name)
+}
+
 fn merge_builtin(apps: &mut Vec<App>) {
     let native = builtin();
-    apps.retain(|app| !native.iter().any(|builtin| builtin.id == app.id));
+    apps.retain(|app| !native.iter().any(|builtin| builtin.id == app.id || is_older_twin(app, builtin)));
     apps.extend(native);
 }
 
@@ -270,6 +278,25 @@ mod tests {
         }
         assert_eq!(apps.iter().filter(|a| a.id == "firefox").count(), 1);
         assert_eq!(apps.len(), builtin().len() + 1);
+    }
+}
+
+#[cfg(test)]
+mod twin_tests {
+    use super::*;
+
+    #[test]
+    fn an_older_app_that_does_the_same_is_not_shown_twice() {
+        let native = builtin();
+        let like = |id: &str, name: &str| App { id: id.into(), name: name.into(), exec: id.into(), ..native[0].clone() };
+        let mut apps = vec![like("hearth-calculator", "Calculator"), like("hearth-settings", "Settings"),
+            like("hearth-forge", "Forge"), like("org.gnome.Calculator", "Calculator")];
+        merge_builtin(&mut apps);
+        let has = |id: &str| apps.iter().any(|a| a.id == id);
+        assert!(!has("hearth-calculator"), "ours twice");
+        assert!(has("hearth-settings") && has("hearth-forge"), "nothing else may go");
+        assert!(has("org.gnome.Calculator"), "an app the person installed stays");
+        assert!(has("brackhorn-calculator"));
     }
 }
 
