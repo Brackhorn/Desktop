@@ -575,6 +575,7 @@ impl Viewer {
                 all.push(Button { primary, ..button(x, 10.0, wide(label), hit, label) });
                 x -= 6.0;
             }
+            self.panel_buttons(w, false, &mut all);
             return all;
         }
         let photo = matches!(self.doc, Doc::Image(..));
@@ -602,9 +603,17 @@ impl Viewer {
             all.push(Button { on, can, ..button(x, if two { BAR_H } else { 10.0 }, wide(label), hit, label) });
             x += wide(label) + 4.0;
         }
+        self.panel_buttons(w, true, &mut all);
+        all
+    }
+
+    /// What's in the panel at the right while a photo is changed.
+    fn panel_buttons(&self, w: f32, answers: bool, all: &mut Vec<Button>) {
+        let wide = |label: &str| Canvas::text_width(&self.fonts, label, 13.0, Weight::Medium) + 26.0;
+        let button = |x: f32, y: f32, w: f32, hit: Hit, label: &'static str| Button { x, y, w, h: 32.0, hit, label, on: false, can: true, primary: false };
         if let Some(e) = &self.editing {
             let (left, top) = (w - PANEL + 23.0, self.bar_h(w) - e.scroll);
-            let ready = e.photo.is_some() && !e.busy;
+            let ready = answers && e.photo.is_some() && !e.busy;
             let each = 285.0 / 4.0;
             for (i, (label, _)) in SHAPES.iter().enumerate() { all.push(Button { h: 37.0, on: e.shape == i, can: ready, ..button(left + i as f32 * each, top + 52.0, each, Hit::Shape(i), label) }); }
             let mut x = left;
@@ -620,7 +629,6 @@ impl Viewer {
             all.push(Button { h: 37.0, can: ready && self.changed() && self.path().is_some_and(|p| writes(p)), primary: true, ..button(left + w1 + 8.0, y, wide("Save") + 12.0, Hit::Save, "Save") });
             all.push(Button { h: 37.0, can: ready && self.changed(), ..button(left, y + 45.0, wide("Start over") + 12.0, Hit::StartOver, "Start over") });
         }
-        all
     }
 
     fn hit(&self, x: f32, y: f32, ctx: &Ctx<Self>) -> Option<Hit> {
