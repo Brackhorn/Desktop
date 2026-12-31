@@ -32,6 +32,7 @@ mod screenshot;
 mod capture;
 mod comfort;
 mod desk_link;
+mod longpage;
 mod recording;
 mod resize_test;
 mod snap_test;

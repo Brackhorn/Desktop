@@ -12,6 +12,7 @@ pub struct Config {
     pub input: Input,
     pub apps: Apps,
     pub comfort: Comfort,
+    pub recorder: Recorder,
     pub bar: Bar,
     /// Shortcuts the person changed: what it does, and its keys (`super+shift+h`).
     pub shortcuts: BTreeMap<String, String>,
@@ -156,6 +157,18 @@ pub struct Bar {
     pub edge: Edge,
     /// Away until the pointer goes to that side of the screen.
     pub hide: bool,
+}
+
+/// Keeping the last while of what was on the screen, to save when something happened.
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(default)]
+pub struct Recorder {
+    pub replay: bool,
+    pub replay_seconds: u32,
+}
+
+impl Default for Recorder {
+    fn default() -> Self { Self { replay: false, replay_seconds: 60 } }
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]

@@ -174,6 +174,8 @@ impl Brackhorn {
                 }
                 (self.config.input.keyboard_layout, self.config.input.keyboard_variant) = (layout.into(), variant.into());
             }
+            "replay" => { self.config.recorder.replay = on!(); self.tend_replay(); }
+            "replay-seconds" => { self.config.recorder.replay_seconds = number!().round().clamp(15.0, 900.0) as u32; self.replay_again(); }
             "shortcut" => {
                 self.desk_link.listen_for(words);
                 save = false;
@@ -208,6 +210,7 @@ impl Brackhorn {
             "look": { "is": if a.by_the_sun { "sun" } else if a.dark { "dark" } else { "light" }, "accent": a.accent, "wallpaper": a.wallpaper, "see_through": a.see_through.min(60),
                 "movement": if !a.animations { "none" } else if a.less_motion { "less" } else { "normal" } },
             "bar": { "edge": self.config.bar.edge, "hide": self.config.bar.hide },
+            "replay": { "on": self.config.recorder.replay, "seconds": self.config.recorder.replay_seconds, "runs": self.recording.replays() },
             "input": { "speed": i.pointer_accel, "faster": i.accel_profile == "adaptive", "scroll": crate::input::scroll_speed(i.scroll_speed), "left_handed": i.left_handed,
                 "size": self.cursor.size, "touchpad": self.backend.touchpad(), "tap": i.tap_to_click, "natural": i.natural_scroll,
                 "layout": if layout.is_empty() { "us".into() } else { layout }, "variant": i.keyboard_variant, "repeat": i.repeat_rate },

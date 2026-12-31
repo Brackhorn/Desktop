@@ -98,6 +98,8 @@ pub enum Action {
     ScreenshotArea,
     ScreenshotWindow,
     StopRecording,
+    /// The last while, as a video.
+    SaveReplay,
     PowerMenu,
     Settings,
     Lock,
@@ -579,6 +581,7 @@ impl Brackhorn {
             Action::Keyboard => self.osk_toggle(),
             Action::Magnify(by) => self.magnifier_zoom(by),
             Action::StopRecording => self.stop_recording(),
+            Action::SaveReplay => self.save_replay(),
             Action::Screenshot => {
                 let output = self.output_under(self.pointer.current_location());
                 if let Some(output) = output {
@@ -888,7 +891,7 @@ impl Brackhorn {
         Under::Nothing
     }
 
-    fn window_surface_under(&self, window: &Window, pos: Point<f64, Logical>) -> Option<Under> {
+    pub(crate) fn window_surface_under(&self, window: &Window, pos: Point<f64, Logical>) -> Option<Under> {
         let loc = self.space().element_location(window)?;
         let render_loc = loc - window.geometry().loc;
         let (surface, surface_loc) = window.surface_under(pos - render_loc.to_f64(), WindowSurfaceType::ALL)?;

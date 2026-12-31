@@ -343,6 +343,10 @@ pub(crate) fn screenshot_pixel_rect(area: Rectangle<i32, Logical>, output: Recta
 }
 
 pub fn screenshot_region_to(state: &mut Brackhorn, area: Rectangle<i32, Logical>, path: &std::path::Path) -> Result<(), String> {
+    region_image(state, area)?.save(path).map_err(|e| e.to_string())
+}
+
+pub fn region_image(state: &mut Brackhorn, area: Rectangle<i32, Logical>) -> Result<image::RgbaImage, String> {
     let outputs: Vec<_> = state.outputs.iter().filter_map(|o| {
         let geo = state.output_geometry(o)?;
         let intersection = area.intersection(geo)?;
@@ -354,7 +358,7 @@ pub fn screenshot_region_to(state: &mut Brackhorn, area: Rectangle<i32, Logical>
         let (output, geo, _) = &outputs[0];
         let img = screenshot_image(state, output)?;
         let (x, y, w, h) = screenshot_pixel_rect(area, *geo, output.current_scale().fractional_scale(), img.dimensions()).ok_or("empty selection")?;
-        return image::imageops::crop_imm(&img, x, y, w, h).to_image().save(path).map_err(|e| e.to_string());
+        return Ok(image::imageops::crop_imm(&img, x, y, w, h).to_image());
     }
     // A selection spanning outputs uses the highest output scale; lower DPI
     // portions are resampled, and gaps between outputs remain black.
@@ -374,12 +378,18 @@ pub fn screenshot_region_to(state: &mut Brackhorn, area: Rectangle<i32, Logical>
         let crop = image::imageops::resize(&crop, right - left, bottom - top, image::imageops::FilterType::Triangle);
         image::imageops::replace(&mut result, &crop, i64::from(left), i64::from(top));
     }
-    result.save(path).map_err(|e| e.to_string())
+    Ok(result)
 }
 
 /// Render only the chosen window and its server decoration. This captures
 /// unoccluded content even when another window overlaps it, without raising it.
 pub fn screenshot_window_to(state: &mut Brackhorn, window: &smithay::desktop::Window, path: &std::path::Path) -> Result<(), String> {
+    let (elements, size, scale) = window_scene(state, window)?;
+    screenshot_elements(state.backend.renderer(), size, scale, &elements)?.save(path).map_err(|e| e.to_string())
+}
+
+/// A window and its title bar alone, to be drawn from the corner on, and how big that is.
+pub fn window_scene(state: &mut Brackhorn, window: &smithay::desktop::Window) -> Result<(Vec<crate::render::BrackhornElement>, Size<i32, Physical>, f64), String> {
     let frame = state.frame_rect(window).ok_or("window is no longer mapped")?;
     let output = state.output_for_window(window).ok_or("window has no display")?;
     let scale = Scale::from(output.current_scale().fractional_scale());
@@ -403,7 +413,7 @@ pub fn screenshot_window_to(state: &mut Brackhorn, window: &smithay::desktop::Wi
     let from = elements.len();
     crate::render::window_elements(renderer, window, render_loc, scale, 1.0, None, clip, &mut elements);
     crate::render::lift_strip(&mut elements, from, 0, crate::render::strip_id(window).as_ref());
-    screenshot_elements(renderer, size, scale.x, &elements)?.save(path).map_err(|e| e.to_string())
+    Ok((elements, size, scale.x))
 }
 
 fn dirs_pictures() -> PathBuf {

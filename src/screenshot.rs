@@ -20,11 +20,20 @@ pub struct ScreenshotState {
     // release (or a held selection button) to the window underneath.
     buttons: Vec<u32>,
     toolbar_cache: Option<(String, smithay::backend::renderer::element::memory::MemoryRenderBuffer)>,
+    long: Option<Long>,
 }
+
+/// A page being pictured bit by bit.
+struct Long { path: PathBuf, area: Rectangle<i32, Logical>, shots: Vec<image::RgbaImage> }
+
+/// What the choosing is for.
+#[derive(Clone, Copy, PartialEq)]
+enum For { Picture, LongPage, Telling }
 
 struct Selection {
     path: PathBuf,
     window_mode: bool,
+    what_for: For,
     anchor: Option<Point<f64, Logical>>,
     pointer: Point<f64, Logical>,
     window: Option<Window>,
@@ -99,7 +108,7 @@ pub fn drag_rect(a: Point<f64, Logical>, b: Point<f64, Logical>) -> Option<Recta
 }
 
 impl Brackhorn {
-    pub fn screenshot_active(&self) -> bool { self.screenshot.selection.is_some() }
+    pub fn screenshot_active(&self) -> bool { self.screenshot.selection.is_some() || self.screenshot.long.is_some() }
 
     fn screenshot_window_at(&self, pos: Point<f64, Logical>) -> Option<Window> {
         self.space().elements().rev().find(|w| {
@@ -110,7 +119,7 @@ impl Brackhorn {
 
     pub fn start_screenshot(&mut self, path: &Path, mode: &str) -> Result<(), String> {
         if !path.is_absolute() || path.file_name().is_none() { return Err("an absolute image path is required".into()); }
-        if !matches!(mode, "full" | "selection" | "window") { return Err("unknown screenshot mode".into()); }
+        if !matches!(mode, "full" | "selection" | "window" | "long" | "tell-selection" | "tell-window") { return Err("unknown screenshot mode".into()); }
         if self.locked || self.greeter.is_some() || self.auth.is_some() { return Err("screenshot unavailable while the session is locked or authenticating".into()); }
         if self.screenshot_active() || self.pointer.is_grabbed() { return Err("finish the current selection or pointer operation first".into()); }
         if let Some(parent) = path.parent() { std::fs::create_dir_all(parent).map_err(|e| e.to_string())?; }
@@ -126,7 +135,7 @@ impl Brackhorn {
         self.super_tap = false;
         let toolbar_output = self.output_under(pointer).ok_or("no display available")?;
         self.screenshot.toolbar_cache = None;
-        self.screenshot.selection = Some(Selection { path: path.into(), window_mode: mode == "window", anchor: None, pointer, window,
+        self.screenshot.selection = Some(Selection { path: path.into(), window_mode: mode.ends_with("window"), what_for: match mode { "long" => For::LongPage, "tell-selection" | "tell-window" => For::Telling, _ => For::Picture }, anchor: None, pointer, window,
             chosen: false, area: None, edit: None, toolbar_output, toolbar_press: None });
         self.pointer_hidden_until_motion = false;
         self.screenshot_motion(pointer, InputTime::now());
@@ -136,6 +145,8 @@ impl Brackhorn {
     }
 
     pub fn cancel_screenshot(&mut self) {
+        // (what there is of a long page is kept)
+        if self.screenshot.long.is_some() { return self.long_page_done(); }
         if let Some(selection) = self.screenshot.selection.take() {
             report(&selection.path, "cancelled");
             self.cursor_status = CursorImageStatus::default_named();
@@ -157,6 +168,19 @@ impl Brackhorn {
         }
         if !selection.chosen { return; }
         let selection = self.screenshot.selection.take().unwrap();
+        self.cursor_status = CursorImageStatus::default_named();
+        self.queue_redraw_all();
+        match selection.what_for {
+            For::Telling => {
+                let window = selection.window.as_ref().filter(|_| selection.window_mode);
+                let rect = window.and_then(|w| self.frame_rect(w)).or(selection.area);
+                let Some(r) = rect else { return report(&selection.path, "error\nThe window isn't there any more") };
+                let (id, title) = window.map(|w| (w.id().to_string(), crate::handlers::xdg::window_title(w).replace('\n', " "))).unwrap_or_default();
+                return report(&selection.path, &format!("told\n{} {} {} {}\n{id}\n{title}", r.loc.x, r.loc.y, r.size.w, r.size.h));
+            }
+            For::LongPage => if let Some(area) = selection.area { return self.long_page(selection.path, area); },
+            For::Picture => {}
+        }
         let result = if selection.window_mode {
             selection.window.as_ref().ok_or_else(|| "The selected window is no longer available".to_owned())
                 .and_then(|window| crate::backend::screenshot_window_to(self, window, &selection.path))
@@ -170,6 +194,46 @@ impl Brackhorn {
         }
         self.cursor_status = CursorImageStatus::default_named();
         self.queue_redraw_all();
+    }
+
+    /// Goes down the page: a picture, a scroll, and again until nothing moves any more.
+    fn long_page(&mut self, path: PathBuf, area: Rectangle<i32, Logical>) {
+        use smithay::{backend::input::{Axis, AxisSource}, input::pointer::AxisFrame, reexports::calloop::timer::{TimeoutAction, Timer}};
+        self.screenshot.long = Some(Long { path, area, shots: Vec::new() });
+        let middle = area.loc.to_f64() + Point::from((area.size.w as f64 / 2.0, area.size.h as f64 / 2.0));
+        let step = std::time::Duration::from_millis(420);
+        let _ = self.loop_handle.insert_source(Timer::from_duration(std::time::Duration::from_millis(80)), move |_, _, state| {
+            if state.screenshot.long.is_none() { return TimeoutAction::Drop; }
+            let shot = crate::backend::region_image(state, area);
+            let Some(long) = state.screenshot.long.as_mut() else { return TimeoutAction::Drop };
+            let more = match shot {
+                Ok(img) if long.shots.last().is_some_and(|l| crate::longpage::same(l, &img)) => false,
+                Ok(img) => { long.shots.push(img); long.shots.len() < crate::longpage::MOST }
+                Err(_) => false,
+            };
+            if !more { state.long_page_done(); return TimeoutAction::Drop; }
+            // The wheel goes to what's in the middle of it, wherever the pointer was left.
+            let (pointer, time) = (state.pointer.clone(), InputTime::now());
+            let under = state.screenshot_window_at(middle).and_then(|w| match state.window_surface_under(&w, middle) { Some(crate::input::Under::Surface(t, l)) => Some((t, l)), _ => None });
+            pointer.motion(state, under, &MotionEvent { location: middle, serial: SERIAL_COUNTER.next_serial(), time });
+            pointer.frame(state);
+            let by = (area.size.h as f64 * 0.55).clamp(30.0, 600.0);
+            pointer.axis(state, AxisFrame::new(time).source(AxisSource::Finger).value(Axis::Vertical, by));
+            pointer.frame(state);
+            pointer.axis(state, AxisFrame::new(time).source(AxisSource::Finger).stop(Axis::Vertical));
+            pointer.frame(state);
+            state.queue_redraw_all();
+            TimeoutAction::ToDuration(step)
+        });
+    }
+
+    fn long_page_done(&mut self) {
+        let Some(long) = self.screenshot.long.take() else { return };
+        self.queue_redraw_all();
+        std::thread::spawn(move || {
+            let done = crate::longpage::join(&long.shots).ok_or("nothing was pictured".to_string()).and_then(|i| i.save(&long.path).map_err(|e| e.to_string()));
+            report(&long.path, &match done { Ok(()) => "saved".to_string(), Err(e) => format!("error\n{e}") });
+        });
     }
 
     pub fn screenshot_key(&mut self, raw: u32, sym: Keysym, key_state: KeyState) -> bool {
@@ -198,7 +262,7 @@ impl Brackhorn {
 
     /// Route motion here before client pointer constraints and resize hit tests.
     pub fn screenshot_motion(&mut self, pos: Point<f64, Logical>, time: InputTime) -> bool {
-        if !self.screenshot_active() { return false; }
+        if self.screenshot.selection.is_none() { return self.screenshot.long.is_some(); }
         if self.locked || self.greeter.is_some() || self.auth.is_some() {
             self.cancel_screenshot();
             return false;
@@ -232,7 +296,7 @@ impl Brackhorn {
     pub fn screenshot_button(&mut self, button: u32, state: ButtonState) -> bool {
         let swallowed = self.screenshot.buttons.contains(&button);
         if state == ButtonState::Released { self.screenshot.buttons.retain(|b| *b != button); }
-        if !self.screenshot_active() { return swallowed; }
+        if self.screenshot.selection.is_none() { return swallowed || self.screenshot.long.is_some(); }
         if state == ButtonState::Pressed && !swallowed { self.screenshot.buttons.push(button); }
         if self.locked || self.greeter.is_some() || self.auth.is_some() {
             self.cancel_screenshot();
@@ -363,7 +427,7 @@ impl Brackhorn {
             { canvas.rounded_rect(0.0, 0.0, bar.size.w as f32, bar.size.h as f32, 18.0, palette.surface_container_high); canvas.rounded_rect_outline(0.0, 0.0, bar.size.w as f32, bar.size.h as f32, 18.0, 1.0, palette.outline_variant) };
             canvas.rounded_rect_outline(0.0, 0.0, bar.size.w as f32, bar.size.h as f32, 18.0, 1.0, palette.outline);
             canvas.text(&self.ui.fonts, &label, bar.size.w as f32 / 2.0, 25.0, 14.0, Weight::Medium, Align::Center, palette.on_surface);
-            for (action, text) in [(CaptureAction::Cancel, "Cancel · Esc"), (CaptureAction::Redraw, "Reselect · R"), (CaptureAction::Capture, "Capture · Enter")] {
+            for (action, text) in [(CaptureAction::Cancel, "Cancel · Esc"), (CaptureAction::Redraw, "Reselect · R"), (CaptureAction::Capture, if selection.what_for == For::Telling { "Choose it · Enter" } else { "Capture · Enter" })] {
                 let button = toolbar_button(bar, action);
                 let (x, y, w, h) = ((button.loc.x - bar.loc.x) as f32, (button.loc.y - bar.loc.y) as f32, button.size.w as f32, button.size.h as f32);
                 let enabled = action != CaptureAction::Capture || ready;
