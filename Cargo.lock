@@ -1696,6 +1696,7 @@ dependencies = [
  "md-5",
  "png 0.18.1",
  "resvg",
+ "sha2",
  "smithay-client-toolkit",
  "tiny-skia 0.12.0",
  "zip",

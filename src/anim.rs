@@ -400,7 +400,9 @@ impl Brackhorn {
             window.geometry().size.to_f64().to_physical(scale).to_i32_round(),
         );
         let clip = crate::render::window_clip(window, content, self.theme.radius, scale, phys.h);
+        let from = elements.len();
         crate::render::window_elements(renderer, window, render_loc, scale, 1.0, None, clip, &mut elements);
+        crate::render::lift_strip(&mut elements, from, 0, crate::render::strip_id(window).as_ref());
         let buffer_size = phys.to_logical(1).to_buffer(1, Transform::Normal);
         let mut texture: GlesTexture = renderer.create_buffer(Fourcc::Abgr8888, buffer_size).ok()?;
         {

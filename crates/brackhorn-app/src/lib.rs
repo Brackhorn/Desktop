@@ -12,6 +12,7 @@ use std::{
 
 mod editor;
 mod scale;
+pub mod tabs;
 pub use editor::Editor;
 pub use scale::{FractionalScaleData, FractionalScaleHandler, SurfaceScale};
 pub use brackhorn_ui::{

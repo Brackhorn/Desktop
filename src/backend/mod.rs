@@ -400,7 +400,9 @@ pub fn screenshot_window_to(state: &mut Brackhorn, window: &smithay::desktop::Wi
     }
     let content = Rectangle::new(Point::<i32, Logical>::from((0, bar_h)).to_f64().to_physical(scale).to_i32_round(), window.geometry().size.to_f64().to_physical(scale).to_i32_round());
     let clip = crate::render::window_clip(window, content, state.theme.radius, scale, size.h);
+    let from = elements.len();
     crate::render::window_elements(renderer, window, render_loc, scale, 1.0, None, clip, &mut elements);
+    crate::render::lift_strip(&mut elements, from, 0, crate::render::strip_id(window).as_ref());
     screenshot_elements(renderer, size, scale.x, &elements)?.save(path).map_err(|e| e.to_string())
 }
 

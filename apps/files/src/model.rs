@@ -24,8 +24,9 @@ pub struct Entry {
     pub hidden: bool,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum SortBy {
+    #[default]
     Name,
     Modified,
     Size,
@@ -472,6 +473,47 @@ pub fn chosen_default(apps: &[AppEntry], mime: &str) -> Option<AppEntry> {
         .find_map(|id| apps.iter().find(|a| &a.id == id).cloned())
 }
 
+/// Makes `id` what opens `mime` from now on, in the list every program follows. The rest of the list stays as it is.
+pub fn set_default(mime: &str, id: &str) -> std::io::Result<()> {
+    let config = std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from).unwrap_or_else(|| home().join(".config"));
+    let file = config.join("mimeapps.list");
+    let before = match std::fs::read_to_string(&file) {
+        Ok(t) => t,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => String::new(),
+        // (one that can't be read is never written over)
+        Err(e) => return Err(e),
+    };
+    std::fs::create_dir_all(&config)?;
+    let temp = config.join(format!(".mimeapps-{}.tmp", std::process::id()));
+    std::fs::write(&temp, with_default(&before, mime, id))?;
+    std::fs::rename(&temp, &file)
+}
+
+fn with_default(text: &str, mime: &str, id: &str) -> String {
+    const SECTION: &str = "[Default Applications]";
+    let line = format!("{mime}={id};");
+    let mut out: Vec<String> = Vec::new();
+    let (mut inside, mut done) = (false, false);
+    for l in text.lines() {
+        let t = l.trim();
+        if t.starts_with('[') {
+            inside = t == SECTION;
+            out.push(l.into());
+            if inside && !done {
+                out.push(line.clone());
+                done = true;
+            }
+        } else if !(inside && t.split_once('=').is_some_and(|(k, _)| k.trim() == mime)) {
+            out.push(l.into());
+        }
+    }
+    if !done {
+        if !out.is_empty() { out.push(String::new()); }
+        out.extend([SECTION.into(), line]);
+    }
+    out.join("\n") + "\n"
+}
+
 /// Apps that can open `mime`, the user's default first.
 pub fn apps_for(apps: &[AppEntry], mime: &str) -> Vec<AppEntry> {
     let defaults = associations(&["[Default Applications]", "[Added Associations]"]);
@@ -569,6 +611,13 @@ mod trash_tests {
     }
     impl Drop for Fixture {
         fn drop(&mut self) { fs::remove_dir_all(&self.0).unwrap(); }
+    }
+
+    #[test]
+    fn a_default_is_put_in_its_place_and_the_rest_stays() {
+        let before = "# mine\n[Added Associations]\nimage/png=x.desktop;\n[Default Applications]\nimage/png=old.desktop;\ntext/plain=n.desktop;\n";
+        assert_eq!(with_default(before, "image/png", "new.desktop"), "# mine\n[Added Associations]\nimage/png=x.desktop;\n[Default Applications]\nimage/png=new.desktop;\ntext/plain=n.desktop;\n");
+        assert_eq!(with_default("", "a/b", "c.desktop"), "[Default Applications]\na/b=c.desktop;\n");
     }
 
     #[test]

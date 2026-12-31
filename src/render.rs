@@ -154,9 +154,40 @@ pub fn window_clip(
     })
 }
 
-/// Ids of the surfaces making up a window's popups, which are never clipped.
+/// Where an app with tabs draws them: a subsurface that begins exactly a title bar's height above its window. It's shown on the
+/// title bar, and only what the app says takes clicks (the tabs) goes to it; the rest is still the title bar.
+pub fn title_strip(window: &Window) -> Option<smithay::reexports::wayland_server::protocol::wl_surface::WlSurface> {
+    if crate::shell::titlebar_height(window) == 0 {
+        return None;
+    }
+    smithay::wayland::compositor::get_children(window.toplevel()?.wl_surface()).into_iter().find(|child| {
+        smithay::wayland::compositor::with_states(child, |states| {
+            states.cached_state.get::<smithay::wayland::compositor::SubsurfaceCachedState>().current().location.y == -crate::shell::TITLEBAR
+        })
+    })
+}
+
+/// Puts what was pushed for `strip` since `from` before `to`, where the title bar is.
+pub fn lift_strip(out: &mut Vec<BrackhornElement>, from: usize, to: usize, strip: Option<&smithay::backend::renderer::element::Id>) {
+    use smithay::backend::renderer::element::Element;
+    let Some(id) = strip else { return };
+    let mut at = to;
+    for i in from..out.len() {
+        if out[i].id() == id {
+            let e = out.remove(i);
+            out.insert(at, e);
+            at += 1;
+        }
+    }
+}
+
+pub fn strip_id(window: &Window) -> Option<smithay::backend::renderer::element::Id> {
+    title_strip(window).map(|s| smithay::backend::renderer::element::Id::from_wayland_resource(&s))
+}
+
+/// Ids of the surfaces making up a window's popups, and of what it draws in its title bar, which are never clipped.
 fn popup_ids(window: &Window) -> Vec<smithay::backend::renderer::element::Id> {
-    let mut ids = Vec::new();
+    let mut ids: Vec<_> = strip_id(window).into_iter().collect();
     if let Some(toplevel) = window.toplevel() {
         for (popup, _) in smithay::desktop::PopupManager::popups_for_surface(toplevel.wl_surface()) {
             smithay::wayland::compositor::with_surface_tree_downward(
@@ -436,6 +467,7 @@ fn output_elements_inner(state: &mut Brackhorn, output: &Output, capture: bool) 
                 let r = if st.ssd.get() { radius } else { 0.0 };
                 win.extend(state.ui.window_outline_elements(renderer, window.id(), frame, r, scale.x, alpha));
             }
+            let bar_at = win.len();
             if st.ssd.get() {
                 let bar_w = crate::shell::titlebar_width(window, Rectangle::new(loc, geo.size), work_area);
                 let frame = Rectangle::new(
@@ -464,7 +496,9 @@ fn output_elements_inner(state: &mut Brackhorn, output: &Output, capture: bool) 
             );
             let target_h = output_geo.size.to_f64().to_physical(scale).to_i32_round::<i32>().h;
             let clip = window_clip(window, content, radius, scale, target_h);
+            let from = win.len();
             window_elements(renderer, window, rel(render_loc, origin, scale), scale, alpha, hdr, clip, &mut win);
+            lift_strip(&mut win, from, bar_at, strip_id(window).as_ref());
             if st.ssd.get() {
                 // Behind the client: fills a fractional-scale gap under the title bar.
                 if let Some(e) = state.ui.titlebar_seam_element(window.id(), loc + shift - origin, geo.size.w, scale.x, alpha) {

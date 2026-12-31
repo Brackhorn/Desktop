@@ -1,11 +1,15 @@
 //! Brackhorn Files: a fast file manager with thumbnails for nearly every media type.
 
+mod drag;
+mod jobs;
 mod kind;
 mod model;
+mod panes;
 mod preferences;
 mod thumbs;
 mod ui;
 mod undo;
+mod windows;
 
 use std::{
     collections::{BTreeSet, HashMap, HashSet},
@@ -17,6 +21,7 @@ use std::{
     time::{Duration, Instant},
 };
 
+use brackhorn_app::tabs::{TabHit, Tabs, TitleStrip};
 use brackhorn_ui::{
     canvas::{Canvas, Fonts, Symbol},
     palette::AppPalette,
@@ -61,14 +66,18 @@ use smithay_client_toolkit::{
         },
     },
     shm::{Shm, ShmHandler, slot::SlotPool},
+    subcompositor::SubcompositorState,
 };
 use tiny_skia::Pixmap;
 
 use crate::{
     kind::Kind,
     model::{AppEntry, Entry, SortBy},
-    thumbs::{Job, ThumbResult, Thumbnailer, bucket},
-    ui::{Edit, Field, Hit, Menu, SideItem, View, ViewMode},
+    thumbs::{Job as ThumbJob, ThumbResult, Thumbnailer, bucket},
+    drag::{Drag, Hold},
+    jobs::{Job, Waiting},
+    panes::Tab,
+    ui::{Edit, Field, Hit, Menu, MenuItem, More, SideItem, View, ViewMode},
     undo::{Done, History},
 };
 
@@ -98,6 +107,12 @@ pub enum MenuCmd {
     Pin(PathBuf),
     Unpin(PathBuf),
     Eject(PathBuf),
+    NewTab(Vec<PathBuf>),
+    Beside(PathBuf),
+    RenameMany,
+    Properties,
+    /// Opens what's in it, beside it.
+    More,
 }
 
 /// A box being drawn with the mouse: where it began in the folder (scrolling doesn't move it), and what was chosen before it.
@@ -170,6 +185,21 @@ struct App {
     busy: bool,
     mounts: String,
     room: String,
+    /// Every tab; the folder in use is away from its own, in here.
+    tabs: Vec<Tab>,
+    tab: usize,
+    closed: Vec<PathBuf>,
+    strip: Option<TitleStrip>,
+    over_tabs: bool,
+    tab_hover: Option<TabHit>,
+    hover_other: Option<Hit>,
+    side_scroll: f32,
+    hold: Option<Hold>,
+    drag: Option<Drag>,
+    drop: Option<Hit>,
+    drop_other: Option<Hit>,
+    job: Option<Job>,
+    waiting: Waiting,
 }
 
 impl App {
@@ -196,21 +226,40 @@ impl App {
             path_selected: self.path_selected,
             menu: self.menu.as_ref(),
             status: &self.status,
-            room: &self.room,
-            band: self.band_rect(),
+            more: More {
+                room: &self.room,
+                band: self.band_rect(),
+                pane: self.pane(),
+                side_scroll: self.side_scroll,
+                can_undo: self.history.can(false),
+                can_redo: self.history.can(true),
+                drop: self.drop.as_ref(),
+            },
         }
     }
 
     /// The box in the window, once it's more than a click's tremble, kept to the files' own place.
     fn band_rect(&self) -> Option<(f32, f32, f32, f32)> {
         let b = self.band.as_ref().filter(|b| b.drawn)?;
+        let (left, right) = self.pane_x();
         let (top, bottom) = (ui::TOOLBAR_H, self.height as f32 - ui::STATUS_H);
         let (px, py) = (self.pointer_pos.0 as f32, self.pointer_pos.1 as f32);
-        let (x0, x1) = (b.x.min(px).max(ui::SIDEBAR_W), b.x.max(px).min(self.width as f32));
+        let (x0, x1) = (b.x.min(px).max(left), b.x.max(px).min(right));
         let start = b.y - self.scroll;
         let (y0, y1) = (start.min(py), start.max(py));
         // (what it touches goes by all of it; what's drawn ends at the edges anyway)
         Some((x0, y0.max(top - 20_000.0), (x1 - x0).max(0.0), (y1.min(bottom + 20_000.0) - y0).max(0.0)))
+    }
+
+    /// From where to where the folder in use is (without [`App::view`], which asks for the box itself).
+    fn pane_x(&self) -> (f32, f32) {
+        let (left, right) = (ui::SIDEBAR_W, self.width as f32);
+        let middle = left + ((right - left) / 2.0).floor();
+        match self.pane() {
+            None => (left, right),
+            Some(p) if p.right => (middle, right),
+            Some(_) => (left, middle - 1.0),
+        }
     }
 
     /// The pointer moved while the button is down, or the folder scrolled under it.
@@ -338,14 +387,14 @@ impl App {
 
     fn side_menu(&mut self, i: usize, x: f32, y: f32) {
         let path = self.side[i].path.clone();
-        let mut items = vec![("Open".to_string(), MenuCmd::Go(path.clone()))];
+        let mut items = vec![("Open".to_string(), MenuCmd::Go(path.clone())), ("Open in a new tab".into(), MenuCmd::NewTab(vec![path.clone()])), ("Open on the other side".into(), MenuCmd::Beside(path.clone()))];
         if preferences::load_pinned(&preferences::pinned_path()).contains(&path) {
             items.push(("Unpin".into(), MenuCmd::Unpin(path.clone())));
         }
         if model::drives_in(&self.mounts).iter().any(|(_, p, _)| *p == path) {
             items.push(("Eject".into(), MenuCmd::Eject(path)));
         }
-        self.menu = Some(Menu { x, y, items });
+        self.menu = Some(Menu::new(x, y, items));
         self.dirty = true;
     }
 
@@ -446,8 +495,7 @@ impl App {
         self.scroll = 0.0;
         self.edit = None;
         self.menu = None;
-        let title = self.cwd.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "File System".into());
-        self.window.set_title(format!("{title} — Files"));
+        self.retitle();
         self.reload();
     }
 
@@ -633,14 +681,14 @@ impl App {
         }
         self.edit = None;
         self.status = format!("Permanently delete {} item(s)? Cannot be restored. Ctrl+Delete confirms; Enter/Esc cancels.", paths.len());
-        self.menu = Some(Menu {
-            x: self.width as f32 / 2.0 - 130.0,
-            y: self.height as f32 / 2.0,
-            items: vec![
+        self.menu = Some(Menu::new(
+            self.width as f32 / 2.0 - 130.0,
+            self.height as f32 / 2.0,
+            vec![
                 ("Cancel (Enter / Esc)".into(), MenuCmd::CancelDelete),
                 (if empty { "Empty Trash (Ctrl+Del)" } else { "Delete (Ctrl+Del)" }.into(), MenuCmd::ConfirmDelete(paths)),
             ],
-        });
+        ));
         self.dirty = true;
     }
 
@@ -721,27 +769,10 @@ impl App {
 
     fn do_paste(&mut self, paths: Vec<PathBuf>, cut: bool) {
         if self.block_trash_mutation() { return; }
-        let dest = self.cwd.clone();
-        self.status = format!("{} {} item(s)…", if cut { "Moving" } else { "Copying" }, paths.len());
-        self.dirty = true;
-        self.busy = true;
-        let (tx, rx) = channel::channel::<(Vec<(PathBuf, PathBuf)>, Result<(), String>)>();
-        let _ = self.loop_handle.insert_source(rx, move |event, _, app| {
-            if let channel::Event::Msg((there, result)) = event {
-                app.busy = false;
-                app.history.did(if cut { Done::Moved(there) } else { Done::Made(there.into_iter().map(|(_, to)| to).collect()) });
-                app.reload();
-                if let Err(e) = result {
-                    app.status = format!("Couldn't paste: {e}");
-                }
-            }
-        });
         if cut {
             self.clipboard = None;
         }
-        model::paste(paths, dest, cut, move |there, r| {
-            let _ = tx.send((there, r));
-        });
+        self.start_job(paths, self.cwd.clone(), cut);
     }
 
     fn trash_selected(&mut self) {
@@ -850,55 +881,57 @@ impl App {
                 self.anchor = Some(i);
             }
             let e = &self.entries[i];
-            items.push(("Open".to_string(), MenuCmd::Open));
+            let many = self.selected.len();
+            let folders: Vec<PathBuf> = self.selected.iter().filter_map(|&i| self.entries.get(i)).filter(|e| e.is_dir).map(|e| e.path.clone()).collect();
+            items.push(MenuItem::new("Open", MenuCmd::Open));
+            if !folders.is_empty() {
+                items.push(MenuItem::new("Open in a new tab", MenuCmd::NewTab(folders.clone())));
+                if let [one] = folders.as_slice() { items.push(MenuItem::new("Open on the other side", MenuCmd::Beside(one.clone()))); }
+            }
             if !e.is_dir {
                 let mime = kind::mime(&e.path, e.kind);
-                for app in model::apps_for(&self.apps, &mime).into_iter().take(4) {
-                    if let Some(idx) = self.apps.iter().position(|a| a.id == app.id) {
-                        items.push((format!("Open with {}", app.name), MenuCmd::OpenWith(idx)));
-                    }
-                }
+                let with: Vec<MenuItem> = model::apps_for(&self.apps, &mime).into_iter().take(9)
+                    .filter_map(|app| Some(MenuItem::new(app.name.clone(), MenuCmd::OpenWith(self.apps.iter().position(|a| a.id == app.id)?)))).collect();
+                if !with.is_empty() { items.push(MenuItem { more: with, ..MenuItem::new("Open with", MenuCmd::More) }); }
             }
             if e.kind == Kind::Archive {
-                items.push(("Extract here".into(), MenuCmd::ExtractHere));
+                items.push(MenuItem::new("Extract here", MenuCmd::ExtractHere));
             }
-            items.push(("Compress to .zip".into(), MenuCmd::Compress("zip")));
-            items.push(("Compress to .7z".into(), MenuCmd::Compress("7z")));
-            items.push(("Compress to .tar.zst".into(), MenuCmd::Compress("tar.zst")));
-            items.push(("Cut".into(), MenuCmd::Cut));
-            items.push(("Copy".into(), MenuCmd::Copy));
-            items.push(("Copy path".into(), MenuCmd::CopyPath));
-            items.push(("Rename".into(), MenuCmd::Rename));
+            items.push(MenuItem::new("Cut", MenuCmd::Cut));
+            items.push(MenuItem::new("Copy", MenuCmd::Copy));
+            items.push(MenuItem::new("Copy path", MenuCmd::CopyPath));
+            items.push(if many > 1 { MenuItem::new(format!("Rename {many} items"), MenuCmd::RenameMany) } else { MenuItem::new("Rename", MenuCmd::Rename) });
+            items.push(MenuItem { more: ["zip", "7z", "tar.zst"].map(|x| MenuItem::new(format!("To .{x}"), MenuCmd::Compress(x))).into(), ..MenuItem::new("Compress", MenuCmd::More) });
             if e.is_dir && !self.side.iter().any(|s| s.path == e.path) {
-                items.push(("Pin to the side".into(), MenuCmd::Pin(e.path.clone())));
+                items.push(MenuItem::new("Pin to the side", MenuCmd::Pin(e.path.clone())));
             }
-            items.push((if self.in_trash() { "Delete permanently…" } else { "Move to Trash" }.into(), MenuCmd::Trash));
+            items.push(MenuItem::new(if self.in_trash() { "Delete permanently…" } else { "Move to Trash" }, MenuCmd::Trash));
+            items.push(MenuItem::new("Properties", MenuCmd::Properties));
         } else {
             self.selected.clear();
-            items.push(("New folder".into(), MenuCmd::NewFolder));
+            items.push(MenuItem::new("New folder", MenuCmd::NewFolder));
             if self.clipboard.is_some() || self.data_device.as_ref().is_some_and(|d| d.data().selection_offer().is_some()) {
-                items.push(("Paste".into(), MenuCmd::Paste));
+                items.push(MenuItem::new("Paste", MenuCmd::Paste));
             }
             if let Some(w) = self.history.undo_words() {
-                items.push((format!("Undo {w}"), MenuCmd::Undo));
+                items.push(MenuItem::new(format!("Undo {w}"), MenuCmd::Undo));
             }
-            items.push(("Open terminal here".into(), MenuCmd::OpenTerminal));
+            items.push(MenuItem::new("Open terminal here", MenuCmd::OpenTerminal));
             if !self.side.iter().any(|s| s.path == self.cwd) {
-                items.push(("Pin this folder to the side".into(), MenuCmd::Pin(self.cwd.clone())));
+                items.push(MenuItem::new("Pin this folder to the side", MenuCmd::Pin(self.cwd.clone())));
             }
-            items.push((
-                if self.show_hidden { "Hide hidden files" } else { "Show hidden files" }.into(),
-                MenuCmd::ToggleHidden,
-            ));
+            items.push(MenuItem::new(if self.show_hidden { "Hide hidden files" } else { "Show hidden files" }, MenuCmd::ToggleHidden));
+            items.push(MenuItem::new("Properties", MenuCmd::Properties));
         }
         if self.in_trash() {
-            items.push(("Empty Trash…".into(), MenuCmd::EmptyTrash));
+            items.push(MenuItem::new("Empty Trash…", MenuCmd::EmptyTrash));
         }
         if self.in_trash_tree() {
             let root = self.in_trash();
-            items.retain(|(_, cmd)| trash_menu_allowed(cmd, root));
+            items.retain(|item| if item.more.is_empty() { trash_menu_allowed(&item.cmd, root) } else { item.more.iter().any(|m| trash_menu_allowed(&m.cmd, root)) });
         }
-        self.menu = Some(Menu { x, y, items });
+        for item in &mut items { item.keys = keys_of(&item.cmd); }
+        self.menu = Some(Menu { x, y, items, open: None });
         self.update_status();
         self.dirty = true;
     }
@@ -965,6 +998,13 @@ impl App {
             MenuCmd::Pin(path) => self.pin(&path, true),
             MenuCmd::Unpin(path) => self.pin(&path, false),
             MenuCmd::Eject(path) => self.eject(path),
+            MenuCmd::NewTab(paths) => {
+                for path in paths.into_iter().rev() { self.new_tab(path, true); }
+            }
+            MenuCmd::Beside(path) => self.open_beside(path),
+            MenuCmd::RenameMany => self.rename_many(),
+            MenuCmd::Properties => self.properties(),
+            MenuCmd::More => {}
             MenuCmd::ToggleHidden => {
                 self.show_hidden = !self.show_hidden;
                 self.reload();
@@ -1002,11 +1042,13 @@ impl App {
     fn request_thumbs(&mut self) {
         let px = self.thumb_px();
         let range = self.view().visible_range(1.5);
-        let jobs: Vec<Job> = self.entries[range]
+        let beside = self.other_view().map(|v| v.visible_range(1.5)).and_then(|r| self.other().map(|f| &f.entries[r])).unwrap_or(&[]);
+        let jobs: Vec<ThumbJob> = self.entries[range]
             .iter()
+            .chain(beside)
             .filter(|e| e.kind.thumbnailable())
             .filter(|e| !self.thumbs.contains_key(&(e.path.clone(), e.mtime, px)))
-            .map(|e| Job {
+            .map(|e| ThumbJob {
                 path: e.path.clone(),
                 kind: e.kind,
                 mtime: e.mtime,
@@ -1020,8 +1062,8 @@ impl App {
         }
         // Bound memory: drop thumbnails far outside the current folder.
         if self.thumbs.len() > 4000 {
-            let cwd = self.cwd.clone();
-            self.thumbs.retain(|(p, _, _), _| p.parent() == Some(cwd.as_path()));
+            let (cwd, beside) = (self.cwd.clone(), self.other().map(|f| f.cwd.clone()));
+            self.thumbs.retain(|(p, _, _), _| p.parent().is_some_and(|d| d == cwd || beside.as_deref() == Some(d)));
         }
     }
 
@@ -1030,6 +1072,8 @@ impl App {
             return;
         }
         self.clamp_scroll();
+        self.scroll_other(0.0);
+        self.scroll_side(0.0);
         self.request_thumbs();
         let scale = self.scale.factor() as f32;
         let px = self.thumb_px();
@@ -1037,7 +1081,8 @@ impl App {
         {
             let thumbs = &self.thumbs;
             let lookup = |e: &Entry| thumbs.get(&(e.path.clone(), e.mtime, px)).cloned().flatten();
-            self.view().draw(&mut canvas, &lookup);
+            self.view().draw(&mut canvas, &lookup, self.other_view().as_ref());
+            self.draw_panel(&mut canvas);
         }
         let (pw, ph) = canvas.physical_size();
         let format = if self.use_abgr { wl_shm::Format::Abgr8888 } else { wl_shm::Format::Argb8888 };
@@ -1049,6 +1094,13 @@ impl App {
             for (d, s) in out.chunks_exact_mut(4).zip(src.chunks_exact(4)) {
                 d.copy_from_slice(&[s[2], s[1], s[0], s[3]]);
             }
+        }
+        // The tabs, in the title bar: they show with the window's own commit below. Without saying so they'd count as part of the window's size.
+        self.window.xdg_surface().set_window_geometry(0, 0, self.width as i32, self.height as i32);
+        let names = self.tab_names();
+        if let Some(strip) = self.strip.as_mut() {
+            let tabs = Tabs { names: &names, on: self.tab, hover: self.tab_hover, icon: Some((Symbol::Folder, ui::FOLDER_FRONT)) };
+            strip.draw(&tabs, &self.fonts, &self.palette, self.width as f32, self.scale.factor(), self.use_abgr, &self.compositor);
         }
         let surface = self.window.wl_surface();
         self.scale.apply(surface, self.width, self.height);
@@ -1099,14 +1151,15 @@ impl App {
     fn handle_key(&mut self, qh: &QueueHandle<Self>, event: KeyEvent) {
         let m = self.modifiers;
         // Enter defaults to Cancel; permanent deletion requires Ctrl+Delete.
-        if let Some(paths) = self.menu.as_ref().and_then(|menu| menu.items.iter().find_map(|(_, cmd)| {
-            if let MenuCmd::ConfirmDelete(paths) = cmd { Some(paths.clone()) } else { None }
+        if let Some(paths) = self.menu.as_ref().and_then(|menu| menu.items.iter().find_map(|item| {
+            if let MenuCmd::ConfirmDelete(paths) = &item.cmd { Some(paths.clone()) } else { None }
         })) {
             if let Some(cmd) = confirmation_command(event.keysym, m.ctrl, paths) {
                 self.run_menu(qh, cmd);
             }
             return;
         }
+        if self.tab_key(event.keysym) { return; }
         if m.ctrl && matches!(event.keysym, Keysym::c | Keysym::C) {
             if let Some(edit) = &self.edit {
                 let text = edit.search.as_ref().map_or_else(|| edit.text.clone(), |search| search.selected_text().to_string());
@@ -1194,12 +1247,14 @@ impl App {
             Keysym::Down => self.move_selection(per_row),
             Keysym::Home => self.move_selection(-(self.entries.len() as i32)),
             Keysym::End => self.move_selection(self.entries.len() as i32),
+            Keysym::Return | Keysym::KP_Enter if m.alt => self.properties(),
             Keysym::Return | Keysym::KP_Enter => {
                 if let Some(&i) = self.selected.iter().next() {
                     self.open_entry(i);
                 }
             }
             Keysym::Delete => self.trash_selected(),
+            Keysym::F2 if self.selected.len() > 1 => self.rename_many(),
             Keysym::F2 => self.start_rename(),
             Keysym::F5 => self.reload(),
             Keysym::Escape => {
@@ -1263,21 +1318,122 @@ impl App {
         self.dirty = true;
     }
 
+    fn scroll_side(&mut self, by: f32) {
+        let v = self.view();
+        let end = v.side_rects().last().map_or(0.0, |(y, h, _)| y + h + self.side_scroll);
+        let most = (end + 8.0 - (self.height as f32 - ui::STATUS_H)).max(0.0);
+        let to = (self.side_scroll + by).clamp(0.0, most);
+        if to != self.side_scroll {
+            self.side_scroll = to;
+            self.dirty = true;
+        }
+    }
+
+    fn strip_event(&mut self, event: &PointerEvent) {
+        let hit = brackhorn_app::tabs::hit(brackhorn_app::tabs::strip_width(self.width as f32), self.tabs.len(), event.position.0 as f32, event.position.1 as f32);
+        match event.kind {
+            PointerEventKind::Enter { .. } | PointerEventKind::Motion { .. } if hit != self.tab_hover => { self.tab_hover = hit; self.dirty = true; }
+            PointerEventKind::Leave { .. } => { self.tab_hover = None; self.dirty = true; }
+            PointerEventKind::Press { button, serial, .. } => {
+                self.last_serial = serial;
+                self.tab_click(hit, button);
+            }
+            PointerEventKind::Axis { vertical, .. } if vertical.discrete != 0 => self.step_tab(vertical.discrete.signum() as isize),
+            _ => {}
+        }
+    }
+
+    /// Tabs and the two sides from the keyboard, whatever is being typed.
+    fn tab_key(&mut self, key: Keysym) -> bool {
+        let m = self.modifiers;
+        match key {
+            Keysym::t if m.ctrl => self.new_tab(model::home(), true),
+            Keysym::T if m.ctrl => {
+                let Some(path) = self.closed.pop() else { return true };
+                self.new_tab(path, true);
+            }
+            Keysym::w | Keysym::W if m.ctrl => self.close_tab(self.tab),
+            Keysym::Tab | Keysym::Page_Down if m.ctrl => self.step_tab(1),
+            Keysym::ISO_Left_Tab | Keysym::Page_Up if m.ctrl => self.step_tab(-1),
+            Keysym::_1 | Keysym::_2 | Keysym::_3 | Keysym::_4 | Keysym::_5 | Keysym::_6 | Keysym::_7 | Keysym::_8 | Keysym::_9 if m.ctrl => {
+                self.show_tab((key.raw() - Keysym::_1.raw()) as usize);
+            }
+            Keysym::F3 => self.split(),
+            Keysym::Tab if self.edit.is_none() && self.two() => self.other_side(),
+            _ => return false,
+        }
+        self.dirty = true;
+        true
+    }
+
+    fn rename_many(&mut self) {
+        if self.block_trash_mutation() { return }
+        self.small_window("--rename", self.selection_paths());
+    }
+
+    fn properties(&mut self) {
+        let mut paths = self.selection_paths();
+        if paths.is_empty() { paths.push(self.cwd.clone()); }
+        self.small_window("--properties", paths);
+    }
+
+    /// A window of its own for something chosen. What it renamed comes back from it, so it can be undone here.
+    fn small_window(&mut self, what: &str, paths: Vec<PathBuf>) {
+        let Ok(mut child) = std::env::current_exe().and_then(|me| std::process::Command::new(me).arg(what).args(&paths).stdout(std::process::Stdio::piped()).spawn()) else {
+            self.status = "Couldn't open a window for it".into();
+            return;
+        };
+        let (tx, rx) = channel::channel::<Vec<(PathBuf, PathBuf)>>();
+        let _ = self.loop_handle.insert_source(rx, |event, _, app| {
+            if let channel::Event::Msg(moved) = event {
+                let new: Vec<PathBuf> = moved.iter().map(|(_, to)| to.clone()).collect();
+                app.history.did(Done::Moved(moved));
+                app.reload_both();
+                let there: BTreeSet<usize> = app.entries.iter().enumerate().filter(|(_, e)| new.contains(&e.path)).map(|(i, _)| i).collect();
+                if !there.is_empty() { app.selected = there; }
+                app.update_status();
+                app.dirty = true;
+            }
+        });
+        std::thread::spawn(move || {
+            let mut said = Vec::new();
+            if let Some(mut out) = child.stdout.take() { let _ = out.read_to_end(&mut said); }
+            let _ = child.wait();
+            let moved = windows::read_moved(&said);
+            if !moved.is_empty() { let _ = tx.send(moved); }
+        });
+    }
+
     fn begin_band(&mut self, x: f32, y: f32) {
         let before = if self.modifiers.ctrl { self.selected.clone() } else { BTreeSet::new() };
         self.band = Some(Band { x, y: y + self.scroll, before, drawn: false });
     }
 
     fn click(&mut self, qh: &QueueHandle<Self>, button: u32, x: f32, y: f32) {
+        if self.menu.is_none() {
+            if self.panel_click(x, y) { return; }
+            // The other folder is the one in use from the moment it's touched.
+            if self.in_other(x, y) { self.other_side(); }
+        }
         let hit = self.view().hit(x, y);
-        if button != BTN_LEFT && self.menu.as_ref().is_some_and(|m| m.items.iter().any(|(_, cmd)| matches!(cmd, MenuCmd::ConfirmDelete(_)))) {
+        if button != BTN_LEFT && self.menu.as_ref().is_some_and(|m| m.items.iter().any(|item| matches!(item.cmd, MenuCmd::ConfirmDelete(_)))) {
             self.run_menu(qh, MenuCmd::CancelDelete);
             return;
         }
         if let Some(Hit::Menu(i)) = &hit {
-            if let Some(cmd) = self.menu.as_ref().and_then(|m| m.items.get(*i)).map(|(_, c)| c.clone()) {
-                self.run_menu(qh, cmd);
+            let i = *i;
+            match self.menu.as_ref().and_then(|m| m.items.get(i)).map(|item| item.cmd.clone()) {
+                Some(MenuCmd::More) => {
+                    if let Some(m) = self.menu.as_mut() { m.open = Some(i); }
+                    self.dirty = true;
+                }
+                Some(cmd) => self.run_menu(qh, cmd),
+                None => {}
             }
+            return;
+        }
+        if let Some(Hit::Sub(i)) = &hit {
+            if let Some(cmd) = self.menu.as_ref().and_then(|m| Some(m.items.get(m.open?)?.more.get(*i)?.cmd.clone())) { self.run_menu(qh, cmd); }
             return;
         }
         if self.menu.take().is_some() && button != BTN_RIGHT {
@@ -1308,8 +1464,9 @@ impl App {
             if let Some(Hit::Item(i)) = hit
                 && self.entries[i].is_dir
             {
-                let p = self.entries[i].path.clone();
-                model::spawn(&format!("{} {}", model::shell_quote(&std::env::current_exe().unwrap_or_default().to_string_lossy()), model::shell_quote(&p.to_string_lossy())));
+                self.new_tab(self.entries[i].path.clone(), false);
+            } else if let Some(Hit::Side(i)) = hit {
+                self.new_tab(self.side[i].path.clone(), false);
             }
             return;
         }
@@ -1319,6 +1476,10 @@ impl App {
             Some(Hit::Up) => self.go_up(),
             Some(Hit::Refresh) => self.reload(),
             Some(Hit::Crumb(_)) => {},
+            Some(Hit::Undo) => self.undo(false),
+            Some(Hit::Redo) => self.undo(true),
+            Some(Hit::Split) => self.split(),
+            Some(Hit::Eject(i)) => self.eject(self.side[i].path.clone()),
             Some(Hit::Copy) => self.set_clipboard(qh, false),
             Some(Hit::Paste) => self.paste(),
             Some(Hit::PathBar) => {
@@ -1364,7 +1525,10 @@ impl App {
                 } else {
                     let box_ = self.view().draws_box(x, y);
                     let before = self.selected.clone();
-                    self.select_click(i);
+                    // One of several chosen may be the start of dragging them all: only letting go says it isn't.
+                    let alone = !box_ && self.selected.len() > 1 && self.selected.contains(&i) && !self.modifiers.ctrl && !self.modifiers.shift;
+                    if !alone { self.select_click(i); }
+                    self.hold = (!box_).then_some(Hold { item: i, x, y, alone });
                     if box_ {
                         self.begin_band(x, y);
                         if let Some(b) = self.band.as_mut().filter(|_| self.modifiers.ctrl) {
@@ -1436,12 +1600,7 @@ fn plain_reason(e: &str) -> String {
 }
 
 fn sidebar(mounts: &str) -> Vec<SideItem> {
-    let mut side = vec![SideItem {
-        label: "Home".into(),
-        path: model::home(),
-        symbol: Symbol::Folder,
-        section: Some("Quick access"),
-    }];
+    let mut side = vec![SideItem::new("Home", model::home(), Symbol::Folder, Some("Quick access"))];
     for (name, path) in model::user_dirs() {
         let symbol = match name.as_str() {
             "Desktop" => Symbol::Monitor,
@@ -1452,43 +1611,20 @@ fn sidebar(mounts: &str) -> Vec<SideItem> {
             "Videos" => Symbol::Play,
             _ => Symbol::Folder,
         };
-        side.push(SideItem {
-            label: name,
-            path,
-            symbol,
-            section: None,
-        });
+        side.push(SideItem::new(name, path, symbol, None));
     }
     for path in preferences::load_pinned(&preferences::pinned_path()) {
         if path.is_dir() && !side.iter().any(|s| s.path == path) {
-            side.push(SideItem {
-                label: path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "/".into()),
-                path,
-                symbol: Symbol::Pin,
-                section: None,
-            });
+            let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "/".into());
+            side.push(SideItem::new(name, path, Symbol::Pin, None));
         }
     }
-    side.push(SideItem {
-        label: "File System".into(),
-        path: PathBuf::from("/"),
-        symbol: Symbol::Monitor,
-        section: Some("Devices"),
-    });
+    // (where your files are, which is what fills up)
+    side.push(SideItem { room: model::room(&model::home()), ..SideItem::new("This PC", "/".into(), Symbol::Drive, Some("Drives")) });
     for (name, path, _) in model::drives_in(mounts) {
-        side.push(SideItem {
-            label: name,
-            path,
-            symbol: Symbol::Folder,
-            section: None,
-        });
+        side.push(SideItem { room: model::room(&path), eject: true, ..SideItem::new(name, path, Symbol::Stick, None) });
     }
-    side.push(SideItem {
-        label: "Trash".into(),
-        path: model::trash_dir().join("files"),
-        symbol: Symbol::Close,
-        section: Some("Other"),
-    });
+    side.push(SideItem::new("Trash", model::trash_dir().join("files"), Symbol::Trash, Some("Other")));
     side
 }
 
@@ -1520,6 +1656,11 @@ mod start_tests {
 }
 
 fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    // Its own small windows: what's to know about something, and many names at once.
+    if let Some((what @ ("--properties" | "--rename"), paths)) = args.split_first().map(|(a, b)| (a.as_str(), b)) {
+        return windows::open(what, paths.iter().map(PathBuf::from).collect());
+    }
     let (start, shown) = start_at(std::env::args().nth(1));
 
     let conn = Connection::connect_to_env().expect("brackhorn-files needs a Wayland session");
@@ -1539,6 +1680,11 @@ fn main() {
     window.set_app_id(APP_ID);
     window.set_min_size(Some((560, 360)));
     let scale = brackhorn_app::SurfaceScale::bind(&globals, window.wl_surface(), &qh);
+    let strip = SubcompositorState::bind(compositor.wl_compositor().clone(), &globals, &qh).ok().and_then(|sub| {
+        let (place, surface) = sub.create_subsurface(window.wl_surface().clone(), &qh);
+        let scale = brackhorn_app::SurfaceScale::bind(&globals, &surface, &qh);
+        Some(TitleStrip::new(place, surface, scale, SlotPool::new(1024 * 1024, &shm).ok()?))
+    });
     window.commit();
 
     let (tx, rx) = channel::channel::<ThumbResult>();
@@ -1559,6 +1705,7 @@ fn main() {
         .handle()
         .insert_source(Timer::from_duration(Duration::from_secs(1)), |_, _, app| {
             app.refresh_drives();
+            app.look_at_other();
             let now = std::fs::metadata(&app.cwd).and_then(|m| m.modified()).ok();
             if now != app.dir_mtime && app.band.is_none() && app.menu.is_none() && app.edit.as_ref().is_none_or(|e| e.field == Field::Search) {
                 app.reload();
@@ -1624,6 +1771,20 @@ fn main() {
         busy: false,
         mounts: model::mounts(),
         room: String::new(),
+        tabs: vec![Tab::new(None)],
+        tab: 0,
+        closed: Vec::new(),
+        strip,
+        over_tabs: false,
+        tab_hover: None,
+        hover_other: None,
+        side_scroll: 0.0,
+        hold: None,
+        drag: None,
+        drop: None,
+        drop_other: None,
+        job: None,
+        waiting: Waiting::new(),
     };
     app.use_abgr = app.shm.formats().contains(&wl_shm::Format::Abgr8888);
     app.navigate(start, false);
@@ -1631,7 +1792,9 @@ fn main() {
 
     let mut watcher = brackhorn_ui::palette::PaletteWatcher::default();
     while !app.exit {
-        if event_loop.dispatch(Duration::from_millis(16), &mut app).is_err() {
+        // Asleep unless something moves by itself: a box held at an edge, or work with a picture of how far it is.
+        let wait = if app.band.is_some() || app.job.is_some() || app.dirty { 16 } else { 250 };
+        if event_loop.dispatch(Duration::from_millis(wait), &mut app).is_err() {
             break;
         }
         if let Some(err) = conn.protocol_error() {
@@ -1644,6 +1807,7 @@ fn main() {
         }
         if !app.frame_pending {
             app.band_scroll();
+            app.job_tick();
         }
         if app.dirty && !app.frame_pending {
             app.draw(&qh);
@@ -1756,7 +1920,7 @@ impl KeyboardHandler for App {
         self.handle_key(qh, event);
     }
     fn repeat_key(&mut self, _: &Connection, qh: &QueueHandle<Self>, _: &wl_keyboard::WlKeyboard, _: u32, event: KeyEvent) {
-        if self.menu.as_ref().is_some_and(|menu| menu.items.iter().any(|(_, cmd)| matches!(cmd, MenuCmd::ConfirmDelete(_)))) {
+        if self.menu.as_ref().is_some_and(|menu| menu.items.iter().any(|item| matches!(item.cmd, MenuCmd::ConfirmDelete(_)))) {
             return;
         }
         self.handle_key(qh, event);
@@ -1770,6 +1934,10 @@ impl KeyboardHandler for App {
 impl PointerHandler for App {
     fn pointer_frame(&mut self, _: &Connection, qh: &QueueHandle<Self>, _: &wl_pointer::WlPointer, events: &[PointerEvent]) {
         for event in events {
+            if self.strip.as_ref().is_some_and(|s| s.surface == event.surface) {
+                self.strip_event(event);
+                continue;
+            }
             if &event.surface != self.window.wl_surface() {
                 continue;
             }
@@ -1781,15 +1949,27 @@ impl PointerHandler for App {
                     self.band = None;
                     self.dirty = true;
                 }
+                PointerEventKind::Motion { .. } if self.hold.as_ref().is_some_and(|h| (x - h.x).abs() > 6.0 || (y - h.y).abs() > 6.0) => self.start_drag(qh),
+                PointerEventKind::Release { button: BTN_LEFT, .. } => {
+                    if let Some(h) = self.hold.take().filter(|h| h.alone) {
+                        self.select_click(h.item);
+                        self.dirty = true;
+                    }
+                }
                 PointerEventKind::Enter { .. } | PointerEventKind::Motion { .. } => {
+                    let other = if self.menu.is_none() && self.in_other(x, y) { self.other_view().and_then(|v| v.hit(x, y)) } else { None };
                     let hover = self.view().hit(x, y);
-                    if hover != self.hover {
+                    if hover != self.hover || other != self.hover_other {
+                        // The menu beside one opens when the pointer comes to it, and goes when it comes to another.
+                        if let (Some(Hit::Menu(i)), Some(m)) = (&hover, self.menu.as_mut()) { m.open = m.items.get(*i).filter(|item| !item.more.is_empty()).map(|_| *i); }
                         self.hover = hover;
+                        self.hover_other = other;
                         self.dirty = true;
                     }
                 }
                 PointerEventKind::Leave { .. } => {
                     self.hover = None;
+                    self.hover_other = None;
                     self.dirty = true;
                 }
                 PointerEventKind::Press { button, serial, .. } => {
@@ -1809,7 +1989,13 @@ impl PointerHandler for App {
                     } else {
                         vertical.absolute as f32
                     };
-                    if self.modifiers.ctrl {
+                    if self.menu.is_some() {
+                        // (the folder stays where it is under an open menu)
+                    } else if x < ui::SIDEBAR_W {
+                        self.scroll_side(delta);
+                    } else if self.in_other(x, y) && !self.modifiers.ctrl {
+                        self.scroll_other(delta);
+                    } else if self.modifiers.ctrl {
                         self.zoom(if delta < 0.0 { 16.0 } else { -16.0 });
                     } else {
                         self.scroll += delta;
@@ -1832,11 +2018,14 @@ impl ShmHandler for App {
 }
 
 impl DataDeviceHandler for App {
-    fn enter(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &WlDataDevice, _: f64, _: f64, _: &wl_surface::WlSurface) {}
-    fn leave(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &WlDataDevice) {}
-    fn motion(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &WlDataDevice, _: f64, _: f64) {}
+    fn enter(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &WlDataDevice, x: f64, y: f64, surface: &wl_surface::WlSurface) {
+        self.over_tabs = self.strip.as_ref().is_some_and(|s| s.surface == *surface);
+        self.drag_over(x, y, self.over_tabs);
+    }
+    fn leave(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &WlDataDevice) { self.drag_left(); }
+    fn motion(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &WlDataDevice, x: f64, y: f64) { self.drag_over(x, y, self.over_tabs); }
     fn selection(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &WlDataDevice) {self.dirty=true;}
-    fn drop_performed(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &WlDataDevice) {}
+    fn drop_performed(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &WlDataDevice) { self.dropped(); }
 }
 
 impl DataOfferHandler for App {
@@ -1847,10 +2036,11 @@ impl DataOfferHandler for App {
 impl DataSourceHandler for App {
     fn accept_mime(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &WlDataSource, _: Option<String>) {}
     fn send_request(&mut self, _: &Connection, _: &QueueHandle<Self>, source: &WlDataSource, mime: String, pipe: WritePipe) {
-        let Some((s, paths, cut)) = &self.copy_source else { return };
-        if s.inner() != source {
-            return;
-        }
+        let (paths, cut) = match (&self.drag, &self.copy_source) {
+            (Some(d), _) if self.is_drag(source) => (&d.paths, &false),
+            (_, Some((s, paths, cut))) if s.inner() == source => (paths, cut),
+            _ => return,
+        };
         let uris: Vec<String> = paths.iter().map(|p| format!("file://{}", percent_encode(p))).collect();
         let body = match mime.as_str() {
             "x-special/gnome-copied-files" => format!("{}\n{}", if *cut { "cut" } else { "copy" }, uris.join("\n")),
@@ -1861,7 +2051,9 @@ impl DataSourceHandler for App {
         let _ = f.write_all(body.as_bytes());
     }
     fn cancelled(&mut self, _: &Connection, _: &QueueHandle<Self>, source: &WlDataSource) {
-        if self.copy_source.as_ref().is_some_and(|(s, _, _)| s.inner() == source) {
+        if self.is_drag(source) {
+            self.end_drag();
+        } else if self.copy_source.as_ref().is_some_and(|(s, _, _)| s.inner() == source) {
             self.copy_source = None;
             self.clipboard = None;
             self.update_status();
@@ -1869,7 +2061,9 @@ impl DataSourceHandler for App {
         }
     }
     fn dnd_dropped(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &WlDataSource) {}
-    fn dnd_finished(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &WlDataSource) {}
+    fn dnd_finished(&mut self, _: &Connection, _: &QueueHandle<Self>, source: &WlDataSource) {
+        if self.is_drag(source) { self.end_drag(); }
+    }
     fn action(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &WlDataSource, _: DndAction) {}
 }
 
@@ -1889,9 +2083,27 @@ smithay_client_toolkit::delegate_dispatch2!(App);
 fn trash_menu_allowed(cmd: &MenuCmd, root: bool) -> bool {
     match cmd {
         MenuCmd::Cut | MenuCmd::Paste | MenuCmd::Rename | MenuCmd::NewFolder
-        | MenuCmd::ExtractHere | MenuCmd::Compress(_) | MenuCmd::Pin(_) | MenuCmd::Undo | MenuCmd::Redo => false,
+        | MenuCmd::ExtractHere | MenuCmd::Compress(_) | MenuCmd::Pin(_) | MenuCmd::Undo | MenuCmd::Redo | MenuCmd::RenameMany => false,
         MenuCmd::Trash | MenuCmd::EmptyTrash => root,
         _ => true,
+    }
+}
+
+/// The keys that do the same, at the right of a menu's line.
+fn keys_of(cmd: &MenuCmd) -> &'static str {
+    match cmd {
+        MenuCmd::Open => "Enter",
+        MenuCmd::Cut => "Ctrl X",
+        MenuCmd::Copy => "Ctrl C",
+        MenuCmd::Paste => "Ctrl V",
+        MenuCmd::CopyPath => "Ctrl Shift C",
+        MenuCmd::Rename | MenuCmd::RenameMany => "F2",
+        MenuCmd::Trash => "Del",
+        MenuCmd::NewFolder => "Ctrl Shift N",
+        MenuCmd::Undo => "Ctrl Z",
+        MenuCmd::ToggleHidden => "Ctrl H",
+        MenuCmd::Properties => "Alt Enter",
+        _ => "",
     }
 }
 
@@ -1924,7 +2136,7 @@ mod clipboard_tests {
         let entries: Vec<Entry> = (0..12).map(|i| Entry { path: format!("/x/{i}").into(), name: format!("{i}.txt"), kind: Kind::Text, is_dir: false, size: 1, mtime: 0, hidden: false }).collect();
         let none = BTreeSet::new();
         let mut v = View { width: 1000.0, height: 700.0, palette: &palette, fonts: &fonts, cwd: Path::new("/x"), entries: &entries, selected: &none, mode: ViewMode::Grid, tile: 64.0, scroll: 0.0, sort: SortBy::Name, side: &[], hover: None, edit: None,
-            can_back: false, can_forward: false, file_actions: true, can_paste: false, path_selected: false, menu: None, status: "", room: "", band: None };
+            can_back: false, can_forward: false, file_actions: true, can_paste: false, path_selected: false, menu: None, status: "", more: More::default() };
         let (x, y, w, h) = v.item_rect(1);
         assert_eq!(v.in_box((x + 20.0, y + 20.0, 5.0, 5.0)), [1]);
         assert_eq!(v.in_box((x + 20.0, y + 20.0, w + 20.0, h)), [1, 2, 1 + v.columns(), 2 + v.columns()]);

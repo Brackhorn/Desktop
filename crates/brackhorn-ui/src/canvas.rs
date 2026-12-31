@@ -821,6 +821,15 @@ pub enum Symbol {
     Restore,
     Minimize,
     Restart,
+    Undo,
+    Redo,
+    /// Two folders side by side.
+    Split,
+    Eject,
+    Plus,
+    Drive,
+    Stick,
+    Trash,
     Logout,
     Sleep,
     Lock,
@@ -1011,6 +1020,68 @@ impl Canvas {
             Symbol::Minimize => {
                 let (a, b) = (p(6.0, 12.0), p(18.0, 12.0));
                 self.line(a.0, a.1, b.0, b.1, stroke, color);
+            }
+            Symbol::Undo | Symbol::Redo => {
+                // An arrow that turns back (or on again): the head at the left (right), the tail curling round under it.
+                let at = |x: f32, y: f32| if symbol == Symbol::Redo { p(24.0 - x, y) } else { p(x, y) };
+                let mut pb = PathBuilder::new();
+                let points = [at(8.5, 5.0), at(4.0, 9.5), at(8.5, 14.0)];
+                pb.move_to(points[0].0, points[0].1);
+                for q in &points[1..] { pb.line_to(q.0, q.1); }
+                let (a, b) = (at(4.0, 9.5), at(14.0, 9.5));
+                pb.move_to(a.0, a.1);
+                pb.line_to(b.0, b.1);
+                let (c, d, e) = (at(21.5, 9.5), at(21.5, 19.0), at(14.0, 19.0));
+                pb.cubic_to(c.0, c.1, d.0, d.1, e.0, e.1);
+                let f = at(10.0, 19.0);
+                pb.line_to(f.0, f.1);
+                if let Some(path) = pb.finish() { self.stroke_path(&path, stroke, color); }
+            }
+            Symbol::Split => {
+                let (x, y) = p(4.0, 5.0);
+                self.rounded_rect_outline(x, y, 16.0 * u, 14.0 * u, 2.5 * u, 1.8 * u, color);
+                let (a, b) = (p(12.0, 5.0), p(12.0, 19.0));
+                self.line(a.0, a.1, b.0, b.1, 1.8 * u, color);
+            }
+            Symbol::Eject => {
+                let mut pb = PathBuilder::new();
+                for (i, (x, y)) in [(12.0, 5.5), (19.0, 14.0), (5.0, 14.0)].into_iter().enumerate() {
+                    let (x, y) = p(x, y);
+                    if i == 0 { pb.move_to(x, y) } else { pb.line_to(x, y) }
+                }
+                pb.close();
+                if let Some(path) = pb.finish() { self.fill_path(&path, color); }
+                let (x, y) = p(5.0, 16.5);
+                self.rounded_rect(x, y, 14.0 * u, 2.5 * u, 0.8 * u, color);
+            }
+            Symbol::Plus => {
+                let (a, b, c, d) = (p(12.0, 5.0), p(12.0, 19.0), p(5.0, 12.0), p(19.0, 12.0));
+                self.line(a.0, a.1, b.0, b.1, stroke, color);
+                self.line(c.0, c.1, d.0, d.1, stroke, color);
+            }
+            Symbol::Drive => {
+                for y0 in [4.5, 13.5] {
+                    let (x, y) = p(4.0, y0);
+                    self.rounded_rect_outline(x, y, 16.0 * u, 6.5 * u, 2.0 * u, 1.8 * u, color);
+                    let (x, y) = p(8.0, y0 + 3.25);
+                    self.circle(x, y, 1.1 * u, color);
+                }
+            }
+            Symbol::Stick => {
+                let (x, y) = p(3.0, 8.0);
+                self.rounded_rect_outline(x, y, 13.0 * u, 8.0 * u, 2.0 * u, 1.8 * u, color);
+                let (x, y) = p(16.0, 9.8);
+                self.rounded_rect_outline(x, y, 5.0 * u, 4.4 * u, 0.8 * u, 1.6 * u, color);
+            }
+            Symbol::Trash => {
+                let mut pb = PathBuilder::new();
+                for line in [&[(4.5, 7.0), (19.5, 7.0)][..], &[(9.0, 7.0), (9.0, 4.0), (15.0, 4.0), (15.0, 7.0)][..], &[(6.5, 7.0), (7.5, 20.0), (16.5, 20.0), (17.5, 7.0)][..], &[(10.3, 11.0), (10.3, 16.0)][..], &[(13.7, 11.0), (13.7, 16.0)][..]] {
+                    for (i, (x, y)) in line.iter().enumerate() {
+                        let (x, y) = p(*x, *y);
+                        if i == 0 { pb.move_to(x, y) } else { pb.line_to(x, y) }
+                    }
+                }
+                if let Some(path) = pb.finish() { self.stroke_path(&path, 1.7 * u, color); }
             }
             Symbol::Restart => {
                 // Shared refresh/restart mark, matching the user's reference:

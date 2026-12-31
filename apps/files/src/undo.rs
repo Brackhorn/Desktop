@@ -116,6 +116,8 @@ impl History {
         }
     }
 
+    pub fn can(&self, redo: bool) -> bool { if redo { !self.redo.is_empty() } else { !self.undo.is_empty() } }
+
     pub fn undo_words(&self) -> Option<String> { self.undo.last().map(Done::words) }
 }
 

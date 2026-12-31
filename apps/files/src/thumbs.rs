@@ -103,6 +103,12 @@ impl Thumbnailer {
     }
 }
 
+/// One picture, made here and now.
+pub fn one(path: &Path, kind: Kind, size: u32) -> Option<Pixmap> {
+    let mtime = std::fs::metadata(path).map(|m| mtime_secs(&m)).ok()?;
+    load_or_generate(&Job { path: path.to_path_buf(), kind, mtime, size: bucket(size).1 })
+}
+
 fn worker(queue: Arc<(Mutex<Queue>, Condvar)>, results: Sender<ThumbResult>) {
     // On Linux this applies to the calling thread, and to the video and PDF
     // helpers it starts. Decoding must not compete with the UI for every core.

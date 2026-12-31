@@ -836,6 +836,13 @@ impl Brackhorn {
                 && frame.loc.x as f64 <= pos.x
                 && pos.x < (frame.loc.x + frame.size.w) as f64
             {
+                // an app's tabs in its title bar
+                if let Some(strip) = crate::render::title_strip(&window)
+                    && let Some(under) = self.window_surface_under(&window, pos)
+                    && matches!(&under, Under::Surface(PointerFocusTarget::WlSurface(s), _) if *s == strip)
+                {
+                    return under;
+                }
                 return Under::Titlebar(window.clone(), pos - frame.loc.to_f64());
             }
             if let Some(under) = self.window_surface_under(&window, pos) {

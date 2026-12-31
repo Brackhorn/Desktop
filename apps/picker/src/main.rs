@@ -74,18 +74,18 @@ fn glob(pattern: &str, name: &[u8], case_sensitive: bool) -> bool {
 }
 
 fn sidebar() -> Vec<SideItem> {
-    let mut side = vec![SideItem { label: "Home".into(), path: model::home(), symbol: Symbol::Folder, section: Some("Quick access") }];
+    let mut side = vec![SideItem::new("Home", model::home(), Symbol::Folder, Some("Quick access"))];
     for (label, path) in model::user_dirs() {
         let symbol = match label.as_str() {
             "Desktop" => Symbol::Monitor, "Documents" => Symbol::Document,
             "Downloads" => Symbol::ArrowDown, "Pictures" => Symbol::Image,
             "Music" => Symbol::Music, "Videos" => Symbol::Play, _ => Symbol::Folder,
         };
-        side.push(SideItem { label, path, symbol, section: None });
+        side.push(SideItem::new(label, path, symbol, None));
     }
-    side.push(SideItem { label: "File System".into(), path: "/".into(), symbol: Symbol::Monitor, section: Some("Devices") });
+    side.push(SideItem::new("This PC", "/".into(), Symbol::Drive, Some("Drives")));
     for (label, path) in model::drives() {
-        side.push(SideItem { label, path, symbol: Symbol::Folder, section: None });
+        side.push(SideItem::new(label, path, Symbol::Stick, None));
     }
     side
 }
@@ -244,7 +244,7 @@ impl Picker {
             side: &self.side, hover: self.hover.as_ref(), edit: None,
             can_back: !self.back.is_empty(), can_forward: !self.forward.is_empty(),
             file_actions: false, can_paste: false, path_selected: false,
-            menu: None, status: "", room: "", band: None,
+            menu: None, status: "", more: ui::More::default(),
         }
     }
 
@@ -430,7 +430,7 @@ impl Picker {
         self.clamp_scroll(width, height);
         let p = &self.palette;
         let view = self.view(width, height);
-        view.draw(c, &|e| self.thumbnails.get(&Self::thumb_job(e, scale)).cloned().flatten());
+        view.draw(c, &|e| self.thumbnails.get(&Self::thumb_job(e, scale)).cloned().flatten(), None);
         if let Some(i) = self.focus {
             let (x, y, w, h) = view.item_rect(i);
             let top = ui::TOOLBAR_H + if self.mode == ViewMode::List { ui::HEADER_H } else { 0.0 };
