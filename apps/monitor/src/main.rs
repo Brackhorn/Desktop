@@ -13,7 +13,7 @@ use std::{collections::{HashMap, HashSet, VecDeque}, path::PathBuf, process::{Co
 use brackhorn_app::{Align, App, AppPalette, BTN_LEFT, BTN_RIGHT, Canvas, Color, Ctx, Editor, Fonts, KeyEvent, Keysym, Pointer, Symbol, Weight, kept};
 use serde_json::{Map, Value, json};
 
-use dev::{at, py, s_of, words as list};
+use dev::{at, py, s_of, words as argv};
 use sample::{Asked, Group, Sample, W_DETAILS, W_PROCS, W_SENSORS};
 use ui::{Look, Rect, Ui};
 
@@ -351,7 +351,7 @@ impl Tasks {
             Act::Dump => {
                 let to = std::env::var_os("HOME").map(PathBuf::from).unwrap_or_default().join(&t.name);
                 self.say(&t.name, format!("It's written to your home folder, as {}.{}.", t.name, t.pid));
-                self.does_cmd("dump", list(&["gcore", "-o", &to.to_string_lossy(), &pid]), ctx);
+                self.does_cmd("dump", argv(&["gcore", "-o", &to.to_string_lossy(), &pid]), ctx);
             }
             Act::Column(k) => { let mut h = self.hidden(); if let Some(i) = h.iter().position(|x| x == k) { h.remove(i); } else { h.push(k.into()); } self.keep("hidden", json!(h)); }
             Act::Choose(k, v) => self.choose(&k, &v, ctx),
@@ -399,7 +399,7 @@ impl Tasks {
         let unit = s_of(at(&r, "unit"));
         match (list, what) {
             ("startup", w) => self.does("startup-set", &["startup-set", id, w], ctx),
-            ("services", w) if s_of(at(&r, "group")) == "System" => { if may(&r).0 { self.does_cmd("service", list(&["systemctl", w, &unit]), ctx); } }
+            ("services", w) if s_of(at(&r, "group")) == "System" => { if may(&r).0 { self.does_cmd("service", argv(&["systemctl", w, &unit]), ctx); } }
             ("services", w) => self.does("service", &["service", &unit, w], ctx),
             (_, "run") => { let runs = s_of(at(&r, "runs")); self.does("service", &["service", &runs, "start"], ctx) }
             (_, "delete") => { let slug = unit.trim_start_matches("hearth-task-").trim_end_matches(".timer").to_string(); self.does("timer", &["task-delete", &slug], ctx) }
@@ -685,9 +685,9 @@ fn calendars(v: &mut Value) {
     for scope in ["user", "system"] {
         let units: Vec<String> = rows.iter().filter(|r| s_of(at(r, "scope")) == scope && r.get("calendar").is_none()).map(|r| s_of(at(r, "unit"))).filter(|u| !u.is_empty()).collect();
         if units.is_empty() { continue; }
-        let mut cmd = list(&["systemctl"]);
+        let mut cmd = argv(&["systemctl"]);
         if scope == "user" { cmd.push("--user".into()); }
-        cmd.extend(list(&["show", "-p", "Id", "-p", "TimersCalendar"]));
+        cmd.extend(argv(&["show", "-p", "Id", "-p", "TimersCalendar"]));
         cmd.extend(units);
         let found = set_for(&dev::run(&cmd, 10).out);
         for r in rows.iter_mut().filter(|r| s_of(at(r, "scope")) == scope) { if let Some(c) = found.get(&s_of(at(r, "unit"))) { r["calendar"] = json!(c); } }
