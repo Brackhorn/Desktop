@@ -77,7 +77,7 @@ impl App {
         };
         let trash = model::trash_dir().join("files");
         let (dest, hit) = match hit {
-            Hit::Side(i) | Hit::Eject(i) => (self.side.get(i)?.path.clone(), Hit::Side(i)),
+            Hit::Side(i) | Hit::Eject(i) => (self.side.get(i).filter(|s| s.net.is_none())?.path.clone(), Hit::Side(i)),
             Hit::Item(i) if entries.get(i).is_some_and(|e| e.is_dir && !paths.contains(&e.path)) => (entries[i].path.clone(), Hit::Item(i)),
             Hit::Item(_) | Hit::Empty | Hit::Header(_) => (cwd.clone(), Hit::Empty),
             _ => return None,

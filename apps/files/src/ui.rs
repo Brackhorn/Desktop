@@ -119,11 +119,15 @@ pub struct SideItem {
     /// Free and all of the room on it.
     pub room: Option<(u64, u64)>,
     pub eject: bool,
+    /// Another PC: how to open what it shares.
+    pub net: Option<String>,
+    /// It's off or asleep.
+    pub faint: bool,
 }
 
 impl SideItem {
     pub fn new(label: impl Into<String>, path: PathBuf, symbol: Symbol, section: Option<&'static str>) -> Self {
-        Self { label: label.into(), path, symbol, section, room: None, eject: false }
+        Self { label: label.into(), path, symbol, section, room: None, eject: false, net: None, faint: false }
     }
 
     fn height(&self) -> f32 { if self.room.is_some() { DRIVE_ROW } else { SIDE_ROW } }
@@ -536,7 +540,7 @@ impl View<'_> {
                     c.symbol(Symbol::Eject, SIDEBAR_W - 28.0, y + h / 2.0 - 1.0, 15.0, sub);
                 }
             }
-            c.text(f, &label, 52.0, ly, 13.0, if active { Weight::Medium } else { Weight::Regular }, Align::Start, if active { p.on_secondary_container } else { p.on_surface });
+            c.text(f, &label, 52.0, ly, 13.0, if active { Weight::Medium } else { Weight::Regular }, Align::Start, if active { p.on_secondary_container } else if item.faint { p.on_surface.with_alpha(0.5) } else { p.on_surface });
         }
 
         // Toolbar.

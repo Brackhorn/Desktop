@@ -36,6 +36,93 @@ pub fn read_moved(said: &[u8]) -> Vec<(PathBuf, PathBuf)> {
     all.chunks_exact(2).map(|c| (c[0].clone(), c[1].clone())).collect()
 }
 
+/// Asks who and the password for another PC's folder, and says them on the way out to the window that asked, and nowhere else.
+pub fn sign_in(args: &[String]) {
+    let get = |i: usize| args.get(i).cloned().unwrap_or_default();
+    let user = get(1);
+    brackhorn_app::run(SignIn { at: usize::from(!user.is_empty()), name: get(0), why: get(2), fields: [Editor::at_end(user), Editor::at_end(String::new())], keep: true, f: brackhorn_app::fonts(), p: AppPalette::load(), hover: (-1.0, -1.0) })
+}
+
+struct SignIn { name: String, why: String, fields: [Editor; 2], at: usize, keep: bool, f: Arc<Fonts>, p: AppPalette, hover: (f32, f32) }
+
+impl SignIn {
+    fn field_at(i: usize, w: f32) -> Rect { (26.0, 104.0 + i as f32 * 70.0, w - 52.0, 40.0) }
+    fn keep_at(w: f32) -> Rect { (26.0, 238.0, w - 52.0, 40.0) }
+    fn buttons(&self, w: f32, h: f32) -> (Rect, Rect) {
+        let (a, b) = (button_width(&self.f, "Open"), button_width(&self.f, "Cancel"));
+        ((w - 26.0 - a, h - 56.0, a, 36.0), (w - 36.0 - a - b, h - 56.0, b, 36.0))
+    }
+    fn go(&mut self, ctx: &mut Ctx<Self>) {
+        if self.fields[0].text.trim().is_empty() { self.at = 0; return }
+        let mut out = std::io::stdout().lock();
+        let _ = write!(out, "{}\0{}\0{}\0", self.fields[0].text.trim(), self.fields[1].text.replace('\0', ""), u8::from(self.keep));
+        let _ = out.flush();
+        ctx.close();
+    }
+}
+
+impl App for SignIn {
+    fn app_id(&self) -> &'static str { "brackhorn-files" }
+    fn title(&self) -> String { format!("Sign in to {}", self.name) }
+    fn initial_size(&self) -> (u32, u32) { (460, 350) }
+    fn min_size(&self) -> (u32, u32) { (380, 350) }
+    fn palette_changed(&mut self, p: AppPalette) { self.p = p; }
+
+    fn draw(&mut self, c: &mut Canvas, ctx: &Ctx<Self>) {
+        let (w, h) = (ctx.width, ctx.height);
+        let look = Look { f: &self.f, p: &self.p, hover: self.hover };
+        let (f, p) = (&*self.f, &self.p);
+        c.rounded_rect(0.0, 0.0, w, h, 0.0, p.surface);
+        c.text(f, &Canvas::ellipsize(f, &format!("Sign in to {}", self.name), 17.0, Weight::Medium, w - 52.0), 26.0, 32.0, 17.0, Weight::Medium, Align::Start, p.on_surface);
+        c.text(f, &Canvas::ellipsize(f, &self.why, 12.5, Weight::Regular, w - 52.0), 26.0, 58.0, 12.5, Weight::Regular, Align::Start, p.on_surface_variant);
+        for (i, t) in ["Who", "Password"].iter().enumerate() {
+            let r = Self::field_at(i, w);
+            c.text(f, t, r.0 + 2.0, r.1 - 13.0, 12.0, Weight::Regular, Align::Start, p.on_surface_variant);
+            if i == 0 { look.field(c, r, &self.fields[0], self.at == 0); } else {
+                // (only how many letters there are)
+                look.field(c, r, &Editor::at_end("•".repeat(self.fields[1].text.chars().count())), self.at == 1);
+            }
+        }
+        let k = Self::keep_at(w);
+        c.text(f, "Keep it in this PC's keyring", k.0 + 2.0, k.1 + 20.0, 13.5, Weight::Regular, Align::Start, p.on_surface);
+        let (sx, sy) = (k.0 + k.2 - 44.0, k.1 + 8.0);
+        c.rounded_rect(sx, sy, 44.0, 24.0, 12.0, if self.keep { p.primary } else { p.surface_container_highest });
+        c.circle(if self.keep { sx + 32.0 } else { sx + 12.0 }, sy + 12.0, 8.0, if self.keep { p.on_primary } else { p.on_surface_variant });
+        let (open, cancel) = self.buttons(w, h);
+        look.button(c, open, "Open", true, !self.fields[0].text.trim().is_empty());
+        look.button(c, cancel, "Cancel", false, true);
+    }
+
+    fn key(&mut self, event: &KeyEvent, ctx: &mut Ctx<Self>) {
+        let m = ctx.modifiers;
+        match event.keysym {
+            Keysym::Escape => ctx.close(),
+            Keysym::Tab | Keysym::ISO_Left_Tab | Keysym::Up | Keysym::Down => self.at = 1 - self.at,
+            Keysym::Return | Keysym::KP_Enter if self.at == 0 && self.fields[1].text.is_empty() => self.at = 1,
+            Keysym::Return | Keysym::KP_Enter => self.go(ctx),
+            Keysym::v | Keysym::V if m.ctrl => ctx.request_paste(),
+            _ => text_key(&mut self.fields[self.at], event, m.ctrl, m.shift),
+        }
+        ctx.redraw();
+    }
+
+    fn paste(&mut self, text: String, ctx: &mut Ctx<Self>) { self.fields[self.at].insert(text.trim_end_matches('\n')); ctx.redraw(); }
+
+    fn pointer(&mut self, event: Pointer, ctx: &mut Ctx<Self>) {
+        match event {
+            Pointer::Motion { x, y } => self.hover = (x, y),
+            Pointer::Leave => self.hover = (-1.0, -1.0),
+            Pointer::Press { x, y, button: BTN_LEFT } => {
+                let (open, cancel) = self.buttons(ctx.width, ctx.height);
+                if has(open, x, y) { self.go(ctx); } else if has(cancel, x, y) { ctx.close(); } else if has(Self::keep_at(ctx.width), x, y) { self.keep = !self.keep; }
+                else if let Some(i) = (0..2).find(|i| has(Self::field_at(*i, ctx.width), x, y)) { self.at = i; }
+            }
+            _ => return,
+        }
+        ctx.redraw();
+    }
+}
+
 // ---- what both draw ----------------------------------------------------------
 
 type Rect = (f32, f32, f32, f32);

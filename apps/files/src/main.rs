@@ -5,6 +5,7 @@ mod drag;
 mod jobs;
 mod kind;
 mod model;
+mod others;
 mod panes;
 mod preferences;
 mod thumbs;
@@ -117,6 +118,9 @@ pub enum MenuCmd {
     IconSize(usize),
     HideIcons(bool),
     Settings(&'static str),
+    /// Another PC's folder, and waking it up first.
+    Share(String),
+    Wake(String),
     /// A program's own file, trusted from now on.
     Start(PathBuf),
     /// Opens what's in it, beside it.
@@ -209,6 +213,8 @@ struct App {
     drop_other: Option<Hit>,
     job: Option<Job>,
     waiting: Waiting,
+    /// When other PCs were last found.
+    found: Option<std::time::SystemTime>,
 }
 
 impl App {
@@ -1026,6 +1032,8 @@ impl App {
             MenuCmd::LineUp | MenuCmd::IconSize(_) | MenuCmd::HideIcons(_) => self.desk_run(&cmd),
             MenuCmd::Settings(page) => model::spawn(&format!("brackhorn-settings {page}")),
             MenuCmd::Start(path) => self.desk_start(&path),
+            MenuCmd::Share(net) => self.open_share(net, None),
+            MenuCmd::Wake(net) => self.wake_other(net),
             MenuCmd::ToggleHidden => {
                 self.show_hidden = !self.show_hidden;
                 self.reload();
@@ -1491,7 +1499,7 @@ impl App {
             {
                 if self.desk_open(i) { return }
                 self.new_tab(self.entries[i].path.clone(), false);
-            } else if let Some(Hit::Side(i)) = hit {
+            } else if let Some(Hit::Side(i)) = hit.filter(|h| matches!(h, Hit::Side(i) if self.side[*i].net.is_none())) {
                 self.new_tab(self.side[i].path.clone(), false);
             }
             return;
@@ -1525,6 +1533,10 @@ impl App {
             Some(Hit::ViewToggle) => {
                 self.mode = if self.mode == ViewMode::Grid { ViewMode::List } else { ViewMode::Grid };
                 self.requested.clear();
+            }
+            Some(Hit::Side(i)) if self.side[i].net.is_some() => {
+                let net = self.side[i].net.clone().unwrap_or_default();
+                return self.open_other(&net, x, y);
             }
             Some(Hit::Side(i)) if button == BTN_RIGHT => return self.side_menu(i, x, y),
             Some(Hit::Side(i)) => {
@@ -1650,6 +1662,7 @@ fn sidebar(mounts: &str) -> Vec<SideItem> {
     for (name, path, _) in model::drives_in(mounts) {
         side.push(SideItem { room: model::room(&path), eject: true, ..SideItem::new(name, path, Symbol::Stick, None) });
     }
+    side.extend(others::at_the_side());
     side.push(SideItem::new("Trash", model::trash_dir().join("files"), Symbol::Trash, Some("Other")));
     side
 }
@@ -1684,6 +1697,7 @@ mod start_tests {
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     // Its own small windows: what's to know about something, and many names at once.
+    if args.first().is_some_and(|a| a == "--sign-in") { return windows::sign_in(&args[1..]); }
     if let Some((what @ ("--properties" | "--rename"), paths)) = args.split_first().map(|(a, b)| (a.as_str(), b)) {
         return windows::open(what, paths.iter().map(PathBuf::from).collect());
     }
@@ -1741,6 +1755,8 @@ fn main() {
             app.refresh_drives();
             app.look_at_other();
             app.desk_tick();
+            let found = others::found_at();
+            if found != app.found && app.desk.is_none() { app.found = found; app.side = sidebar(&app.mounts); app.dirty = true; }
             let now = std::fs::metadata(&app.cwd).and_then(|m| m.modified()).ok();
             if now != app.dir_mtime && app.band.is_none() && app.menu.is_none() && app.edit.as_ref().is_none_or(|e| e.field == Field::Search) {
                 app.reload();
@@ -1821,11 +1837,14 @@ fn main() {
         drop_other: None,
         job: None,
         waiting: Waiting::new(),
+        found: others::found_at(),
     };
     app.use_abgr = app.shm.formats().contains(&wl_shm::Format::Abgr8888);
     app.navigate(start, false);
     if let Some(i) = shown.and_then(|p| app.entries.iter().position(|e| e.path == p)) { app.selected = [i].into(); app.anchor = Some(i); app.dirty = true; }
 
+    // (what was found a minute ago is still there)
+    if app.desk.is_none() && app.found.is_none_or(|t| t.elapsed().is_ok_and(|d| d.as_secs() > 60)) { app.look_for_others(false); }
     let mut watcher = brackhorn_ui::palette::PaletteWatcher::default();
     while !app.exit {
         // Asleep unless something moves by itself: a box held at an edge, or work with a picture of how far it is.
