@@ -1681,6 +1681,8 @@ name = "brackhorn-calculator"
 version = "0.1.0"
 dependencies = [
  "brackhorn-app",
+ "chrono",
+ "serde_json",
 ]
 
 [[package]]

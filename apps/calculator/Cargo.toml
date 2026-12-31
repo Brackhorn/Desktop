@@ -7,3 +7,5 @@ license = "GPL-3.0-or-later"
 
 [dependencies]
 brackhorn-app = { path = "../../crates/brackhorn-app" }
+chrono = "0.4"
+serde_json = "1"

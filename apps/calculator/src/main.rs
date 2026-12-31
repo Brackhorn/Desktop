@@ -2,11 +2,13 @@
 //!
 //! A Rust port of GNOME Calculator's design (GPL-3.0-or-later): Basic and
 //! Advanced modes, free-form expressions with a live preview, and a history
-//! list you can click to reuse earlier results.
+//! list you can click to reuse earlier results. Brackhorn's own: units, and between two dates.
 
+mod dates;
 mod eval;
+mod units;
 
-use brackhorn_app::{Align, App, AppPalette, BTN_LEFT, Canvas, Color, Ctx, Fonts, KeyEvent, Keysym, Pointer, Symbol, Weight};
+use brackhorn_app::{Align, App, AppPalette, BTN_LEFT, Canvas, Color, Ctx, Fonts, KeyEvent, Keysym, Pointer, Weight, kept, seg};
 use std::sync::Arc;
 
 use crate::eval::{Angle, evaluate, format, group_numbers};
@@ -15,6 +17,16 @@ use crate::eval::{Angle, evaluate, format, group_numbers};
 enum Mode {
     Basic,
     Advanced,
+    Units,
+    Dates,
+}
+
+const MODES: [Mode; 4] = [Mode::Basic, Mode::Advanced, Mode::Units, Mode::Dates];
+const NAMES: [&str; 4] = ["Basic", "Advanced", "Units", "Dates"];
+
+/// Taking back what was typed last.
+fn erase(c: &mut Canvas, x: f32, y: f32, k: Color) {
+    for l in [[-4.0, -6.0, 8.0, -6.0], [8.0, -6.0, 8.0, 6.0], [8.0, 6.0, -4.0, 6.0], [-4.0, 6.0, -10.0, 0.0], [-10.0, 0.0, -4.0, -6.0], [-1.0, -2.5, 4.0, 2.5], [4.0, -2.5, -1.0, 2.5]] { c.line(x + l[0], y + l[1], x + l[2], y + l[3], 1.6, k); }
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -83,6 +95,8 @@ struct Calc {
     just_evaluated: bool,
     hover: Option<Hit>,
     pressed: Option<Hit>,
+    units: units::Units,
+    dates: dates::Dates,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -91,9 +105,11 @@ enum Hit {
     Angle,
     Key(bool, usize, usize),
     History(usize),
+    Unit(units::Hit),
+    Date(dates::Hit),
 }
 
-const TOP_H: f32 = 52.0;
+const TOP_H: f32 = 62.0;
 const GAP: f32 = 8.0;
 const PAD: f32 = 16.0;
 
@@ -212,11 +228,17 @@ impl Calc {
         out
     }
 
-    fn mode_rects(w: f32) -> [(f32, Mode, &'static str); 2] {
-        let seg = 104.0;
-        let x = (w - seg * 2.0) / 2.0;
-        [(x, Mode::Basic, "Basic"), (x + seg, Mode::Advanced, "Advanced")]
+    fn change_mode(&mut self, mode: Mode, w: f32, h: f32, ctx: &mut Ctx<Self>) {
+        let wide = |m: Mode| m == Mode::Advanced;
+        let was = std::mem::replace(&mut self.mode, mode);
+        if wide(was) != wide(mode) {
+            let (mw, mh) = self.min_size();
+            ctx.request_size((if wide(mode) { w + 300.0 } else { w - 300.0 }).max(mw as f32) as u32, (h as u32).max(mh));
+        }
+        self.keep();
     }
+
+    fn keep(&self) { kept::save("calculator", serde_json::json!({ "page": MODES.iter().position(|m| *m == self.mode), "units": self.units.kept() })); }
 
     fn history_rows(&self, h: f32) -> Vec<(f32, usize)> {
         // Newest at the bottom, just above the expression.
@@ -234,15 +256,18 @@ impl Calc {
 
     fn hit(&self, x: f32, y: f32, w: f32, h: f32) -> Option<Hit> {
         if y < TOP_H {
-            for (sx, mode, _) in Self::mode_rects(w) {
-                if x >= sx && x < sx + 104.0 && (10.0..42.0).contains(&y) {
-                    return Some(Hit::Mode(mode));
-                }
+            if (14.0..51.0).contains(&y) && let Some(i) = seg::at(&self.fonts, &NAMES, PAD, x) {
+                return Some(Hit::Mode(MODES[i]));
             }
             if self.mode == Mode::Advanced && x > w - 84.0 && x < w - PAD {
                 return Some(Hit::Angle);
             }
             return None;
+        }
+        match self.mode {
+            Mode::Units => return self.units.over(x, y, w, h, TOP_H + 4.0, &self.fonts).map(Hit::Unit),
+            Mode::Dates => return self.dates.hit(x, y, w, h, TOP_H + 4.0).map(Hit::Date),
+            _ => {}
         }
         for (hy, i) in self.history_rows(h) {
             if y >= hy && y < hy + 30.0 && x > PAD {
@@ -279,7 +304,7 @@ impl App for Calc {
     }
 
     fn initial_size(&self) -> (u32, u32) {
-        (440, 640)
+        if self.mode == Mode::Advanced { (740, 640) } else { (440, 640) }
     }
 
     fn min_size(&self) -> (u32, u32) {
@@ -292,27 +317,25 @@ impl App for Calc {
         let (w, h) = (ctx.width, ctx.height);
         c.rounded_rect(0.0, 0.0, w, h, 0.0, p.surface);
 
-        // Mode switch.
-        for (i, (x, mode, label)) in Self::mode_rects(w).into_iter().enumerate() {
-            let selected = self.mode == mode;
-            let bg = if selected { p.secondary_container } else if self.hover == Some(Hit::Mode(mode)) { p.secondary_container.with_alpha(0.3) } else { Color::TRANSPARENT };
-            c.segment_rect(x, 10.0, 104.0, 32.0, i == 0, i == 1, bg);
-            let fg = if selected { p.on_secondary_container } else { p.on_surface };
-            c.text(f, label, x + 52.0, 26.0, 13.0, Weight::Medium, Align::Center, fg);
-        }
-        let (mx, _, _) = Self::mode_rects(w)[0];
-        c.rounded_rect_outline(mx, 10.0, 208.0, 32.0, 16.0, 1.0, p.outline);
-        c.rounded_rect(mx + 104.0, 10.0, 1.0, 32.0, 0.0, p.outline);
+        // Which page.
+        let over = MODES.iter().position(|m| self.hover == Some(Hit::Mode(*m)));
+        seg::draw(c, f, p, PAD, 14.0, 37.0, &NAMES, MODES.iter().position(|m| *m == self.mode).unwrap_or(0), over, true);
         if self.mode == Mode::Advanced {
             let label = if self.angle == Angle::Degrees { "DEG" } else { "RAD" };
             let bg = if self.hover == Some(Hit::Angle) { p.tertiary_container.layer(p.on_tertiary_container, 0.1) } else { p.tertiary_container };
-            c.rounded_rect(w - 84.0, 12.0, 68.0, 28.0, 14.0, bg);
-            c.text(f, label, w - 50.0, 26.0, 12.0, Weight::Medium, Align::Center, p.on_tertiary_container);
+            c.rounded_rect(w - 84.0, 18.0, 68.0, 28.0, 14.0, bg);
+            c.text(f, label, w - 50.0, 32.0, 12.0, Weight::Medium, Align::Center, p.on_tertiary_container);
+        }
+
+        match self.mode {
+            Mode::Units => return self.units.draw(c, f, p, w, h, TOP_H + 4.0, if let Some(Hit::Unit(h)) = self.hover { Some(h) } else { None }),
+            Mode::Dates => return self.dates.draw(c, f, p, w, h, TOP_H + 4.0, if let Some(Hit::Date(h)) = self.hover { Some(h) } else { None }),
+            _ => {}
         }
 
         // Display: history, expression, preview.
         let dh = Self::display_h(h);
-        { c.rounded_rect(PAD, TOP_H, w - PAD * 2.0, dh, 20.0, p.surface_container); c.rounded_rect_outline(PAD, TOP_H, w - PAD * 2.0, dh, 20.0, 1.0, p.outline_variant) };
+        { c.rounded_rect(PAD, TOP_H, w - PAD * 2.0, dh, 12.0, p.surface_container) };
         for (y, i) in self.history_rows(h) {
             let (expr, result) = &self.history[i];
             if self.hover == Some(Hit::History(i)) {
@@ -366,19 +389,10 @@ impl App for Calc {
             } else {
                 bg
             };
-            // Every key is a circle centred in its cell; pressing shrinks it slightly.
-            let mut r = kw.min(kh) / 2.0;
-            if self.pressed == Some(hit) {
-                r -= 3.0;
-            }
-            c.circle(x + kw / 2.0, y + kh / 2.0, r, bg);
-            if matches!(key.style, Style::Digit | Style::Func) {
-                // White keys need the thin grey outline to read as buttons.
-                c.rounded_rect_outline(x + kw / 2.0 - r, y + kh / 2.0 - r, r * 2.0, r * 2.0, r, 1.0, p.outline_variant);
-            }
+            c.rounded_rect(x, y, kw, kh, 12.0, bg);
             let size = if key.style == Style::Func || key.label.len() > 2 { 15.0 } else { 22.0 };
             match key.action {
-                Act::Backspace => c.symbol(Symbol::ArrowLeft, x + kw / 2.0, y + kh / 2.0, 20.0, fg),
+                Act::Backspace => erase(c, x + kw / 2.0, y + kh / 2.0, fg),
                 _ => {
                     c.text(f, key.label, x + kw / 2.0, y + kh / 2.0, size, Weight::Medium, Align::Center, fg);
                 }
@@ -389,7 +403,11 @@ impl App for Calc {
     fn key(&mut self, e: &KeyEvent, ctx: &mut Ctx<Self>) {
         let m = ctx.modifiers;
         if m.ctrl {
+            let page = [Keysym::_1, Keysym::_2, Keysym::_3, Keysym::_4].iter().position(|k| *k == e.keysym);
+            if let Some(i) = page { self.change_mode(MODES[i], ctx.width, ctx.height, ctx); return ctx.redraw(); }
             match e.keysym {
+                Keysym::c if self.mode == Mode::Units => ctx.copy_text(self.units.shown(1)),
+                Keysym::c if self.mode == Mode::Dates => ctx.copy_text(self.dates.said()),
                 Keysym::c => {
                     let v = if self.just_evaluated { Some(self.ans) } else { evaluate(&self.expr, self.angle, self.ans).ok() };
                     if let Some(v) = v {
@@ -400,6 +418,11 @@ impl App for Calc {
                 _ => {}
             }
             return;
+        }
+        match self.mode {
+            Mode::Units => { if self.units.key(e.keysym, e.utf8.as_deref()) { ctx.redraw(); } return; }
+            Mode::Dates => { if self.dates.key(e.keysym) { ctx.redraw(); } return; }
+            _ => {}
         }
         let act = match e.keysym {
             Keysym::Return | Keysym::KP_Enter | Keysym::equal | Keysym::KP_Equal => Some(Act::Equals),
@@ -446,12 +469,9 @@ impl App for Calc {
                 let hit = self.hit(x, y, w, h);
                 self.pressed = hit;
                 match hit {
-                    Some(Hit::Mode(mode)) if mode != self.mode => {
-                        self.mode = mode;
-                        let (mw, mh) = self.min_size();
-                        let target_w = if mode == Mode::Advanced { (w + 300.0).max(mw as f32) } else { (w - 300.0).max(mw as f32) };
-                        ctx.request_size(target_w as u32, (h as u32).max(mh));
-                    }
+                    Some(Hit::Mode(mode)) if mode != self.mode => self.change_mode(mode, w, h, ctx),
+                    _ if self.mode == Mode::Units && y >= TOP_H => { self.units.click(x, y, w, h, TOP_H + 4.0, &self.fonts); self.keep(); self.hover = self.hit(x, y, w, h); }
+                    Some(Hit::Date(d)) => self.dates.click(d),
                     Some(Hit::Angle) => {
                         self.angle = if self.angle == Angle::Degrees { Angle::Radians } else { Angle::Degrees };
                     }
@@ -473,6 +493,8 @@ impl App for Calc {
                 }
                 ctx.redraw();
             }
+            Pointer::Scroll { dy, .. } if self.mode == Mode::Units => { self.units.scroll(dy, w, h, TOP_H + 4.0); ctx.redraw(); }
+            Pointer::Scroll { discrete, .. } if self.mode == Mode::Dates && discrete != 0 => { self.dates.turn(discrete.signum()); ctx.redraw(); }
             Pointer::Release { .. } => {
                 self.pressed = None;
                 ctx.redraw();
@@ -482,6 +504,7 @@ impl App for Calc {
     }
 
     fn paste(&mut self, text: String, ctx: &mut Ctx<Self>) {
+        match self.mode { Mode::Units => { self.units.paste(&text); return ctx.redraw(); } Mode::Dates => return, _ => {} }
         let clean: String = text.chars().filter(|c| !c.is_control()).collect();
         if self.just_evaluated {
             self.expr.clear();
@@ -493,10 +516,12 @@ impl App for Calc {
 }
 
 fn main() {
+    let k = kept::load("calculator");
+    let unit = |i: usize| k["units"][i].as_u64().unwrap_or(99) as usize;
     brackhorn_app::run(Calc {
         palette: AppPalette::load(),
         fonts: brackhorn_app::fonts(),
-        mode: Mode::Basic,
+        mode: MODES[kept::choice(&k, "page", 4, 0)],
         angle: Angle::Degrees,
         expr: String::new(),
         history: Vec::new(),
@@ -505,5 +530,7 @@ fn main() {
         just_evaluated: false,
         hover: None,
         pressed: None,
+        units: units::Units::new(unit(0), unit(1), unit(2)),
+        dates: dates::Dates::new(),
     });
 }
