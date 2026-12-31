@@ -40,8 +40,8 @@ impl Palette {
             selection: rgb(0x4f378b),
             on_selection: rgb(0xeaddff),
             ansi: [
-                rgb(0x1d1b20), rgb(0xf2b8b5), rgb(0xa8d5a2), rgb(0xf0d58c),
-                rgb(0xa8c7fa), rgb(0xd0bcff), rgb(0x9fd8d8), rgb(0xcac4d0),
+                rgb(0x1d1b20), rgb(0xf08a80), rgb(0x6fd49a), rgb(0xe8c46a),
+                rgb(0x7fb4f0), rgb(0xd0bcff), rgb(0x9fd8d8), rgb(0xcac4d0),
                 rgb(0x49454f), rgb(0xffb4ab), rgb(0xc3efbc), rgb(0xffe6a8),
                 rgb(0xd3e3fd), rgb(0xeaddff), rgb(0xbdf2f2), rgb(0xf4eff4),
             ],
@@ -64,9 +64,6 @@ impl Palette {
         }
         if let Some(c) = get("primary") {
             p.cursor = c;
-            // Tint blue/magenta towards the accent so the palette feels of a piece.
-            p.ansi[4] = mix(p.ansi[4], c, 0.35);
-            p.ansi[5] = mix(p.ansi[5], c, 0.35);
         }
         if let Some(c) = get("primary_container") {
             p.selection = c;
@@ -79,6 +76,10 @@ impl Palette {
         }
         if let Some(c) = get("outline") {
             p.ansi[8] = c;
+        }
+        // On a light page the same colors, deep enough to read.
+        if p.background.r as u32 + p.background.g as u32 + p.background.b as u32 > 384 {
+            for c in &mut p.ansi { *c = mix(*c, rgb(0x000000), 0.55); }
         }
         p
     }

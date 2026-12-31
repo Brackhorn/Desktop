@@ -114,6 +114,8 @@ pub enum Under {
     Nothing,
 }
 
+fn types_a_letter(key: u32, state: KeyState, shortcut: bool) -> bool { state == KeyState::Pressed && !shortcut && (24..=58).contains(&key) }
+
 impl Brackhorn {
     pub fn process_input_event<I: InputBackend>(&mut self, event: InputEvent<I>) {
         if !matches!(&event, InputEvent::DeviceAdded { .. } | InputEvent::DeviceRemoved { .. }) { self.somebody_here(); }
@@ -227,8 +229,9 @@ impl Brackhorn {
     // ---- keyboard ---------------------------------------------------------
 
     fn on_key<I: InputBackend>(&mut self, event: I::KeyboardKeyEvent) {
-        // Letters on a real keyboard: the one on the screen isn't needed any more.
-        if self.osk_on() && (24..=58).contains(&event.key_code().raw()) { self.osk_hide(); }
+        // Letters typed on a real keyboard: the one on the screen isn't needed any more. (not letting go of the O that opened it)
+        let held = self.keyboard.modifier_state();
+        if self.osk_on() && types_a_letter(event.key_code().raw(), event.state(), held.ctrl || held.logo || held.alt) { self.osk_hide(); }
         self.dispatch_keyboard(event.key_code(), event.state(), event.time());
     }
 
@@ -1906,5 +1909,19 @@ mod keyboard_tests {
         assert!(allowed_binding(&mods, Keysym::F4, &config, true).is_none());
         assert!(matches!(allowed_binding(&mods, Keysym::F4, &config, false), Some(Action::Close)));
         assert!(allowed_binding(&mods, Keysym::a, &config, false).is_none());
+    }
+}
+
+#[cfg(test)]
+mod letters {
+    use super::*;
+
+    /// Ctrl Super O opens the on-screen keyboard: letting go of the O used to close it again.
+    #[test]
+    fn the_shortcut_that_opens_the_keyboard_does_not_close_it() {
+        assert!(types_a_letter(32, KeyState::Pressed, false));
+        assert!(!types_a_letter(32, KeyState::Pressed, true));
+        assert!(!types_a_letter(32, KeyState::Released, false));
+        assert!(!types_a_letter(9, KeyState::Pressed, false));
     }
 }

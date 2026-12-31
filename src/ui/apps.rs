@@ -130,7 +130,7 @@ fn builtin() -> Vec<App> {
         wm_class: Some(id.into()),
     };
     vec![
-        app("brackhorn-terminal", "Brackhorn Terminal", "Terminal", &["terminal", "shell", "console", "command"]),
+        app("brackhorn-terminal", "Terminal", "Terminal emulator", &["terminal", "shell", "console", "command"]),
         app("brackhorn-files", "Files", "File manager", &["files", "folders", "explorer", "browse"]),
         app("brackhorn-calculator", "Calculator", "Calculator", &["calculator", "math", "calc"]),
         app("brackhorn-notepad", "Notepad", "Text editor", &["notepad", "text", "editor", "notes", "write"]),
