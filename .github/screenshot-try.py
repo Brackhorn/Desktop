@@ -46,7 +46,7 @@ before = open(got[0], 'rb').read() if got else b''
 ask(keys='Escape'); time.sleep(0.6); see('asks'); check('it asks first', bool(there())); ask(keys='Escape'); ask(keys='ctrl+z'); ask(keys='ctrl+s'); time.sleep(2.5); see('saved')
 check('what is drawn is saved', got and open(got[0], 'rb').read() != before)
 card = subprocess.run(['tesseract', got[0], '-'], capture_output=True, text=True).stdout if got else ''; check('the card is not to be read: %r' % card[:200], got and '4444' not in card)
-ask(keys='1'); drag((at[0] - 200, at[1] - 60), (at[0] + 150, at[1] + 60)); see('cut'); ask(keys='ctrl+s'); time.sleep(2); check('cut: %s' % size(got[0]), got and size(got[0])[0] < 500)
+ask(keys='1'); drag((at[0] - 200, at[1] - 60), (at[0] + 150, at[1] + 60)); see('cut'); ask(keys='ctrl+s'); time.sleep(2); check('cut: %s' % (got and size(got[0])), got and size(got[0])[0] < 500)
 ask(keys='ctrl+c'); time.sleep(1.5); kinds = subprocess.run(['wl-paste', '-l'], env=env, capture_output=True, text=True).stdout; check('copied: %r' % kinds, 'image/png' in kinds)
 press('empty', 'long') if find('empty', 'long') else press('empty', 'page'); time.sleep(0.5); see('long-asked'); ask(keys='Return'); time.sleep(1.5); drag((60, 130), (900, 700)); ask(keys='Return')
 for i in range(40):

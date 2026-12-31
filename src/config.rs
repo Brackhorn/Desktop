@@ -37,6 +37,7 @@ impl Default for Config {
             input: Input::default(),
             apps: Apps::default(),
             comfort: Comfort::default(),
+            recorder: Recorder::default(),
             bar: Bar::default(),
             shortcuts: BTreeMap::new(),
             display: HashMap::new(),
