@@ -61,7 +61,7 @@ use smithay_client_toolkit::{
     shell::{
         WaylandSurface,
         xdg::{
-            XdgShell,
+            XdgShell, XdgSurface,
             window::{Window, WindowConfigure, WindowDecorations, WindowHandler},
         },
     },
