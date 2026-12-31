@@ -2,7 +2,7 @@
 //! shows it on the title bar and sends it only the clicks on the tabs themselves, so the rest still moves the window.
 
 use crate::{AppPalette, Canvas, Fonts, SurfaceScale, Weight};
-use brackhorn_ui::{Color, canvas::{Align, Symbol}};
+use brackhorn_ui::canvas::{Align, Symbol};
 use smithay_client_toolkit::{
     compositor::{CompositorState, Region},
     reexports::client::protocol::{wl_shm, wl_subsurface::WlSubsurface, wl_surface::WlSurface},
@@ -41,7 +41,8 @@ pub struct Tabs<'a> {
     pub names: &'a [String],
     pub on: usize,
     pub hover: Option<TabHit>,
-    pub icon: Option<(Symbol, Color)>,
+    /// Draws what's in front of each name: the middle, and how big.
+    pub icon: Option<fn(&mut Canvas, f32, f32, f32)>,
 }
 
 impl Tabs<'_> {
@@ -59,8 +60,8 @@ impl Tabs<'_> {
             }
             let fg = if on { p.on_surface } else { p.on_surface_variant };
             let mut tx = x + 12.0;
-            if let Some((symbol, color)) = self.icon.filter(|_| w >= 40.0) {
-                c.symbol(symbol, x + 20.0, 21.0, 16.0, color);
+            if let Some(icon) = self.icon.filter(|_| w >= 40.0) {
+                icon(c, x + 20.0, 21.0, 18.0);
                 tx += 24.0;
             }
             let end = x + w - if w >= 70.0 { 34.0 } else { 8.0 };

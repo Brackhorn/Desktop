@@ -121,7 +121,7 @@ pub fn background_tint(accent: Color, dark: bool) -> Color {
 /// How much of the accent shows in a selection fill. Light and dark share it so
 /// a highlight is the same transparent colour in both, and it stays high enough
 /// that white surfaces do not wash it out to a pastel.
-const SELECTION_ALPHA: f32 = 0.60;
+const SELECTION_ALPHA: f32 = 0.32;
 
 /// Yellow hues, which turn brown or olive at the lightness other accents use in
 /// dark mode, so they need their own, brighter treatment there.
@@ -151,6 +151,9 @@ pub fn background_gradient(accent: Color, dark: bool) -> (Color, Color) {
     (top, bottom)
 }
 
+/// A window's grey in dark mode.
+const DARK: u32 = 0x1F1F21;
+
 impl Palette {
     /// The same control roles are used by shell and application surfaces.
     pub fn controls(&self) -> brackhorn_ui::controls::ControlStyle {
@@ -175,7 +178,7 @@ impl Palette {
         let on_accent = accent.contrasting_text();
         // Preserve the swatch RGB; let the actual surface show through.
         let selected = accent.with_alpha(SELECTION_ALPHA);
-        let surface = if dark { hex(0x101010) } else { white };
+        let surface = if dark { hex(DARK) } else { white };
         let on_selected = surface.layer(accent, selected.a).contrasting_text();
         if dark {
             Self {
@@ -190,17 +193,16 @@ impl Palette {
                 tertiary_container: selected,
                 on_tertiary_container: on_selected,
                 error: hex(0xFF99A4),
-                // Like light mode, one surface colour everywhere: windows match
-                // the taskbar, and edges are marked by `outline_variant` lines,
-                // never by a second shade of grey.
-                surface: hex(0x101010),
-                surface_dim: hex(0x101010),
-                surface_bright: hex(0x101010),
-                surface_container_lowest: hex(0x101010),
-                surface_container_low: hex(0x101010),
-                surface_container: hex(0x101010),
-                surface_container_high: hex(0x101010),
-                surface_container_highest: hex(0x101010),
+                // Brackhorn's own greys: a window is one shade, its side and the
+                // cards on it are each a little lighter, a field lighter still.
+                surface: hex(DARK),
+                surface_dim: hex(0x19191B),
+                surface_bright: hex(0x3A3A3E),
+                surface_container_lowest: hex(0x19191B),
+                surface_container_low: hex(0x262628),
+                surface_container: hex(0x2B2B2E),
+                surface_container_high: hex(0x333337),
+                surface_container_highest: hex(0x3A3A3E),
                 on_surface: white,
                 on_surface_variant: hex(0xB4B4B4),
                 outline: hex(0x6B6B6B),
@@ -223,17 +225,15 @@ impl Palette {
                 tertiary_container: selected,
                 on_tertiary_container: on_selected,
                 error: hex(0xC42B1C),
-                // Light mode has no grey: every surface is white, edges are
-                // marked by thin `outline_variant` lines, and all text and
-                // symbols are black. (The user's rule for Brackhorn's look.)
-                surface: hex(0xFFFFFF),
-                surface_dim: white,
+                // The same steps in light: windows are white, what's on them is a touch grey.
+                surface: white,
+                surface_dim: hex(0xF3F3F5),
                 surface_bright: white,
                 surface_container_lowest: white,
-                surface_container_low: white,
-                surface_container: white,
-                surface_container_high: white,
-                surface_container_highest: white,
+                surface_container_low: hex(0xF6F6F8),
+                surface_container: hex(0xF1F1F4),
+                surface_container_high: hex(0xECECF0),
+                surface_container_highest: hex(0xE6E6EB),
                 on_surface: black,
                 on_surface_variant: black,
                 outline: hex(0x8A8A8A),
@@ -339,7 +339,7 @@ mod accent_tests {
         assert_eq!(light.primary_container.hex(), dark.primary_container.hex());
         assert_eq!(light.on_primary_container.hex(), dark.on_primary_container.hex());
         assert_eq!(light.secondary_container, dark.secondary_container);
-        assert_eq!(dark.surface.hex(), "#101010");
+        assert_eq!(dark.surface.hex(), "#1f1f21");
     }
 
     #[test]

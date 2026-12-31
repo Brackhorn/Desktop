@@ -38,7 +38,7 @@ jobs:
           set +e; mkdir -p shots rt home/Documents home/Pictures home/Games home/Music; chmod 700 rt; sudo install -Dm644 assets/wallpaper.jpg /usr/share/brackhorn/wallpaper.jpg
           export XDG_RUNTIME_DIR=$PWD/rt HOME=$PWD/home LIBGL_ALWAYS_SOFTWARE=1 PATH=$PWD/target/release:$PATH
           Xvfb :9 -screen 0 1920x1080x24 & sleep 2; export DISPLAY=:9
-          shot() { n=$1; shift; env "$@" dbus-run-session timeout 30 brackhorn --nested > shots/$n.txt 2>&1 & sleep 16; import -window root shots/$n.png; pkill -x brackhorn; wait $!; sleep 1; }
+          shot() { n=$1; shift; env "$@" dbus-run-session timeout 30 brackhorn --nested > shots/$n.txt 2>&1 & sleep 16; import -window root -crop 1280x800+0+0 +repage shots/$n.png; pkill -x brackhorn; wait $!; sleep 1; }
           # Other programs can picture and record the screen (grim, wf-recorder), and a still screen doesn't keep a recorder busy.
           dbus-run-session timeout 40 brackhorn --nested > shots/capture.txt 2>&1 & sleep 12; export WAYLAND_DISPLAY=$(ls rt | grep -xE 'wayland-[0-9]+' | head -1)
           bad=''; timeout 10 grim shots/grim.png || bad="$bad grim"; timeout 10 grim -g '100,100 400x300' shots/grim-part.png || bad="$bad grim-part"
@@ -51,12 +51,13 @@ jobs:
           # A box drawn in Files, with the button still down.
           for i in $(seq 1 24); do echo "$i" > "home/Notes $i.txt"; done
           BRACKHORN_DEV_SPAWN=brackhorn-files dbus-run-session timeout 40 brackhorn --nested > shots/files-box.txt 2>&1 & sleep 14
-          xdotool mousemove 1440 850 mousedown 1; for i in $(seq 1 12); do xdotool mousemove $((1440 - i * 45)) $((850 - i * 35)); sleep 0.05; done; sleep 1
-          import -window root shots/files-box.png; xdotool mouseup 1; sleep 1; import -window root shots/files-box-after.png
-          xdotool mousemove 900 480 click 3; sleep 1; import -window root shots/files-menu.png; xdotool key Escape; sleep 0.5
-          xdotool key ctrl+t; sleep 1; xdotool key F3; sleep 1; import -window root shots/files-tabs-two.png
-          xdotool mousemove 760 420 mousedown 1; for i in $(seq 1 14); do xdotool mousemove $((760 + i * 40)) $((420 + i * 10)); sleep 0.05; done; sleep 1; import -window root shots/files-drag.png; xdotool mouseup 1; sleep 1
-          import -window root shots/files-dropped.png; pkill -x brackhorn; wait $!
+          xdotool windowfocus $(xdotool search --onlyvisible --name . | tail -1); sleep 0.5
+          drag() { xdotool mousemove $1 $2 mousedown 1; for i in $(seq 1 15); do xdotool mousemove $(($1 + ($3 - $1) * i / 15)) $(($2 + ($4 - $2) * i / 15)); sleep 0.06; done; sleep 1; }
+          see() { import -window root -crop 1280x800+0+0 +repage shots/$1.png; }
+          drag 900 640 640 260; see files-box; xdotool mouseup 1; sleep 0.5
+          xdotool mousemove 940 300 click 3; sleep 1; see files-menu; xdotool key Escape; sleep 0.5
+          xdotool key ctrl+t; sleep 1; xdotool key F3; sleep 1; see files-tabs-two
+          drag 760 200 1080 560; see files-drag; xdotool mouseup 1; sleep 1; see files-dropped; pkill -x brackhorn; wait $!
           shot files-properties BRACKHORN_DEV_SPAWN="brackhorn-files --properties '$PWD/assets/wallpaper.jpg'"; shot files-rename BRACKHORN_DEV_SPAWN="brackhorn-files --rename '$HOME/Notes 1.txt' '$HOME/Notes 2.txt' '$HOME/Notes 10.txt'"
           [ -z "$bad" ]
       - uses: actions/upload-artifact@v4

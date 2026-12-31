@@ -610,7 +610,7 @@ impl View<'_> {
         let (cx, cy, cw, ch) = self.content_rect();
         let y = cy - PANE_H;
         c.rounded_rect(cx, y, cw, PANE_H, 0.0, p.surface);
-        c.symbol(Symbol::Folder, cx + 24.0, y + 19.0, 17.0, FOLDER_FRONT);
+        small_folder(c, cx + 24.0, y + 19.0, 18.0);
         let name = Canvas::ellipsize(self.fonts, &place_name(self.cwd, self.side), 13.0, Weight::Medium, cw - 60.0);
         c.text(self.fonts, &name, cx + 42.0, y + 19.0, 13.0, Weight::Medium, Align::Start, if pane.on { p.on_surface } else { p.on_surface_variant });
         c.rounded_rect(cx, cy - 2.0, cw, 2.0, 0.0, if pane.on { p.primary } else { p.outline_variant });
@@ -735,8 +735,7 @@ impl View<'_> {
     fn draw_items(&self, c: &mut Canvas, items: &[MenuItem], (x, y, w, h): (f32, f32, f32, f32), lit: impl Fn(usize) -> bool) {
         let p = self.palette;
         c.shadow(x, y, w, h, 8.0, 8.0, Color::rgba(0.0, 0.0, 0.0, 1.0));
-        // Same surface + outline as the Alt-Tab switcher (white in light mode).
-        c.rounded_rect(x, y, w, h, 8.0, p.surface);
+        c.rounded_rect(x, y, w, h, 8.0, p.surface_container);
         c.rounded_rect_outline(x, y, w, h, 8.0, 1.0, p.outline_variant.with_alpha(0.6));
         for (i, item) in items.iter().enumerate() {
             let iy = y + 6.0 + i as f32 * 36.0;
@@ -750,6 +749,13 @@ impl View<'_> {
             if !item.more.is_empty() { c.symbol(Symbol::ChevronRight, x + w - 20.0, iy + 18.0, 12.0, p.on_surface_variant); }
         }
     }
+}
+
+/// The yellow folder, small, in the middle of a place.
+pub fn small_folder(c: &mut Canvas, cx: f32, cy: f32, size: f32) {
+    let (x, y, u) = (cx - size / 2.0, cy - size / 2.0, size / 48.0);
+    c.rounded_rect(x + 3.0 * u, y + 7.0 * u, 20.0 * u, 12.0 * u, 3.0 * u, FOLDER_BACK);
+    c.rounded_rect(x + 3.0 * u, y + 13.0 * u, 42.0 * u, 28.0 * u, 4.0 * u, FOLDER_FRONT);
 }
 
 /// A folder's short name: from the place at the side it's in ("USB STICK › Backup").

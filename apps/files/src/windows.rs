@@ -50,7 +50,9 @@ impl Look<'_> {
     fn card(&self, c: &mut Canvas, (x, y, w, h): Rect) { c.rounded_rect(x, y, w, h, 12.0, self.p.surface_container); }
 
     fn button(&self, c: &mut Canvas, r: Rect, text: &str, main: bool, can: bool) {
-        let (bg, fg) = self.p.controls().button(can, main);
+        let (mut bg, fg) = self.p.controls().button(can, main);
+        // (only the one that does it is in the accent)
+        let fg = if can && !main { bg = self.p.surface.layer(self.p.on_surface, 0.16); self.p.on_surface } else { fg };
         c.rounded_rect(r.0, r.1, r.2, r.3, r.3 / 2.0, bg);
         if can && has(r, self.hover.0, self.hover.1) { c.rounded_rect(r.0, r.1, r.2, r.3, r.3 / 2.0, fg.with_alpha(0.1)); }
         c.text(self.f, text, r.0 + r.2 / 2.0, r.1 + r.3 / 2.0, 13.0, Weight::Medium, Align::Center, fg);
@@ -80,7 +82,7 @@ impl Look<'_> {
     fn list(&self, c: &mut Canvas, r: Rect, names: &[String]) {
         let (x, y, w, h) = r;
         c.shadow(x, y, w, h, 8.0, 8.0, Color::rgba(0.0, 0.0, 0.0, 1.0));
-        c.rounded_rect(x, y, w, h, 8.0, self.p.surface);
+        c.rounded_rect(x, y, w, h, 8.0, self.p.surface_container);
         c.rounded_rect_outline(x, y, w, h, 8.0, 1.0, self.p.outline_variant.with_alpha(0.6));
         for (i, name) in names.iter().enumerate() {
             let row = (x + 4.0, y + 6.0 + i as f32 * 34.0, w - 8.0, 34.0);
@@ -419,7 +421,7 @@ impl App for Properties {
             c.text(f, &format!("{} items", self.paths.len()), pad + 104.0, 40.0, 17.0, Weight::Medium, Align::Start, p.on_surface);
         }
         let short = if self.size.is_none() { "working out the size…".into() } else { model::human_size(bytes) };
-        let what = if self.one() { format!("{}, {short}", self.kind.label()) } else { short };
+        let what = if self.one() { format!("{}, {short}", if self.kind == Kind::Image { "Picture" } else { self.kind.label() }) } else { short };
         let (line, color) = if self.said.is_empty() { (what, p.on_surface_variant) } else { (self.said.clone(), p.primary) };
         c.text(f, &Canvas::ellipsize(f, &line, 12.5, Weight::Regular, w - pad * 2.0 - 106.0), pad + 106.0, 76.0, 12.5, Weight::Regular, Align::Start, color);
         let (facts, inside, rows_at, _) = self.places();

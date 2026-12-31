@@ -1099,7 +1099,7 @@ impl App {
         self.window.xdg_surface().set_window_geometry(0, 0, self.width as i32, self.height as i32);
         let names = self.tab_names();
         if let Some(strip) = self.strip.as_mut() {
-            let tabs = Tabs { names: &names, on: self.tab, hover: self.tab_hover, icon: Some((Symbol::Folder, ui::FOLDER_FRONT)) };
+            let tabs = Tabs { names: &names, on: self.tab, hover: self.tab_hover, icon: Some(ui::small_folder) };
             strip.draw(&tabs, &self.fonts, &self.palette, self.width as f32, self.scale.factor(), self.use_abgr, &self.compositor);
         }
         let surface = self.window.wl_surface();
