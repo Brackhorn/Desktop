@@ -1,5 +1,6 @@
 //! Brackhorn Files: a fast file manager with thumbnails for nearly every media type.
 
+mod desk;
 mod drag;
 mod jobs;
 mod kind;
@@ -60,8 +61,9 @@ use smithay_client_toolkit::{
     },
     shell::{
         WaylandSurface,
+        wlr_layer::{Layer, LayerShell},
         xdg::{
-            XdgShell, XdgSurface,
+            XdgShell,
             window::{Window, WindowConfigure, WindowDecorations, WindowHandler},
         },
     },
@@ -111,6 +113,12 @@ pub enum MenuCmd {
     Beside(PathBuf),
     RenameMany,
     Properties,
+    LineUp,
+    IconSize(usize),
+    HideIcons(bool),
+    Settings(&'static str),
+    /// A program's own file, trusted from now on.
+    Start(PathBuf),
     /// Opens what's in it, beside it.
     More,
 }
@@ -133,7 +141,8 @@ struct App {
     data_device: Option<DataDevice>,
     copy_source: Option<(CopyPasteSource, Vec<PathBuf>, bool)>,
     pool: SlotPool,
-    window: Window,
+    window: desk::Face,
+    desk: Option<desk::Desk>,
     loop_handle: LoopHandle<'static, App>,
     use_abgr: bool,
 
@@ -234,6 +243,7 @@ impl App {
                 can_undo: self.history.can(false),
                 can_redo: self.history.can(true),
                 drop: self.drop.as_ref(),
+                desk: self.desk.as_ref().map(|d| d.grid()),
             },
         }
     }
@@ -242,7 +252,7 @@ impl App {
     fn band_rect(&self) -> Option<(f32, f32, f32, f32)> {
         let b = self.band.as_ref().filter(|b| b.drawn)?;
         let (left, right) = self.pane_x();
-        let (top, bottom) = (ui::TOOLBAR_H, self.height as f32 - ui::STATUS_H);
+        let (top, bottom) = if self.desk.is_some() { (0.0, self.height as f32) } else { (ui::TOOLBAR_H, self.height as f32 - ui::STATUS_H) };
         let (px, py) = (self.pointer_pos.0 as f32, self.pointer_pos.1 as f32);
         let (x0, x1) = (b.x.min(px).max(left), b.x.max(px).min(right));
         let start = b.y - self.scroll;
@@ -253,7 +263,7 @@ impl App {
 
     /// From where to where the folder in use is (without [`App::view`], which asks for the box itself).
     fn pane_x(&self) -> (f32, f32) {
-        let (left, right) = (ui::SIDEBAR_W, self.width as f32);
+        let (left, right) = (if self.desk.is_some() { 0.0 } else { ui::SIDEBAR_W }, self.width as f32);
         let middle = left + ((right - left) / 2.0).floor();
         match self.pane() {
             None => (left, right),
@@ -415,6 +425,7 @@ impl App {
                 self.status = format!("Can't open {}: {err}", self.cwd.display());
             }
         }
+        self.desk_entries();
         self.dir_mtime = std::fs::metadata(&self.cwd).and_then(|m| m.modified()).ok();
         self.room = model::room(&self.cwd).map(|(free, all)| format!("{} free of {}", model::human_size(free), model::human_size(all))).unwrap_or_default();
         // (what a box was drawn over may be somewhere else now)
@@ -460,10 +471,12 @@ impl App {
             self.entries.push(pending);
         }
         self.selected.retain(|&i| i < self.entries.len());
+        self.desk_lay();
         self.clamp_scroll();
     }
 
     fn update_status(&mut self) {
+        if self.desk.is_some() { self.status.clear(); return }
         let n = self.entries.len();
         let mut s = format!("{n} item{}", if n == 1 { "" } else { "s" });
         if !self.selected.is_empty() {
@@ -547,6 +560,7 @@ impl App {
     }
 
     fn open_entry(&mut self, i: usize) {
+        if self.desk_open(i) { return }
         let Some(e) = self.entries.get(i).cloned() else { return };
         if e.is_dir {
             self.navigate(e.path, true);
@@ -609,7 +623,7 @@ impl App {
     }
 
     fn selection_paths(&self) -> Vec<PathBuf> {
-        self.selected.iter().filter_map(|&i| self.entries.get(i)).map(|e| e.path.clone()).collect()
+        self.desk_paths(self.selected.iter().filter_map(|&i| self.entries.get(i)).map(|e| e.path.clone()).collect())
     }
 
     fn set_clipboard(&mut self, qh: &QueueHandle<Self>, cut: bool) {
@@ -802,6 +816,7 @@ impl App {
         if self.block_trash_mutation() { return; }
         let Some(&i) = self.selected.iter().next() else { return };
         let Some(e) = self.entries.get(i) else { return };
+        if self.desk_paths(vec![e.path.clone()]).is_empty() { return }
         self.edit = Some(Edit {
             field: Field::Rename(e.path.clone()),
             text: e.name.clone(),
@@ -832,7 +847,9 @@ impl App {
             }
             Field::Rename(old) => {
                 let name = edit.text.trim();
-                if !name.is_empty() && !name.contains('/') {
+                if !name.is_empty() && self.desk_rename(old, name) {
+                    // (its name is in the file)
+                } else if !name.is_empty() && !name.contains('/') {
                     let new = old.with_file_name(name);
                     if new != *old {
                         if new.exists() {
@@ -874,6 +891,7 @@ impl App {
     }
 
     fn open_menu(&mut self, x: f32, y: f32, on_item: Option<usize>) {
+        if self.desk.is_some() { return self.desk_menu(x, y, on_item) }
         let mut items = Vec::new();
         if let Some(i) = on_item {
             if !self.selected.contains(&i) {
@@ -1005,6 +1023,9 @@ impl App {
             MenuCmd::RenameMany => self.rename_many(),
             MenuCmd::Properties => self.properties(),
             MenuCmd::More => {}
+            MenuCmd::LineUp | MenuCmd::IconSize(_) | MenuCmd::HideIcons(_) => self.desk_run(&cmd),
+            MenuCmd::Settings(page) => model::spawn(&format!("brackhorn-settings {page}")),
+            MenuCmd::Start(path) => self.desk_start(&path),
             MenuCmd::ToggleHidden => {
                 self.show_hidden = !self.show_hidden;
                 self.reload();
@@ -1074,13 +1095,16 @@ impl App {
         self.clamp_scroll();
         self.scroll_other(0.0);
         self.scroll_side(0.0);
+        if self.desk_sheet(qh) { return }
         self.request_thumbs();
+        let icon_px = self.thumb_px();
+        self.desk_icons(icon_px);
         let scale = self.scale.factor() as f32;
         let px = self.thumb_px();
         let mut canvas = Canvas::new(self.width as f32, self.height as f32, scale);
         {
             let thumbs = &self.thumbs;
-            let lookup = |e: &Entry| thumbs.get(&(e.path.clone(), e.mtime, px)).cloned().flatten();
+            let lookup = |e: &Entry| thumbs.get(&(e.path.clone(), e.mtime, px)).cloned().flatten().or_else(|| self.desk_icon(e, px));
             self.view().draw(&mut canvas, &lookup, self.other_view().as_ref());
             self.draw_panel(&mut canvas);
         }
@@ -1096,7 +1120,7 @@ impl App {
             }
         }
         // The tabs, in the title bar: they show with the window's own commit below. Without saying so they'd count as part of the window's size.
-        self.window.xdg_surface().set_window_geometry(0, 0, self.width as i32, self.height as i32);
+        self.window.sized(self.width, self.height);
         let names = self.tab_names();
         if let Some(strip) = self.strip.as_mut() {
             let tabs = Tabs { names: &names, on: self.tab, hover: self.tab_hover, icon: Some(ui::small_folder) };
@@ -1159,7 +1183,8 @@ impl App {
             }
             return;
         }
-        if self.tab_key(event.keysym) { return; }
+        if self.desk_key(&event) { return; }
+        if self.desk.is_none() && self.tab_key(event.keysym) { return; }
         if m.ctrl && matches!(event.keysym, Keysym::c | Keysym::C) {
             if let Some(edit) = &self.edit {
                 let text = edit.search.as_ref().map_or_else(|| edit.text.clone(), |search| search.selected_text().to_string());
@@ -1464,6 +1489,7 @@ impl App {
             if let Some(Hit::Item(i)) = hit
                 && self.entries[i].is_dir
             {
+                if self.desk_open(i) { return }
                 self.new_tab(self.entries[i].path.clone(), false);
             } else if let Some(Hit::Side(i)) = hit {
                 self.new_tab(self.side[i].path.clone(), false);
@@ -1661,7 +1687,8 @@ fn main() {
     if let Some((what @ ("--properties" | "--rename"), paths)) = args.split_first().map(|(a, b)| (a.as_str(), b)) {
         return windows::open(what, paths.iter().map(PathBuf::from).collect());
     }
-    let (start, shown) = start_at(std::env::args().nth(1));
+    let on_desk = args.first().is_some_and(|a| a == "--desktop");
+    let (start, shown) = if on_desk { (desk::folder(), None) } else { start_at(std::env::args().nth(1)) };
 
     let conn = Connection::connect_to_env().expect("brackhorn-files needs a Wayland session");
     let (globals, queue) = registry_queue_init::<App>(&conn).expect("registry");
@@ -1675,12 +1702,19 @@ fn main() {
     let data_devices = DataDeviceManagerState::bind(&globals, &qh).expect("data device manager");
 
     let surface = compositor.create_surface(&qh);
-    let window = xdg.create_window(surface, WindowDecorations::RequestServer, &qh);
-    window.set_title("Files");
-    window.set_app_id(APP_ID);
-    window.set_min_size(Some((560, 360)));
+    let shell = if on_desk { Some(LayerShell::bind(&globals, &qh).expect("layer shell")) } else { None };
+    let window = match &shell {
+        Some(s) => desk::Face::Layer(desk::sheet(s, &qh, surface, Layer::Bottom, "brackhorn-desktop")),
+        None => {
+            let window = xdg.create_window(surface, WindowDecorations::RequestServer, &qh);
+            window.set_title("Files");
+            window.set_app_id(APP_ID);
+            window.set_min_size(Some((560, 360)));
+            desk::Face::Window(window)
+        }
+    };
     let scale = brackhorn_app::SurfaceScale::bind(&globals, window.wl_surface(), &qh);
-    let strip = SubcompositorState::bind(compositor.wl_compositor().clone(), &globals, &qh).ok().and_then(|sub| {
+    let strip = SubcompositorState::bind(compositor.wl_compositor().clone(), &globals, &qh).ok().filter(|_| !on_desk).and_then(|sub| {
         let (place, surface) = sub.create_subsurface(window.wl_surface().clone(), &qh);
         let scale = brackhorn_app::SurfaceScale::bind(&globals, &surface, &qh);
         Some(TitleStrip::new(place, surface, scale, SlotPool::new(1024 * 1024, &shm).ok()?))
@@ -1706,6 +1740,7 @@ fn main() {
         .insert_source(Timer::from_duration(Duration::from_secs(1)), |_, _, app| {
             app.refresh_drives();
             app.look_at_other();
+            app.desk_tick();
             let now = std::fs::metadata(&app.cwd).and_then(|m| m.modified()).ok();
             if now != app.dir_mtime && app.band.is_none() && app.menu.is_none() && app.edit.as_ref().is_none_or(|e| e.field == Field::Search) {
                 app.reload();
@@ -1726,6 +1761,7 @@ fn main() {
         data_device: None,
         copy_source: None,
         window,
+        desk: shell.map(|s| desk::Desk::new(s, globals)),
         loop_handle: event_loop.handle(),
         palette: AppPalette::load(),
         fonts: Fonts::load(None),
@@ -1938,7 +1974,7 @@ impl PointerHandler for App {
                 self.strip_event(event);
                 continue;
             }
-            if &event.surface != self.window.wl_surface() {
+            if &event.surface != self.window.wl_surface() && !self.on_sheet(&event.surface) {
                 continue;
             }
             self.pointer_pos = event.position;
@@ -1976,6 +2012,7 @@ impl PointerHandler for App {
                     self.last_serial = serial;
                     // Mouse back/forward buttons.
                     match button {
+                        0x113 | 0x114 if self.desk.is_some() => {}
                         0x113 => self.go_back(),
                         0x114 => self.go_forward(),
                         BTN_LEFT | BTN_RIGHT | BTN_MIDDLE => self.click(qh, button, x, y),
@@ -1991,6 +2028,8 @@ impl PointerHandler for App {
                     };
                     if self.menu.is_some() {
                         // (the folder stays where it is under an open menu)
+                    } else if self.desk.is_some() {
+                        // (nothing to scroll)
                     } else if x < ui::SIDEBAR_W {
                         self.scroll_side(delta);
                     } else if self.in_other(x, y) && !self.modifiers.ctrl {

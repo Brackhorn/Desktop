@@ -264,6 +264,7 @@ pub fn startup(state: &mut Brackhorn) {
     comfort::install(state);
     session::end_when_told(state.loop_signal.clone());
     session::run_autostart(&state.config.autostart.clone());
+    if state.greeter.is_none() && (session::is_session() || std::env::var_os("BRACKHORN_DESK").is_some()) { session::keep_running("brackhorn-files --desktop"); }
 
     // Development helpers for the nested window.
     if let Ok(cmd) = std::env::var("BRACKHORN_DEV_SPAWN")

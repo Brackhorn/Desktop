@@ -77,7 +77,7 @@ fn bar(f: &Fonts, who: &str, doing: &str, paused: bool) -> Bar {
     Bar { w: x + sw + 8.0, doing_x, pause, stop: (x, sw) }
 }
 
-fn says(who: &str, paused: bool) -> String { if paused { format!("{who} is paused") } else { format!("{who} is using this PC") } }
+fn says(who: &str, paused: bool) -> String { let who = if who.is_empty() { "An AI" } else { who }; if paused { format!("{who} is paused") } else { format!("{who} is using this PC") } }
 
 /// The buttons of the question: No, then the one that does it. From, and how wide.
 fn answers(f: &Fonts, yes: &str) -> [(f32, f32); 2] {

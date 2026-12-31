@@ -27,7 +27,7 @@ const CARD: (f64, f64) = (178.0, 100.0);
 const NEW: f64 = 100.0;
 const TOP: f64 = 22.0;
 /// Where the windows begin, under the desktops and their names.
-const BELOW: f64 = 168.0;
+const BELOW: f64 = 194.0;
 const NAME: f64 = 34.0;
 const MOST: usize = 9;
 const WHITE: Color = Color::rgba(1.0, 1.0, 1.0, 0.95);
@@ -276,7 +276,7 @@ impl Brackhorn {
             if !self.overview.pictures.contains_key(&key) {
                 let (w, h) = (r.size.w as f32, r.size.h as f32);
                 let mut c = Canvas::new(w + 8.0, h + 34.0, s);
-                c.rounded_rect(4.0, 4.0, w, h, 10.0, p.surface_container.layer(p.primary, 0.22));
+                c.rounded_rect(4.0, 4.0, w, h, 10.0, p.surface_container.layer(p.primary, 0.12));
                 if lit { c.rounded_rect(4.0, 4.0, w, h, 10.0, p.on_surface.with_alpha(0.08)); }
                 for b in &boxes { c.rounded_rect(4.0 + b.0, 4.0 + b.1, b.2, b.3, 3.0, p.on_surface.with_alpha(0.32)); }
                 if on { c.rounded_rect_outline(2.5, 2.5, w + 3.0, h + 3.0, 11.0, 2.5, p.primary); } else { c.rounded_rect_outline(4.0, 4.0, w, h, 10.0, 1.0, p.on_surface.with_alpha(0.25)); }

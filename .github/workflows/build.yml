@@ -71,6 +71,13 @@ jobs:
           for n in 'Web browser' Game; do (PULSE_PROP="application.name='$n'" timeout 130 paplay --raw --client-name="$n" /dev/zero || true) > /dev/null 2>&1 & done
           BRACKHORN_DEV_SPAWN='python3 '$PWD'/.github/a-song.py & brackhorn-notepad' dbus-run-session timeout 100 brackhorn --nested > shots/panels.txt 2>&1 & desk=$!; sleep 13
           python3 .github/panels-try.py $(ls rt/brackhorn-*.settings | head -1) shots > shots/panels-said.txt 2>&1; cat shots/panels-said.txt; pkill -x brackhorn; wait $desk
+          # Icons on the desktop.
+          mkdir -p home/Desktop/Truck; cp assets/wallpaper.jpg home/Desktop/River.jpg; echo x > "home/Desktop/Trip plan.pdf"; echo x > home/Desktop/Costs.xlsx
+          printf '[Desktop Entry]\nType=Application\nName=Red Road\nExec=true\nIcon=firefox\n' > home/Desktop/game.desktop; chmod +x home/Desktop/game.desktop
+          BRACKHORN_DESK=1 dbus-run-session timeout 60 brackhorn --nested > shots/icons.txt 2>&1 & desk=$!; sleep 13; xdotool windowfocus $(xdotool search --onlyvisible --name . | tail -1); sleep 0.5
+          see icons; drag 300 100 20 330; see icons-box; xdotool mouseup 1; sleep 0.5; xdotool mousemove 70 190 click 3; sleep 1; see icons-menu; xdotool key Escape; sleep 0.5
+          drag 70 190 400 320; see icons-drag; xdotool mouseup 1; sleep 1; xdotool mousemove 600 400 click 3; sleep 1; see icons-moved; cat home/.config/brackhorn/desktop-icons
+          grep -q "Truck" home/.config/brackhorn/desktop-icons || { bad="$bad icons"; echo "::error title=Icons::$(tail -5 shots/icons.txt | tr '\n' '|')"; }; pkill -x brackhorn; wait $desk
           shot files-properties BRACKHORN_DEV_SPAWN="brackhorn-files --properties '$PWD/assets/wallpaper.jpg'"; shot files-rename BRACKHORN_DEV_SPAWN="brackhorn-files --rename '$HOME/Notes 1.txt' '$HOME/Notes 2.txt' '$HOME/Notes 10.txt'"
           [ -z "$bad" ]
       - uses: actions/upload-artifact@v4

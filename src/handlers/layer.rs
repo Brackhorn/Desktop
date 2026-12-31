@@ -23,9 +23,11 @@ impl WlrLayerShellHandler for Brackhorn {
         _layer: Layer,
         namespace: String,
     ) {
+        // The desktop's own icons are on the main screen.
         let output = wl_output
             .as_ref()
             .and_then(Output::from_resource)
+            .or_else(|| self.outputs.first().filter(|_| namespace == "brackhorn-desktop").cloned())
             .or_else(|| self.output_under(self.pointer.current_location()));
         let Some(output) = output else {
             warn!("layer surface created without any output; closing it");

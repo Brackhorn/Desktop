@@ -108,6 +108,23 @@ pub fn spawn(cmd: &str) {
     }
 }
 
+/// A part of the desktop that's always there: started again when it ends by mistake, but not over and over.
+pub fn keep_running(cmd: &'static str) {
+    let _ = std::thread::Builder::new().name("brackhorn-keep".into()).spawn(move || {
+        let mut quick = 0;
+        while quick < 4 {
+            let began = std::time::Instant::now();
+            match Command::new("/bin/sh").arg("-c").arg(format!("exec {cmd}")).stdin(Stdio::null()).process_group(0).status() {
+                Ok(s) if s.success() => return,
+                Ok(s) => warn!(cmd, "ended: {s}"),
+                Err(err) => warn!(cmd, "didn't start: {err}"),
+            }
+            quick = if began.elapsed().as_secs() < 10 { quick + 1 } else { 0 };
+            std::thread::sleep(std::time::Duration::from_secs(1));
+        }
+    });
+}
+
 /// Sets the variables clients need. Called once the wayland socket exists.
 pub fn setup_environment(socket_name: &std::ffi::OsStr) {
     // Safety: called from the main thread during startup, before helper threads read env.

@@ -43,10 +43,12 @@ fn moves(paths: &[PathBuf], dest: &Path, ctrl: bool, shift: bool) -> bool {
 
 impl App {
     pub fn start_drag(&mut self, qh: &QueueHandle<Self>) {
-        self.hold = None;
+        let hold = self.hold.take().map(|h| h.item);
         if self.in_trash_tree() { return }
         let paths = self.selection_paths();
-        let Some(device) = self.data_device.as_ref().filter(|_| !paths.is_empty()) else { return };
+        let held = self.entries.iter().enumerate().find(|(i, _)| self.selected.contains(i) && self.view().hit(self.pointer_pos.0 as f32, self.pointer_pos.1 as f32) == Some(Hit::Item(*i))).map(|x| x.0).or(hold);
+        if let Some(d) = self.desk.as_mut() { d.held = held; }
+        let Some(device) = self.data_device.as_ref().filter(|_| !paths.is_empty() || self.desk.is_some()) else { return };
         let source = self.data_devices.create_drag_and_drop_source(qh, ["text/uri-list", "text/plain;charset=utf-8", "text/plain"], DndAction::Copy | DndAction::Move);
         let icon = self.compositor.create_surface(qh);
         source.start_drag(device, self.window.wl_surface(), Some(&icon), self.last_serial);
@@ -65,6 +67,7 @@ impl App {
     }
 
     fn target(&self, x: f32, y: f32, paths: &[PathBuf]) -> Option<Target> {
+        if self.desk_moves(x, y) { return None }
         let other = self.in_other(x, y);
         let (hit, entries, cwd) = if other {
             let f = self.other()?;
@@ -90,6 +93,7 @@ impl App {
         let Some(d) = &self.drag else { return };
         let n = match d.paths.as_slice() {
             [one] => one.file_name().unwrap_or_default().to_string_lossy().into_owned(),
+            [] => "Icon".into(),
             many => format!("{} items", many.len()),
         };
         let said = match target {
@@ -140,6 +144,13 @@ impl App {
             return;
         }
         self.pointer_pos = (x as f64, y as f64);
+        if self.desk_moves(x, y) {
+            offer.accept_mime_type(offer.serial, Some("text/uri-list".into()));
+            offer.set_actions(DndAction::Copy | DndAction::Move, DndAction::Move);
+            if self.drop.take().is_some() { self.dirty = true; }
+            self.say_drag(None);
+            return;
+        }
         let t = if files { self.target(x, y, &ours) } else { None };
         offer.accept_mime_type(offer.serial, t.is_some().then(|| "text/uri-list".to_string()));
         let action = match &t {
@@ -172,6 +183,12 @@ impl App {
         self.drop = None;
         self.drop_other = None;
         self.dirty = true;
+        if self.desk_moves(x, y) {
+            offer.finish();
+            offer.destroy();
+            self.desk_put(x, y);
+            return;
+        }
         if let Some(paths) = self.drag.as_ref().map(|d| d.paths.clone()) {
             let t = self.target(x, y, &paths);
             // (finishing what nothing was accepted for is a mistake the desktop ends a program for)

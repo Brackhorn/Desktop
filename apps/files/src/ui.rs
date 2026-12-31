@@ -159,6 +159,10 @@ impl Menu {
 #[derive(Clone, Copy)]
 pub struct Pane { pub right: bool, pub on: bool }
 
+/// The icons on the desktop: which place each has (across, down), and how big places are.
+#[derive(Clone, Copy)]
+pub struct Grid<'a> { pub cells: &'a [(usize, usize)], pub from: (f32, f32), pub cell: (f32, f32), pub gap: f32 }
+
 /// What only the Files window has; the file chooser goes without.
 #[derive(Default, Clone, Copy)]
 pub struct More<'a> {
@@ -172,6 +176,8 @@ pub struct More<'a> {
     pub can_redo: bool,
     /// Where what's being dragged would go.
     pub drop: Option<&'a Hit>,
+    /// On the desktop, with nothing around the files.
+    pub desk: Option<Grid<'a>>,
 }
 
 /// Everything the renderer needs, borrowed from the app state.
@@ -202,6 +208,7 @@ pub struct View<'a> {
 
 impl View<'_> {
     pub fn content_rect(&self) -> (f32, f32, f32, f32) {
+        if self.more.desk.is_some() { return (0.0, 0.0, self.width, self.height) }
         let (all, h) = (self.width - SIDEBAR_W, self.height - TOOLBAR_H - STATUS_H);
         match self.more.pane {
             None => (SIDEBAR_W, TOOLBAR_H, all, h),
@@ -233,6 +240,7 @@ impl View<'_> {
     }
 
     pub fn content_height(&self) -> f32 {
+        if self.more.desk.is_some() { return 0.0 }
         match self.mode {
             ViewMode::Grid => self.entries.len().div_ceil(self.columns()) as f32 * self.tile_h() + 16.0,
             ViewMode::List => HEADER_H + self.entries.len() as f32 * ROW_H + 8.0,
@@ -241,6 +249,10 @@ impl View<'_> {
 
     /// Item rect in window coordinates.
     pub fn item_rect(&self, i: usize) -> (f32, f32, f32, f32) {
+        if let Some(d) = self.more.desk {
+            let (x, y) = d.cells.get(i).copied().unwrap_or((usize::MAX >> 40, 0));
+            return (d.from.0 + x as f32 * (d.cell.0 + d.gap), d.from.1 + y as f32 * (d.cell.1 + d.gap), d.cell.0, d.cell.1);
+        }
         let (cx, cy, cw, _) = self.content_rect();
         match self.mode {
             ViewMode::Grid => {
@@ -256,6 +268,7 @@ impl View<'_> {
 
     /// Indices of items at least partly on screen, plus `ahead` screens below.
     pub fn visible_range(&self, ahead: f32) -> std::ops::Range<usize> {
+        if self.more.desk.is_some() { return 0..self.entries.len() }
         let (_, _, _, ch) = self.content_rect();
         let rh = self.row_height();
         let per_row = if self.mode == ViewMode::Grid { self.columns() } else { 1 };
@@ -377,6 +390,9 @@ impl View<'_> {
             }
             return Some(Hit::MenuBackdrop);
         }
+        if self.more.desk.is_some() {
+            return Some((0..self.entries.len()).find(|&i| { let (ix, iy, iw, ih) = self.item_rect(i); x >= ix && x < ix + iw && y >= iy && y < iy + ih }).map_or(Hit::Empty, Hit::Item));
+        }
         if y < TOOLBAR_H {
             let in_btn = |bx: f32| x >= bx && x < bx + 36.0 && (8.0..44.0).contains(&y);
             if in_btn(8.0) {
@@ -454,12 +470,25 @@ impl View<'_> {
     pub fn draw(&self, c: &mut Canvas, thumb: &dyn Fn(&Entry) -> Option<Pixmap>, other: Option<&View>) {
         let p = self.palette;
         let f = self.fonts;
-        c.rounded_rect(0.0, 0.0, self.width, self.height, 0.0, p.surface);
+        let desk = self.more.desk.is_some();
+        if !desk { c.rounded_rect(0.0, 0.0, self.width, self.height, 0.0, p.surface); }
 
         self.draw_content(c, thumb);
         if let Some((x, y, w, h)) = self.more.band {
             c.rounded_rect(x, y, w, h, 3.0, p.primary.with_alpha(0.16));
             c.rounded_rect_outline(x, y, w, h, 3.0, 1.0, p.primary.with_alpha(0.8));
+        }
+
+        if desk {
+            if !self.status.is_empty() {
+                let said = Canvas::ellipsize(f, self.status, 13.0, Weight::Regular, self.width - 120.0);
+                let w = Canvas::text_width(f, &said, 13.0, Weight::Regular) + 40.0;
+                let (x, y) = ((self.width - w) / 2.0, self.height - 112.0);
+                c.rounded_rect(x, y, w, 40.0, 20.0, p.surface_container);
+                c.rounded_rect_outline(x, y, w, 40.0, 20.0, 1.0, p.outline_variant);
+                c.text(f, &said, x + w / 2.0, y + 20.0, 13.0, Weight::Regular, Align::Center, p.on_surface);
+            }
+            return;
         }
 
         if let Some(other) = other {
@@ -621,7 +650,8 @@ impl View<'_> {
         let p = self.palette;
         let f = self.fonts;
         let (cx, cy, cw, ch) = self.content_rect();
-        if self.entries.is_empty() {
+        let desk = self.more.desk.is_some();
+        if self.entries.is_empty() && !desk {
             let msg = if self.edit.is_some_and(|e| e.field == Field::Search && !e.text.is_empty()) {
                 "No matches"
             } else {
@@ -641,22 +671,35 @@ impl View<'_> {
             let rename_edit = renaming.as_ref().filter(|(p, _)| **p == e.path).map(|(_, edit)| *edit);
             match self.mode {
                 ViewMode::Grid => {
-                    if selected {
+                    if desk {
+                        let white = |a: f32| Color::rgba(1.0, 1.0, 1.0, a);
+                        if selected {
+                            c.rounded_rect(x, y, w, h, 8.0, white(0.2));
+                            c.rounded_rect_outline(x, y, w, h, 8.0, 1.0, white(0.35));
+                        } else if hovered { c.rounded_rect(x, y, w, h, 8.0, white(0.1)); }
+                    } else if selected {
                         c.rounded_rect(x + 2.0, y + 2.0, w - 4.0, h - 4.0, 12.0, p.secondary_container);
                     } else if hovered {
                         c.rounded_rect(x + 2.0, y + 2.0, w - 4.0, h - 4.0, 12.0, p.secondary_container.with_alpha(0.3));
                     }
                     if self.more.drop == Some(&Hit::Item(i)) { c.rounded_rect_outline(x + 3.0, y + 3.0, w - 6.0, h - 6.0, 11.0, 2.0, p.primary); }
-                    let (bx, by, bs) = (x + 14.0, y + 10.0, self.tile);
+                    let (bx, by, bs) = (x + if desk { (w - self.tile) / 2.0 } else { 14.0 }, y + 10.0, self.tile);
                     match thumb(e) {
+                        Some(img) if desk && ext(&e.path) == "desktop" => c.image(&img, bx, by, bs, bs, 1.0),
                         Some(img) => draw_thumb(c, &img, bx, by, bs, e, p),
                         None => draw_icon(c, f, e, bx, by, bs, p),
                     }
-                    let fg = if selected { p.on_secondary_container } else { p.on_surface };
+                    let fg = if desk { Color::rgba(1.0, 1.0, 1.0, 1.0) } else if selected { p.on_secondary_container } else { p.on_surface };
                     match rename_edit {
                         Some(edit) => draw_field(c, f, edit, x + 6.0, by + bs + 8.0, w - 12.0, p),
                         None => {
                             let (l1, l2) = two_lines(f, &e.name, w - 12.0);
+                            // (readable on any picture)
+                            if desk {
+                                for (dx, dy, a) in [(0.0, 1.0, 0.75), (1.0, 1.0, 0.45), (-1.0, 1.0, 0.45), (0.0, 2.0, 0.35)] {
+                                    for (t, at) in [(&l1, 16.0), (&l2, 32.0)] { c.text(f, t, x + w / 2.0 + dx, by + bs + at + dy, 12.5, Weight::Regular, Align::Center, Color::rgba(0.0, 0.0, 0.0, a)); }
+                                }
+                            }
                             c.text(f, &l1, x + w / 2.0, by + bs + 16.0, 12.5, Weight::Regular, Align::Center, fg);
                             if !l2.is_empty() {
                                 c.text(f, &l2, x + w / 2.0, by + bs + 32.0, 12.5, Weight::Regular, Align::Center, fg);
@@ -717,14 +760,14 @@ impl View<'_> {
         }
         // Scrollbar.
         let total = self.content_height();
-        if total > ch {
+        if total > ch && !desk {
             let thumb_h = (ch * ch / total).max(32.0);
             let ty = cy + (ch - thumb_h) * (self.scroll / (total - ch)).clamp(0.0, 1.0);
             c.rounded_rect(cx + cw - 8.0, ty, 4.0, thumb_h, 2.0, p.outline.with_alpha(0.5));
         }
     }
 
-    fn draw_menu(&self, c: &mut Canvas) {
+    pub fn draw_menu(&self, c: &mut Canvas) {
         let (Some(menu), Some(rect)) = (self.menu, self.menu_rect()) else { return };
         self.draw_items(c, &menu.items, rect, |i| self.hover == Some(&Hit::Menu(i)) || menu.open == Some(i));
         if let (Some(rect), Some(i)) = (self.sub_rect(), menu.open) {
