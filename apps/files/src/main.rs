@@ -1257,12 +1257,35 @@ fn sidebar() -> Vec<SideItem> {
     side
 }
 
+/// Where to open, and what's picked there: a folder itself, or the folder a file is in ("Show in folder") with that file chosen.
+fn start_at(asked: Option<String>) -> (PathBuf, Option<PathBuf>) {
+    match asked.map(|a| PathBuf::from(a.strip_prefix("file://").map(percent_decode).unwrap_or(a))) {
+        Some(p) if p.is_dir() => (p, None),
+        Some(p) if p.exists() => (p.parent().map(PathBuf::from).unwrap_or_else(model::home), Some(p)),
+        _ => (model::home(), None),
+    }
+}
+
+#[cfg(test)]
+mod start_tests {
+    use super::*;
+
+    #[test]
+    fn a_file_opens_the_folder_its_in_with_it_chosen() {
+        let d = std::env::temp_dir().join(format!("brackhorn files {}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let f = d.join("a b.txt");
+        std::fs::write(&f, "x").unwrap();
+        assert_eq!(start_at(Some(f.to_string_lossy().into())), (d.clone(), Some(f.clone())));
+        assert_eq!(start_at(Some(format!("file://{}", f.to_string_lossy().replace(' ', "%20")))), (d.clone(), Some(f)));
+        assert_eq!(start_at(Some(d.to_string_lossy().into())), (d.clone(), None));
+        assert_eq!(start_at(Some("/not/there".into())).0, model::home());
+        std::fs::remove_dir_all(d).unwrap();
+    }
+}
+
 fn main() {
-    let start = std::env::args()
-        .nth(1)
-        .map(|a| PathBuf::from(a.strip_prefix("file://").map(percent_decode).unwrap_or(a)))
-        .filter(|p| p.is_dir())
-        .unwrap_or_else(model::home);
+    let (start, shown) = start_at(std::env::args().nth(1));
 
     let conn = Connection::connect_to_env().expect("brackhorn-files needs a Wayland session");
     let (globals, queue) = registry_queue_init::<App>(&conn).expect("registry");
@@ -1363,6 +1386,7 @@ fn main() {
     };
     app.use_abgr = app.shm.formats().contains(&wl_shm::Format::Abgr8888);
     app.navigate(start, false);
+    if let Some(i) = shown.and_then(|p| app.entries.iter().position(|e| e.path == p)) { app.selected = [i].into(); app.anchor = Some(i); app.dirty = true; }
 
     let mut watcher = brackhorn_ui::palette::PaletteWatcher::default();
     while !app.exit {

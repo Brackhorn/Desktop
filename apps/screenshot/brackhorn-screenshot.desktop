@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Screenshot
+Exec=brackhorn-screenshot
+Icon=applets-screenshooter
+Terminal=false
+# (the menu lists it by itself: this is for programs that open things with it)
+NoDisplay=true
+Categories=Utility;
