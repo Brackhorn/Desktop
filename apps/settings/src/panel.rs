@@ -66,7 +66,7 @@ impl Panel {
         self.meters.clear();
         self.number += 1;
         let number = self.number;
-        let started = Command::new("python3").arg(PANEL).arg(page).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn();
+        let started = Command::new("python3").arg(PANEL).arg(page).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn();
         match started {
             Ok(mut child) => {
                 let (Some(to), Some(from)) = (child.stdin.take(), child.stdout.take()) else { return };
