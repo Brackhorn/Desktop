@@ -62,6 +62,8 @@ impl SeatHandler for Brackhorn {
             .and_then(|s| dh.get_client(s.id()).ok());
         set_data_device_focus(dh, seat, client.clone());
         set_primary_focus(dh, seat, client);
+        // (leaving a window leaves what was written in; the next one says so itself)
+        if self.easier.writing { self.writing_ended(); }
         self.ui.mark_dirty();
     }
 

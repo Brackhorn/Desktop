@@ -188,6 +188,7 @@ struct App {
     exit: bool,
 
     keyboard: Option<wl_keyboard::WlKeyboard>,
+    typing: brackhorn_app::Typing,
     pointer: Option<wl_pointer::WlPointer>,
     modifiers: Modifiers,
     last_serial: u32,
@@ -1765,6 +1766,7 @@ fn main() {
         })
         .expect("refresh timer");
 
+    let typing = brackhorn_app::Typing::new(&globals, &qh);
     let mut app = App {
         registry: RegistryState::new(&globals),
         seat_state: SeatState::new(&globals, &qh),
@@ -1813,6 +1815,7 @@ fn main() {
         frame_pending: false,
         exit: false,
         keyboard: None,
+        typing,
         pointer: None,
         modifiers: Modifiers::default(),
         last_serial: 0,
@@ -1920,6 +1923,11 @@ impl WindowHandler for App {
     }
 }
 
+impl brackhorn_app::TypingHandler for App {
+    fn typing(&mut self) -> &mut brackhorn_app::Typing { &mut self.typing }
+    fn text_came(&mut self, text: String, _: &QueueHandle<Self>) { if let Some(edit) = self.edit.clone() { self.insert_edit_text(&edit, &text); } }
+}
+
 impl SeatHandler for App {
     fn seat_state(&mut self) -> &mut SeatState {
         &mut self.seat_state
@@ -1931,6 +1939,7 @@ impl SeatHandler for App {
     }
     fn new_capability(&mut self, _: &Connection, qh: &QueueHandle<Self>, seat: wl_seat::WlSeat, capability: Capability) {
         if capability == Capability::Keyboard && self.keyboard.is_none() {
+            self.typing.seat(&seat, qh);
             let qh2 = qh.clone();
             self.keyboard = self
                 .seat_state
@@ -2037,6 +2046,7 @@ impl PointerHandler for App {
                         BTN_LEFT | BTN_RIGHT | BTN_MIDDLE => self.click(qh, button, x, y),
                         _ => {}
                     }
+                    self.typing.written(self.edit.is_some());
                     self.dirty = true;
                 }
                 PointerEventKind::Axis { vertical, .. } => {

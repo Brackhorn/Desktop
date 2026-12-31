@@ -241,6 +241,22 @@ void main() {
 }
 "#;
 
+/// Moves the colors somebody can't tell apart to where they can: `red`, `green` and `blue` say how much of each goes into the new ones.
+const SHIFT: &str = r#"
+uniform vec3 red;
+uniform vec3 green;
+uniform vec3 blue;
+void main() {
+    vec3 l = srgb_eotf(texture2D(tex, v_coords).rgb);
+    gl_FragColor = vec4(srgb_oetf(max(vec3(dot(red, l), dot(green, l), dot(blue, l)), 0.0)), 1.0) * alpha;
+}
+"#;
+
+pub fn shift_program(renderer: &mut GlesRenderer) -> Result<GlesTexProgram, GlesError> {
+    let names = ["red", "green", "blue"].map(|n| UniformName::new(n, UniformType::_3f));
+    renderer.compile_custom_texture_shader(format!("{PREAMBLE}{SHIFT}"), &names)
+}
+
 #[derive(Debug, Clone)]
 pub struct Programs {
     pub decode_pq: GlesTexProgram,

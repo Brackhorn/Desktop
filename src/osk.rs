@@ -33,6 +33,8 @@ struct Down { by: Option<TouchSlot>, key: Key, since: Instant, done: bool, last:
 #[derive(Default)]
 pub struct Osk {
     on: bool,
+    /// It came up because a finger tapped where text goes, and goes when that's left.
+    itself: bool,
     output: String,
     /// 0 no, 1 for the next letter, 2 until it's pressed again.
     shift: u8,
@@ -128,6 +130,8 @@ fn suggest(all: &[&str], typed: &str) -> [String; 3] {
 
 impl Brackhorn {
     pub fn osk_on(&self) -> bool { self.osk.on }
+    pub fn osk_by_itself(&self) -> bool { self.osk.on && self.osk.itself }
+    pub fn osk_came_by_itself(&mut self) { self.osk.itself = true; }
 
     pub fn osk_toggle(&mut self) { if self.osk.on { self.osk_hide() } else { self.osk_show() } }
 

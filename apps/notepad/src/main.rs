@@ -922,6 +922,7 @@ impl App for Notepad {
         let doc = &self.docs[self.on];
         let face = self.face().clone();
         c.rounded_rect(0.0, 0.0, w, h, 0.0, p.surface);
+        if matches!(self.prompt, Prompt::None) { brackhorn_app::text_goes(0.0, top, w - SCROLLBAR, view_h(h, top)); }
         let dark = p.surface.r + p.surface.g + p.surface.b < 1.5;
         let color = |piece: Piece| {
             let (r, g, b) = match (piece, dark) {

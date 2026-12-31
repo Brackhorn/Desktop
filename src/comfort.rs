@@ -31,6 +31,7 @@ pub fn install(state: &mut Brackhorn) {
     let _ = state.loop_handle.insert_source(Timer::immediate(), |_, _, state| {
         state.tend_night_light();
         state.tend_look();
+        state.tend_flash();
         TimeoutAction::ToDuration(Duration::from_secs(60))
     });
     let _ = state.loop_handle.insert_source(Timer::immediate(), |_, _, state| TimeoutAction::ToDuration(state.tend_screens_off()));

@@ -82,6 +82,7 @@ impl Editor {
 
     /// `draw` for a field that isn't in the toolbar row.
     pub fn draw_at(&self, c: &mut Canvas, f: &Fonts, p: &AppPalette, x: f32, y: f32, w: f32) {
+        crate::text_goes(x, y, w, 36.0);
         { c.rounded_rect(x, y, w, 36.0, 18.0, p.surface_container_highest); c.rounded_rect_outline(x, y, w, 36.0, 18.0, 1.0, p.outline_variant) };
         c.rounded_rect_outline(x, y, w, 36.0, 18.0, 2.0, p.primary);
         let (band, line) = (y + 8.0, y + 18.0);

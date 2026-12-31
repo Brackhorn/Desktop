@@ -147,6 +147,7 @@ impl Look<'_> {
 
     /// A field, with the caret and what's chosen in it when it's the one typed in.
     fn field(&self, c: &mut Canvas, r: Rect, e: &Editor, on: bool) {
+        brackhorn_app::text_goes(r.0, r.1, r.2, r.3);
         c.rounded_rect(r.0, r.1, r.2, r.3, 9.0, self.p.surface_container_highest);
         if on { c.rounded_rect_outline(r.0, r.1, r.2, r.3, 9.0, 2.0, self.p.primary); }
         let width = |s: &str| Canvas::text_width(self.f, s, 13.5, Weight::Regular);

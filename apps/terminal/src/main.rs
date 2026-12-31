@@ -68,7 +68,7 @@ use smithay_client_toolkit::{
     subcompositor::SubcompositorState,
 };
 
-use brackhorn_app::{AppPalette, Canvas, Editor, Fonts, find::FindHit, tabs::{Shown, TabHit, Tabs, TitleStrip}};
+use brackhorn_app::{Typing, TypingHandler, AppPalette, Canvas, Editor, Fonts, find::FindHit, tabs::{Shown, TabHit, Tabs, TitleStrip}};
 
 use crate::{
     colors::{Palette, mix},
@@ -159,6 +159,7 @@ struct App {
     exit: bool,
 
     keyboard: Option<wl_keyboard::WlKeyboard>,
+    typing: Typing,
     pointer: Option<wl_pointer::WlPointer>,
     modifiers: Modifiers,
     last_serial: u32,
@@ -358,6 +359,8 @@ impl App {
         let (pw, ph) = self.scale.pixels(self.width, self.height);
         let stride = pw * 4;
         let (places, focus, room) = (self.places(), self.focus(), self.room());
+        brackhorn_app::fields_anew();
+        for (_, r) in &places { brackhorn_app::text_goes(r.x, r.y, r.w, r.h); }
         let px = |v: f32| (v * scale).round() as i32;
         let Ok((buffer, canvas)) = self.pool.create_buffer(pw, ph, stride, wl_shm::Format::Argb8888) else {
             return;
@@ -641,6 +644,7 @@ fn main() {
         frame_pending: false,
         exit: false,
         keyboard: None,
+        typing: Typing::new(&globals, &qh),
         pointer: None,
         modifiers: Modifiers::default(),
         last_serial: 0,
@@ -749,6 +753,11 @@ impl WindowHandler for App {
     }
 }
 
+impl TypingHandler for App {
+    fn typing(&mut self) -> &mut Typing { &mut self.typing }
+    fn text_came(&mut self, text: String, _: &QueueHandle<Self>) { self.pasted(&text); self.dirty = true; }
+}
+
 impl SeatHandler for App {
     fn seat_state(&mut self) -> &mut SeatState {
         &mut self.seat_state
@@ -760,6 +769,7 @@ impl SeatHandler for App {
     }
     fn new_capability(&mut self, _: &Connection, qh: &QueueHandle<Self>, seat: wl_seat::WlSeat, capability: Capability) {
         if capability == Capability::Keyboard && self.keyboard.is_none() {
+            self.typing.seat(&seat, qh);
             let kb = self.seat_state.get_keyboard_with_repeat(
                 qh,
                 &seat,
@@ -937,6 +947,7 @@ impl App {
             PointerEventKind::Press { button, serial, .. } => {
                 self.last_serial = serial;
                 self.dirty = true;
+                if button == BTN_LEFT && self.menu.is_none() { self.typing.pressed(fx, fy); }
                 if let Some(menu) = self.menu.take() {
                     if let Some(i) = menu.hit(fx, fy) { return self.run(panel::ITEMS[i].0, menu.link); }
                     // (a click beside the menu only closes it, and one on what can't be done leaves it)

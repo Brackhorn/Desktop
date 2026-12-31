@@ -642,6 +642,7 @@ impl Settings {
             c.rounded_rect(field.x, field.y, field.w, field.h, 18.0, look.field);
             c.rounded_rect_outline(field.x, field.y, field.w, field.h, 18.0, 1.0, look.line);
             icon::draw(c, "find", field.x + 21.0, 32.0, 18.0, look.soft);
+            brackhorn_app::text_goes(field.x, field.y, field.w, field.h);
             let t = if searching { self.search.text.as_str() } else { "Find a setting" };
             c.text(f, &Canvas::ellipsize(f, t, 14.0, Weight::Regular, field.w - 56.0), field.x + 40.0, 32.0, 14.0, Weight::Regular, Align::Start, if searching { look.text } else { look.soft });
         }
@@ -753,6 +754,15 @@ impl App for Settings {
         }
         if let Focus::Page(i) = self.focus { let many = self.layout(ctx.width).controls.len(); if i >= many { self.focus = if many > 0 { Focus::Page(many - 1) } else { near }; } }
         self.show_focus(ctx.width, ctx.height);
+    }
+
+    fn paste(&mut self, text: String, ctx: &mut Ctx<Self>) {
+        let text = text.trim_end_matches('\n');
+        match self.dialog.as_mut() {
+            Some(d) => if let Some(e) = &mut d.field { e.insert(text); },
+            None => { self.focus = Focus::Search; self.search.insert(text); }
+        }
+        ctx.redraw();
     }
 
     fn pointer(&mut self, ev: Pointer, ctx: &mut Ctx<Self>) {

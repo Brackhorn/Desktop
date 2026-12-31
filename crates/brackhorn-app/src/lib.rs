@@ -18,7 +18,9 @@ mod scale;
 pub mod seg;
 pub mod tabs;
 pub mod trash;
+mod typing;
 pub use editor::Editor;
+pub use typing::{Typing, TypingData, TypingHandler, fields_anew, text_goes};
 pub use scale::{FractionalScaleData, FractionalScaleHandler, SurfaceScale};
 pub use brackhorn_ui::{
     Color,
@@ -328,6 +330,7 @@ struct Host<A: App> {
     title: String,
     exit: bool,
     keyboard: Option<wl_keyboard::WlKeyboard>,
+    typing: Typing,
     pointer: Option<wl_pointer::WlPointer>,
     modifiers: Modifiers,
     last_serial: u32,
@@ -658,7 +661,9 @@ impl<A: App> Host<A> {
         }
         let mut canvas = Canvas::new(self.width as f32, self.height as f32, self.scale.factor() as f32);
         let ctx = self.ctx();
+        fields_anew();
         self.app.draw(&mut canvas, &ctx);
+        self.typing.drawn(self.app.title_field().is_some_and(|f| f.2));
         let (pw, ph) = canvas.physical_size();
         let format = if self.use_abgr { wl_shm::Format::Abgr8888 } else { wl_shm::Format::Argb8888 };
         let Ok((buffer, out)) = self.pool.create_buffer(pw, ph, pw * 4, format) else { return };
@@ -744,6 +749,7 @@ pub fn run<A: App>(app: A) {
         .expect("job channel");
 
     let (w, h) = app.initial_size();
+    let typing = Typing::new(&globals, &qh);
     let mut host = Host {
         app,
         registry: RegistryState::new(&globals),
@@ -785,6 +791,7 @@ pub fn run<A: App>(app: A) {
         title: String::new(),
         exit: false,
         keyboard: None,
+        typing,
         pointer: None,
         modifiers: Modifiers::default(),
         last_serial: 0,
@@ -842,6 +849,11 @@ impl<A: App> FractionalScaleHandler for Host<A> {
     }
 }
 
+impl<A: App> TypingHandler for Host<A> {
+    fn typing(&mut self) -> &mut Typing { &mut self.typing }
+    fn text_came(&mut self, text: String, qh: &QueueHandle<Self>) { self.with_ctx(qh, |app, ctx| { app.paste(text, ctx); ctx.redraw(); }); }
+}
+
 impl<A: App> OutputHandler for Host<A> {
     fn output_state(&mut self) -> &mut OutputState {
         &mut self.output_state
@@ -892,6 +904,7 @@ impl<A: App> SeatHandler for Host<A> {
     }
     fn new_capability(&mut self, _: &Connection, qh: &QueueHandle<Self>, seat: wl_seat::WlSeat, capability: Capability) {
         if capability == Capability::Keyboard && self.keyboard.is_none() {
+            self.typing.seat(&seat, qh);
             let qh2 = qh.clone();
             self.keyboard = self
                 .seat_state
@@ -957,7 +970,7 @@ impl<A: App> PointerHandler for Host<A> {
                     PointerEventKind::Leave { .. } => { self.tab_hover = None; self.dirty = true; }
                     PointerEventKind::Press { button, serial, .. } => {
                         self.last_serial = serial;
-                        if field { if hit.is_some() { self.with_ctx(qh, |app, ctx| { app.title_field_pressed(hit == Some(tabs::TabHit::Close(0)), ctx); ctx.redraw(); }); } }
+                        if field { if hit.is_some() { self.typing.pressed_field(); self.with_ctx(qh, |app, ctx| { app.title_field_pressed(hit == Some(tabs::TabHit::Close(0)), ctx); ctx.redraw(); }); } }
                         else if let Some(hit) = hit { self.with_ctx(qh, |app, ctx| { app.tab_pressed(hit, button, ctx); ctx.redraw(); }); }
                     }
                     PointerEventKind::Axis { vertical, .. } if !field && vertical.discrete != 0 => self.with_ctx(qh, |app, ctx| { app.tab_step(vertical.discrete.signum() as isize, ctx); ctx.redraw(); }),
@@ -973,6 +986,7 @@ impl<A: App> PointerHandler for Host<A> {
                 PointerEventKind::Leave { .. } => Pointer::Leave,
                 PointerEventKind::Press { button, serial, .. } => {
                     self.last_serial = serial;
+                    if button == BTN_LEFT { self.typing.pressed(x, y); }
                     Pointer::Press { x, y, button }
                 }
                 PointerEventKind::Release { button, .. } => Pointer::Release { x, y, button },

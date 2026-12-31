@@ -197,6 +197,13 @@ impl Brackhorn {
             "contrast" => { self.config.access.contrast = on!(); crate::config::set_contrast(self.config.access.contrast); self.retheme(false); }
             "zoom" => { self.config.access.zoom = on!(); if !self.config.access.zoom { self.magnifier_off(); } }
             "one-key" => { self.config.access.one_key = on!(); self.let_go_of_keys(); }
+            "colors" => {
+                use crate::config::Colors;
+                self.config.access.colors = match words { "none" => Colors::None, "green" => Colors::Green, "red" => Colors::Red, "blue" => Colors::Blue, "gray" => Colors::Gray, _ => return wrong() };
+                self.queue_redraw_all();
+            }
+            "flash" => { self.config.access.flash = on!(); self.tend_flash(); if self.config.access.flash { self.flash_now(); } }
+            "keyboard-by-itself" => { self.config.access.keyboard = on!(); if !self.config.access.keyboard { self.osk_hide(); } }
             "screen-keyboard" => { save = false; if on!() { self.osk_show() } else { self.osk_hide() } }
             "hours-24" => { self.config.time.hours_24 = on!(); crate::config::set_hours_24(self.config.time.hours_24); }
             "week-monday" => { self.config.time.monday = on!(); crate::config::set_monday(self.config.time.monday); }
@@ -235,7 +242,7 @@ impl Brackhorn {
         json!({
             "look": { "is": if a.by_the_sun { "sun" } else if a.dark { "dark" } else { "light" }, "accent": a.accent, "wallpaper": a.wallpaper, "see_through": a.see_through.min(60),
                 "movement": if !a.animations { "none" } else if a.less_motion { "less" } else { "normal" } },
-            "access": { "text": self.config.access.text, "zoom": self.config.access.zoom, "contrast": self.config.access.contrast, "one_key": self.config.access.one_key, "keyboard": self.osk_on() },
+            "access": { "text": self.config.access.text, "zoom": self.config.access.zoom, "contrast": self.config.access.contrast, "one_key": self.config.access.one_key, "keyboard": self.osk_on(), "colors": self.config.access.colors, "flash": self.config.access.flash, "keyboard_by_itself": self.config.access.keyboard },
             "time": { "hours_24": self.config.time.hours_24, "monday": self.config.time.monday },
             "bar": { "edge": self.config.bar.edge, "hide": self.config.bar.hide },
             "replay": { "on": self.config.recorder.replay, "seconds": self.config.recorder.replay_seconds, "runs": self.recording.replays() },

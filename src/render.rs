@@ -39,6 +39,7 @@ smithay::backend::renderer::element::render_elements! {
     Color=ColorElement,
     Anim=crate::anim::AnimElement,
     Small=crate::overview::Small,
+    Through=crate::hdr::HdrElement,
 }
 
 #[path = "wallpaper_worker.rs"]
@@ -225,13 +226,15 @@ pub fn window_elements(
 }
 
 pub fn output_elements(state: &mut Brackhorn, output: &Output) -> SceneResult {
-    let mut overlay = state.screenshot_overlay(output);
+    let mut overlay = state.flash(output);
+    overlay.extend(state.screenshot_overlay(output));
     overlay.extend(state.recording_overlay(output));
     overlay.extend(state.ai_overlay(output));
     let mut scene = output_elements_inner(state, output, false);
     overlay.append(&mut scene.elements);
     scene.elements = overlay;
     state.magnify(output, &mut scene);
+    state.shift_colors(output, &mut scene);
     scene
 }
 

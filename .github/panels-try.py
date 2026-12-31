@@ -40,4 +40,22 @@ def key(row, part): return 12 + 1256 * part, 535 + 61.5 * row
 finger('down', *key(2, 0.315), 1); finger('down', *key(1, 0.082), 2); finger('up', n=1); finger('up', n=2)
 tap(*key(2, 0.637)); tap(*key(0, 0.79)); see('keyboard-camp')
 tap(590, 483); time.sleep(0.5); tap(*key(0, 0.04), held=0.7); see('keyboard-word')
+ask(keys='ctrl+super+o'); time.sleep(0.5)
+
+# It comes up by itself when a finger taps where text goes, and not for the mouse.
+click(500, 200); time.sleep(1); see('keyboard-not-for-the-mouse')
+tap(500, 200); time.sleep(1); see('keyboard-by-itself')
+def osk():
+    s = socket.socket(socket.AF_UNIX); s.settimeout(5); s.connect(sys.argv[1]); s.sendall(b'{"watch":true}\n')
+    got = json.loads(s.makefile().readline()); s.close(); return got['access']['keyboard']
+print('keyboard came by itself:', osk(), flush=True)
+ask(set='screen-keyboard', value=False)
+
+# The colors that are hard to tell apart, moved; and the light for a sound.
+for c in ('green', 'blue', 'gray', 'none'):
+    ask(set='colors', value=c); see('colors-' + c)
+ask(set='flash', value=True); time.sleep(1.5)
+s = socket.socket(socket.AF_UNIX); s.connect(sys.argv[1]); s.sendall(b'{"bell":true}\n'); s.close(); time.sleep(0.08)
+subprocess.run(['import', '-window', 'root', '-crop', '1280x800+0+0', '+repage', '%s/panel-flash.png' % sys.argv[2]])
+ask(set='flash', value=False)
 click(500, 200); ask(keys='super+equal'); see('magnifier'); ask(keys='super+equal'); ask(keys='super+minus')

@@ -44,6 +44,7 @@ impl Brackhorn {
     pub fn finger_down(&mut self, slot: TouchSlot, pos: Point<f64, Logical>, time: InputTime) {
         if !std::mem::replace(&mut self.ui.touched, true) { self.ui.mark_dirty(); }
         if self.osk_down(Some(slot), pos) { self.touches.now.push((slot, Is::Key)); return }
+        self.tapped(Some(pos));
         // (one finger is the mouse at a time)
         if self.touches.now.iter().any(|t| matches!(t.1, Is::Mouse { .. })) { self.touches.now.push((slot, Is::Nothing)); return }
         let ours = self.greeter.is_some() || self.auth.is_some() || self.locked || self.screenshot_active() || self.magnifier_has(pos) || self.ai_has(pos);
@@ -67,6 +68,7 @@ impl Brackhorn {
     }
 
     pub fn finger_moved(&mut self, slot: TouchSlot, pos: Point<f64, Logical>, time: InputTime) {
+        self.tap_moved(pos, STROKE);
         let Some(t) = self.touches.now.iter_mut().find(|t| t.0 == slot) else { return };
         match &mut t.1 {
             Is::Key | Is::Nothing => {}

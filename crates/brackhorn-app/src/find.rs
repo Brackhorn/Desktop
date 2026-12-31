@@ -31,6 +31,7 @@ pub fn count(what: &str, at: usize, all: usize, most: usize) -> String {
 #[allow(clippy::too_many_arguments)]
 pub fn draw(c: &mut Canvas, f: &Fonts, p: &AppPalette, (x, y, w, h): Place, words: &Editor, said: &str, typing: bool, hover: Option<FindHit>) {
     let mid = y + h / 2.0;
+    crate::text_goes(x, y, (w - 76.0).max(0.0), h);
     c.rounded_rect(x, y, w, h, h / 2.0, p.surface);
     if typing { c.rounded_rect_outline(x, y, w, h, h / 2.0, 2.0, p.primary_container); } else { c.rounded_rect_outline(x, y, w, h, h / 2.0, 1.0, p.outline_variant); }
     c.symbol(Symbol::Search, x + 22.0, mid, 15.0, p.on_surface_variant);

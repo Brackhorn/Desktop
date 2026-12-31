@@ -13,6 +13,7 @@ mod cursor_test;
 mod wallpaper_test;
 mod anim_test;
 mod x11_window_test;
+mod easier;
 mod edid;
 mod flyouts;
 mod focus;
@@ -176,6 +177,7 @@ pub fn startup(state: &mut Brackhorn) {
         audio.send(audio::AudioCmd::Refresh);
     }
     state.start_xwayland();
+    easier::install(state);
 
     // Nested runs can borrow the agent for testing: BRACKHORN_POLKIT_TEST=1.
     if session::is_session() || std::env::var_os("BRACKHORN_POLKIT_TEST").is_some() {
@@ -215,6 +217,7 @@ pub fn startup(state: &mut Brackhorn) {
                 match event {
                     NotifyEvent::Show(mut n) => {
                         n.lines = state.ui.toast_lines(&n.body);
+                        state.flash_now();
                         state.ui.notifications.retain(|x| x.id != n.id);
                         state.ui.notifications.insert(0, n);
                     }

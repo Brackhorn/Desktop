@@ -148,6 +148,7 @@ impl Brackhorn {
             match is { "down" => self.finger_down(slot, pos, InputTime::now()), "move" => self.finger_moved(slot, pos, InputTime::now()), _ => self.finger_up(slot, InputTime::now()) }
             return;
         }
+        if !crate::session::is_session() && asked["bell"].as_bool() == Some(true) { return self.flash_now(); }
         if self.ai_asked(&asked, &app).is_some() { return; }
         if asked["watch"].as_bool() == Some(true) {
             self.desk_link.apps.push(app);

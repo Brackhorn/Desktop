@@ -177,10 +177,31 @@ pub struct Access {
     pub contrast: bool,
     /// Shift, Ctrl and Alt count for the next key when they're tapped.
     pub one_key: bool,
+    /// The colors that are hard to tell apart, moved to where they aren't.
+    pub colors: Colors,
+    /// The screen lights up for a moment when a sound calls.
+    pub flash: bool,
+    /// The keyboard on the screen comes up when a finger taps where text goes.
+    pub keyboard: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum Colors {
+    #[default]
+    None,
+    /// Red and green look alike.
+    Green,
+    /// They do, and red looks dark too.
+    Red,
+    /// Blue and green, yellow and pink.
+    Blue,
+    /// No colors at all.
+    Gray,
 }
 
 impl Default for Access {
-    fn default() -> Self { Self { text: 100, zoom: true, contrast: false, one_key: false } }
+    fn default() -> Self { Self { text: 100, zoom: true, contrast: false, one_key: false, colors: Colors::None, flash: false, keyboard: true } }
 }
 
 static CONTRAST: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);

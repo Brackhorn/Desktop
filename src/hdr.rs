@@ -32,15 +32,20 @@ pub struct HdrPipeline {
 
 impl HdrPipeline {
     pub fn new(renderer: &mut GlesRenderer, programs: &Programs, size: Size<i32, Physical>, scale: f64) -> Result<Self, GlesError> {
+        Self::through(renderer, programs.encode_pq.clone(), Fourcc::Abgr16161616f, size, scale)
+    }
+
+    /// Any scene through any shader.
+    pub fn through(renderer: &mut GlesRenderer, encode: GlesTexProgram, format: Fourcc, size: Size<i32, Physical>, scale: f64) -> Result<Self, GlesError> {
         let buffer_size = size.to_logical(1).to_buffer(1, Transform::Normal);
-        let texture = Offscreen::<GlesTexture>::create_buffer(renderer, Fourcc::Abgr16161616f, buffer_size)?;
+        let texture = Offscreen::<GlesTexture>::create_buffer(renderer, format, buffer_size)?;
         Ok(HdrPipeline {
             texture,
             tracker: OutputDamageTracker::new(size, scale, Transform::Normal),
             size,
             id: Id::new(),
             commit: CommitCounter::default(),
-            encode: programs.encode_pq.clone(),
+            encode,
         })
     }
 
@@ -53,6 +58,11 @@ impl HdrPipeline {
         sdr_white: f32,
         peak: f32,
     ) -> Result<(HdrElement, RenderElementStates), GlesError> {
+        self.render_with(renderer, elements, vec![Uniform::new("sdr_white", sdr_white), Uniform::new("peak", peak)], true)
+    }
+
+    /// `alone`: nothing behind it needs to be drawn.
+    pub fn render_with(&mut self, renderer: &mut GlesRenderer, elements: &[BrackhornElement], uniforms: Vec<Uniform<'static>>, alone: bool) -> Result<(HdrElement, RenderElementStates), GlesError> {
         let states = {
             let mut fb = renderer.bind(&mut self.texture)?;
             // The texture keeps its contents between frames, so age 1 is exact.
@@ -75,7 +85,8 @@ impl HdrPipeline {
                 texture: self.texture.clone(),
                 size: self.size,
                 program: self.encode.clone(),
-                uniforms: vec![Uniform::new("sdr_white", sdr_white), Uniform::new("peak", peak)],
+                uniforms,
+                alone,
             },
             states,
         ))
@@ -90,6 +101,7 @@ pub struct HdrElement {
     size: Size<i32, Physical>,
     program: GlesTexProgram,
     uniforms: Vec<Uniform<'static>>,
+    alone: bool,
 }
 
 impl Element for HdrElement {
@@ -113,7 +125,7 @@ impl Element for HdrElement {
         }
     }
     fn opaque_regions(&self, scale: Scale<f64>) -> OpaqueRegions<i32, Physical> {
-        OpaqueRegions::from_slice(&[self.geometry(scale)])
+        if self.alone { OpaqueRegions::from_slice(&[self.geometry(scale)]) } else { OpaqueRegions::default() }
     }
     fn kind(&self) -> Kind {
         Kind::Unspecified
