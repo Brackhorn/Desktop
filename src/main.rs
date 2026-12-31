@@ -42,6 +42,7 @@ mod settings_apply;
 mod shortcuts;
 mod shell;
 mod state;
+mod talk;
 mod theme;
 mod tray;
 mod ui;

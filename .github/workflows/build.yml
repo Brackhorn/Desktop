@@ -69,9 +69,9 @@ jobs:
           pkill -x brackhorn; wait $desk
           # The panels on the bar and from the keyboard.
           pulseaudio --daemonize --exit-idle-time=-1 -n -L 'module-native-protocol-unix' -L 'module-null-sink sink_name=desk sink_properties=device.description=Speakers' -L 'module-null-sink sink_name=ears sink_properties=device.description=Headphones' > shots/sound.txt 2>&1 || true
-          for n in 'Web browser' Game; do (PULSE_PROP="application.name='$n'" timeout 180 paplay --raw --client-name="$n" /dev/zero || true) > /dev/null 2>&1 & done
-          BRACKHORN_DEV_SPAWN='python3 '$PWD'/.github/a-song.py & brackhorn-notepad' dbus-run-session timeout 150 brackhorn --nested > shots/panels.txt 2>&1 & desk=$!; sleep 13
-          python3 .github/panels-try.py $(ls rt/brackhorn-*.settings | head -1) shots > shots/panels-said.txt 2>&1; cat shots/panels-said.txt; { grep -q 'keyboard came by itself: True' shots/panels-said.txt && ! grep -q Traceback shots/panels-said.txt; } || { bad="$bad panels"; echo "::error title=Panels::$(tail -12 shots/panels-said.txt | tr '\n' '|')"; }; pkill -x brackhorn; wait $desk
+          for n in 'Web browser' Game; do (PULSE_PROP="application.name='$n'" timeout 230 paplay --raw --client-name="$n" /dev/zero || true) > /dev/null 2>&1 & done
+          BRACKHORN_DEV_SPAWN='python3 '$PWD'/.github/a-song.py & brackhorn-notepad' dbus-run-session timeout 200 brackhorn --nested > shots/panels.txt 2>&1 & desk=$!; sleep 13
+          python3 .github/panels-try.py $(ls rt/brackhorn-*.settings | head -1) shots > shots/panels-said.txt 2>&1; cat shots/panels-said.txt; { grep -q 'keyboard came by itself: True' shots/panels-said.txt && grep -q 'typed by talking: True' shots/panels-said.txt && ! grep -q Traceback shots/panels-said.txt; } || { bad="$bad panels"; echo "::error title=Panels::$(tail -12 shots/panels-said.txt | tr '\n' '|')"; }; pkill -x brackhorn; wait $desk
           # The Terminal: tabs, parts side by side, finding and its menu.
           mkdir -p "home/games/Red Road" home/games/Neverdeep home/games/logs; printf 'one\nno errors found\n' > home/games/logs/run1.txt; printf 'a\nerror 5: disk is busy\nerror 5: tried again\n' > home/games/logs/run2.txt
           printf 'The page with all of it:\nhttps://brackhorn.com\n' > home/games/notes.txt; printf "PS1='\\[\\e[32m\\]robin@brackhorn \\[\\e[34m\\]\\w\\[\\e[0m\\] \\$ '\nalias ls='ls --color=auto'\n" > home/.bashrc

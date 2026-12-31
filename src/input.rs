@@ -106,6 +106,7 @@ pub enum Action {
     Fly(crate::flyouts::Fly),
     Overview,
     Keyboard,
+    Talk,
     Magnify(i32),
 }
 
@@ -646,6 +647,7 @@ impl Brackhorn {
             Action::Fly(what) => self.fly_toggle(what),
             Action::Overview => self.overview_toggle(),
             Action::Keyboard => self.osk_toggle(),
+            Action::Talk => self.talk_toggle(),
             Action::Magnify(by) => if self.config.access.zoom { self.magnifier_zoom(by) },
             Action::StopRecording => self.stop_recording(),
             Action::SaveReplay => self.save_replay(),

@@ -263,7 +263,7 @@ impl Brackhorn {
         self.ai_tap(held, (code, shift, false));
     }
 
-    fn osk_text(&mut self, text: &str) {
+    pub fn osk_text(&mut self, text: &str) {
         if self.ai_types(text).is_ok() { return }
         // This layout has no key for it.
         self.paste_text(text);

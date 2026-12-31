@@ -37,6 +37,7 @@ pub const SHORTCUTS: &[Shortcut] = &[
     Shortcut { id: "stop-recording", name: "Stop recording", keys: &["ctrl+shift+r"], does: |_| Action::StopRecording },
     Shortcut { id: "windows", name: "All open windows", keys: &["super+Tab"], does: |_| Action::Overview },
     Shortcut { id: "keyboard", name: "On-screen keyboard", keys: &["ctrl+super+o"], does: |_| Action::Keyboard },
+    Shortcut { id: "talk", name: "Type by talking", keys: &["super+h"], does: |_| Action::Talk },
     Shortcut { id: "bigger", name: "Magnifier, and bigger", keys: &["super+equal", "super+KP_Add"], does: |_| Action::Magnify(1) },
     Shortcut { id: "smaller", name: "Magnifier smaller, then off", keys: &["super+minus", "super+KP_Subtract"], does: |_| Action::Magnify(-1) },
     Shortcut { id: "copied", name: "Copied lately", keys: &["super+v"], does: |_| Action::Fly(crate::flyouts::Fly::Clips { at: 0 }) },

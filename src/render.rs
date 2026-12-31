@@ -228,6 +228,7 @@ pub fn window_elements(
 pub fn output_elements(state: &mut Brackhorn, output: &Output) -> SceneResult {
     let mut overlay = state.flash(output);
     overlay.extend(state.screenshot_overlay(output));
+    overlay.extend(state.talk_elements(output));
     overlay.extend(state.recording_overlay(output));
     overlay.extend(state.ai_overlay(output));
     let mut scene = output_elements_inner(state, output, false);
