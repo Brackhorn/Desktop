@@ -241,7 +241,7 @@ mod tests {
             seed, dark: true, radius: 12.0, wallpaper: None };
         let mut ui = Ui::new(&config, &theme);
         let (reply, _answer) = async_channel::bounded(1);
-        let mut d = AuthDialog::new(AuthRequest { cookie: String::new(), action_id: "test".into(),
+        let mut d = AuthDialog::new(AuthRequest { cookie: String::new(), title: "Authentication required".into(), yes: "Authenticate", action_id: "test".into(),
             user: "Test user".into(), message: "Authentication is required to install software".into(), reply });
         d.password = "test".into();
         let canvas = ui.draw_auth(&d, 2.0, None, AuthPart::Field);
