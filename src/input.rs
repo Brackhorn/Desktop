@@ -31,7 +31,7 @@ mod launch_tests {
 use smithay::{
     backend::input::{
         AbsolutePositionEvent, Axis, AxisSource, ButtonState, Event, GestureBeginEvent, GestureEndEvent,
-        GesturePinchUpdateEvent as _, GestureSwipeUpdateEvent as _, InputBackend, InputEvent, KeyState,
+        GesturePinchUpdateEvent as _, GestureSwipeUpdateEvent as _, TouchEvent as _, InputBackend, InputEvent, KeyState,
         KeyboardKeyEvent, InputTime, Keycode, PointerAxisEvent, PointerButtonEvent, PointerMotionEvent,
     },
     desktop::{Window, WindowSurfaceType, layer_map_for_output},
@@ -1448,6 +1448,7 @@ impl Brackhorn {
             Hit::TaskView => self.overview_toggle(),
             Hit::Overview => self.overview_pressed(),
             Hit::Keyboard => self.osk_toggle(),
+            Hit::Aside => {}
             Hit::Workspace(i) => {
                 self.ui.close_all();
                 self.switch_workspace(i);
