@@ -98,6 +98,8 @@ pub enum Hit {
     VolumeSlider(f32),
     VolumeFlyout,
     VolumeBackdrop,
+    /// On the panel that's open (`flyouts`), which knows what's where on it.
+    Fly,
 }
 
 /// What a context menu entry does.

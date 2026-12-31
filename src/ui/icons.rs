@@ -231,6 +231,9 @@ impl IconLoader {
         }
         self.cache.get(&key).and_then(|p| p.as_ref())
     }
+
+    /// One that `get` made already.
+    pub fn seen(&self, name: &str, px: u32) -> Option<Pixmap> { self.cache.get(&(name.to_string(), px)).cloned().flatten() }
 }
 
 pub(crate) fn rasterize(path: &Path, px: u32) -> Option<Pixmap> {

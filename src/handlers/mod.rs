@@ -80,9 +80,11 @@ impl smithay::input::tablet::TabletSeatHandler for Brackhorn {
 }
 
 impl SelectionHandler for Brackhorn {
-    type SelectionUserData = ();
+    /// What was copied, when it's kept here; nothing when an X11 program has it.
+    type SelectionUserData = Option<std::sync::Arc<crate::flyouts::Clip>>;
 
     fn new_selection(&mut self, ty: SelectionTarget, source: Option<SelectionSource>, _seat: Seat<Self>) {
+        if ty == SelectionTarget::Clipboard && let Some(s) = &source { self.copied(s.mime_types(), false); }
         if let Some(xwm) = self.xwm.as_mut()
             && let Err(err) = xwm.new_selection(ty, source.map(|s| s.mime_types()))
         {
@@ -96,8 +98,9 @@ impl SelectionHandler for Brackhorn {
         mime_type: String,
         fd: OwnedFd,
         _seat: Seat<Self>,
-        _user_data: &(),
+        user_data: &Option<std::sync::Arc<crate::flyouts::Clip>>,
     ) {
+        if let Some(clip) = user_data { return Self::give_copied(clip, &mime_type, fd); }
         if let Some(xwm) = self.xwm.as_mut()
             && let Err(err) = xwm.send_selection(ty, mime_type, fd)
         {

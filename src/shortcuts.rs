@@ -34,6 +34,9 @@ pub const SHORTCUTS: &[Shortcut] = &[
     Shortcut { id: "shot-area", name: "Picture of a part", keys: &["shift+Print"], does: |_| Action::ScreenshotArea },
     Shortcut { id: "shot-window", name: "Picture of the window", keys: &["alt+shift+Print", "alt+shift+Sys_Req"], does: |_| Action::ScreenshotWindow },
     Shortcut { id: "stop-recording", name: "Stop recording", keys: &["ctrl+shift+r"], does: |_| Action::StopRecording },
+    Shortcut { id: "copied", name: "Copied lately", keys: &["super+v"], does: |_| Action::Fly(crate::flyouts::Fly::Clips { at: 0 }) },
+    Shortcut { id: "emoji", name: "Emoji", keys: &["super+period"], does: |_| Action::Fly(crate::flyouts::Fly::Emoji { find: String::new(), group: 0, at: 0, scroll: 0 }) },
+    Shortcut { id: "calendar", name: "Calendar", keys: &["super+n"], does: |_| Action::Fly(crate::flyouts::Fly::Calendar { month: 0 }) },
     Shortcut { id: "hdr", name: "HDR on or off", keys: &["super+shift+h"], does: |_| Action::ToggleHdr },
     Shortcut { id: "vrr", name: "Smooth refresh", keys: &["super+shift+v"], does: |_| Action::CycleVrr },
 ];

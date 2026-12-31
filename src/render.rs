@@ -239,6 +239,7 @@ pub fn output_elements_for_capture(state: &mut Brackhorn, output: &Output) -> Sc
 }
 
 fn output_elements_inner(state: &mut Brackhorn, output: &Output, capture: bool) -> SceneResult {
+    let fly = state.fly_elements(output);
     let mut out: Vec<BrackhornElement> = Vec::new();
     let mut animating = false;
     let Some(output_geo) = state.workspaces[state.active_ws].output_geometry(output) else {
@@ -410,6 +411,7 @@ fn output_elements_inner(state: &mut Brackhorn, output: &Output, capture: bool) 
     out.extend(state.ui.overlay_elements(renderer, &output_name, output_geo, scale.x, info.settings.as_ref()));
     animating |= state.ui.launcher.animating();
     animating |= state.ui.animations_running();
+    out.extend(fly);
     layer_elements(renderer, output, Layer::Overlay, scale, &mut out);
     out.extend(state.ui.snap_elements(renderer, output_geo, scale.x));
 

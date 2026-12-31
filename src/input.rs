@@ -99,6 +99,7 @@ pub enum Action {
     PowerMenu,
     Settings,
     Lock,
+    Fly(crate::flyouts::Fly),
 }
 
 /// What lies under the pointer.
@@ -249,6 +250,10 @@ impl Brackhorn {
             let emergency = key_state == KeyState::Pressed
                 && ((mods.ctrl && mods.alt && raw_sym == Keysym::BackSpace) || vt_for(sym).is_some());
             if !emergency && state.screenshot_key(raw, raw_sym, key_state) {
+                return FilterResult::Intercept(None);
+            }
+            if !emergency && state.fly_key(sym, !mods.ctrl && !mods.alt && !mods.logo, key_state == KeyState::Pressed) {
+                state.suppressed_keys.push(raw);
                 return FilterResult::Intercept(None);
             }
 
@@ -436,6 +441,7 @@ impl Brackhorn {
             },
             Action::Spawn(cmd) => crate::session::spawn(&cmd),
             Action::ToggleLauncher => {
+                self.fly_close();
                 if self.ui.launcher.is_open() {
                     self.ui.launcher.close();
                 } else {
@@ -548,6 +554,7 @@ impl Brackhorn {
                 self.toggle_mute();
                 self.show_volume_osd();
             }
+            Action::Fly(what) => self.fly_toggle(what),
             Action::StopRecording => self.stop_recording(),
             Action::Screenshot => {
                 let output = self.output_under(self.pointer.current_location());
@@ -803,6 +810,7 @@ impl Brackhorn {
             return Under::Nothing;
         }
 
+        if self.fly_has(pos) { return Under::Ui(Hit::Fly); }
         let info = self.ui_info(&output);
         if let Some(hit) = self.ui.hit_test(out_geo, pos, &info) {
             return Under::Ui(hit);
@@ -1008,6 +1016,7 @@ impl Brackhorn {
         let selection_pos = self.clamp_to_outputs(pos + event.delta());
         if self.screenshot_motion(selection_pos, event.time()) { return; }
         self.ai_person_moved(selection_pos);
+        self.fly_moved(selection_pos);
 
         let under = self.focus_under(pos);
         let mut locked = false;
@@ -1098,6 +1107,7 @@ impl Brackhorn {
         self.pointer_hidden_until_motion = false;
         if self.screenshot_motion(pos, event.time()) { return; }
         self.ai_person_moved(pos);
+        self.fly_moved(pos);
         let serial = SERIAL_COUNTER.next_serial();
         let under = self.focus_under(pos);
         let pointer = self.pointer.clone();
@@ -1180,8 +1190,12 @@ impl Brackhorn {
             }
         }
 
+        if state == ButtonState::Released { self.fly_released(); }
         if state == ButtonState::Pressed && !pointer.is_grabbed() && !self.locked {
-            match self.under(pos) {
+            let under = self.under(pos);
+            // A press anywhere else closes the panel that's open; on what opened it, that does.
+            if self.fly_open() && !matches!(under, Under::Ui(Hit::Fly | Hit::Clock | Hit::Volume)) { self.fly_close(); }
+            match under {
                 Under::Ui(hit) => {
                     self.ui_click(hit, button);
                     // Swallow the click; send it nowhere.
@@ -1453,14 +1467,12 @@ impl Brackhorn {
             }
             Hit::Rail(RailItem::Power) | Hit::PowerButton => self.toggle_power_menu(),
             Hit::Volume => {
-                let open = self.ui.volume_flyout.is_none();
-                self.ui.close_all();
-                if open {
-                    self.refresh_volume();
-                    self.ui.volume_flyout = Some((std::time::Instant::now(), None));
-                }
+                self.refresh_volume();
+                self.fly_toggle(crate::flyouts::Fly::Sound { outputs: false });
                 self.ui.mark_dirty();
             }
+            Hit::Fly => self.fly_click(),
+            Hit::Clock => self.fly_toggle(crate::flyouts::Fly::Calendar { month: 0 }),
             Hit::VolumeMute => {
                 self.toggle_mute();
             }
@@ -1531,7 +1543,7 @@ impl Brackhorn {
                     }
                 }
             }
-            Hit::Clock | Hit::Status | Hit::BarEmpty | Hit::LauncherSearch => {
+            Hit::Status | Hit::BarEmpty | Hit::LauncherSearch => {
                 self.ui.close_all();
             }
         }
@@ -1697,6 +1709,7 @@ impl Brackhorn {
             if steps != 0 {
                 self.scroll_accum -= steps as f64 * 15.0;
                 match hit {
+                    Hit::Fly => self.fly_scroll(steps),
                     Hit::LauncherApp(_) | Hit::LauncherSearch | Hit::LauncherBackdrop => {
                         self.ui.launcher.scroll(steps, 600.0);
                         // Scrolling changes the row under a stationary mouse.

@@ -525,6 +525,12 @@ impl XwmHandler for Brackhorn {
     }
 
     fn send_selection(&mut self, _xwm: XwmId, selection: SelectionTarget, mime_type: String, fd: OwnedFd) {
+        // (something kept here is given from here)
+        if selection == SelectionTarget::Clipboard
+            && let Some(clip) = current_data_device_selection_userdata(&self.seat).and_then(|d| (*d).clone())
+        {
+            return Self::give_copied(&clip, &mime_type, fd);
+        }
         let res = match selection {
             SelectionTarget::Clipboard => {
                 request_data_device_client_selection(&self.seat, mime_type, fd).map_err(|e| format!("{e:?}"))
@@ -541,10 +547,11 @@ impl XwmHandler for Brackhorn {
     fn new_selection(&mut self, _xwm: XwmId, selection: SelectionTarget, mime_types: Vec<String>) {
         match selection {
             SelectionTarget::Clipboard => {
-                set_data_device_selection(&self.display_handle, &self.seat, mime_types, ());
+                self.copied(mime_types.clone(), true);
+                set_data_device_selection(&self.display_handle, &self.seat, mime_types, None);
             }
             SelectionTarget::Primary => {
-                set_primary_selection(&self.display_handle, &self.seat, mime_types, ());
+                set_primary_selection(&self.display_handle, &self.seat, mime_types, None);
             }
         }
     }

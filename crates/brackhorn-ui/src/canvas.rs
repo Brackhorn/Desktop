@@ -259,6 +259,26 @@ fn fallback_set() -> &'static std::sync::Mutex<FallbackSet> {
     })
 }
 
+/// An emoji's picture from the colour font, as big as the font has it.
+pub fn emoji_picture(ch: char) -> Option<Arc<Pixmap>> {
+    static FACE: std::sync::OnceLock<Option<ab_glyph::FontRef<'static>>> = std::sync::OnceLock::new();
+    static DRAWN: std::sync::Mutex<Option<std::collections::HashMap<char, Option<Arc<Pixmap>>>>> = std::sync::Mutex::new(None);
+    if let Some(p) = DRAWN.lock().unwrap().get_or_insert_default().get(&ch) { return p.clone() }
+    let face = FACE.get_or_init(|| {
+        let set = fallback_set().lock().unwrap();
+        let id = set.db.faces().find(|f| f.families.iter().any(|(n, _)| n.contains("Color Emoji")))?.id;
+        let (data, index) = set.db.with_face_data(id, |d, i| (d.to_vec(), i))?;
+        ab_glyph::FontRef::try_from_slice_and_index(Box::leak(data.into_boxed_slice()), index).ok()
+    });
+    let picture = face.as_ref().and_then(|f| {
+        let id = f.glyph_id(ch);
+        if id.0 == 0 { return None }
+        Pixmap::decode_png(f.glyph_raster_image2(id, u16::MAX)?.data).ok().map(Arc::new)
+    });
+    DRAWN.lock().unwrap().get_or_insert_default().insert(ch, picture.clone());
+    picture
+}
+
 /// Fallback face number `face` (1-based), if it has been loaded.
 fn fallback_face(face: u16) -> Option<&'static FallbackFace> {
     let set = fallback_set().lock().unwrap();

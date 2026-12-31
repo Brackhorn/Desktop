@@ -14,6 +14,7 @@ mod wallpaper_test;
 mod anim_test;
 mod x11_window_test;
 mod edid;
+mod flyouts;
 mod focus;
 mod handlers;
 mod hdr;
@@ -325,6 +326,7 @@ pub fn startup(state: &mut Brackhorn) {
 fn watch_screenshot_requests(state: &mut Brackhorn) {
     screenshot::install_test(state);
     recording::install(state);
+    flyouts::install(state);
     // Native clients address the Wayland socket they actually connected to.
     // Keep the old developer hook, but never let a nested compositor consume
     // the real session's requests (or vice versa).

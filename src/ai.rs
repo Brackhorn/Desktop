@@ -282,6 +282,12 @@ impl Brackhorn {
         for k in with.iter().rev() { self.ai_key(*k, false); }
     }
 
+    /// Paste, where the person is typing.
+    pub fn press_paste(&mut self, terminal: bool) {
+        let Some(v) = self.ai_keys(&[Keysym::v]).get(&Keysym::v).copied() else { return };
+        self.ai_tap(if terminal { &[29, 42] } else { &[29] }, v);
+    }
+
     fn ai_types(&mut self, text: &str) -> Result<Value, String> {
         if text.chars().count() > 4000 { return Err("That's more than 4,000 characters; type it in parts.".into()) }
         let sym = |c: char| match c { '\n' => Keysym::Return, '\t' => Keysym::Tab, c => Keysym::from_char(c) };
