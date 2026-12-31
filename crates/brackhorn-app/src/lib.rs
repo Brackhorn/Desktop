@@ -13,7 +13,9 @@ use std::{
 pub mod desk;
 mod editor;
 pub mod find;
+pub mod kept;
 mod scale;
+pub mod seg;
 pub mod tabs;
 pub mod trash;
 pub use editor::Editor;

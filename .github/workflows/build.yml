@@ -89,6 +89,11 @@ jobs:
           # Videos.
           dbus-run-session timeout 150 sh -c 'brackhorn --nested > shots/videos-desk.txt 2>&1 & sleep 11; python3 .github/videos-try.py $(ls rt/brackhorn-*.settings | head -1) shots; pkill -x brackhorn' > shots/videos-said.txt 2>&1; cat shots/videos-said.txt
           grep -q '^ALL RIGHT' shots/videos-said.txt || { bad="$bad videos"; echo "::error title=Videos::$(grep -v "^{.*'done'" shots/videos-said.txt | tail -24 | tr '\n' '|') $(tail -5 shots/videos.txt | tr '\n' ' ')"; }
+          # Screenshot and Recorder.
+          for n in screenshot recorder; do
+            BRACKHORN_TEST_SOUND=1 dbus-run-session timeout 170 sh -c 'brackhorn --nested > shots/'$n'-desk.txt 2>&1 & sleep 11; python3 .github/'$n'-try.py $(ls rt/brackhorn-*.settings | head -1) shots; pkill -x brackhorn' > shots/$n-said.txt 2>&1; cat shots/$n-said.txt
+            grep -q '^ALL RIGHT' shots/$n-said.txt || { bad="$bad $n"; echo "::error title=$n::$(grep -v "^{.*'done'" shots/$n-said.txt | tail -26 | tr '\n' '|') $(tail -5 shots/$n.txt | tr '\n' ' ') $(grep -i 'warn\|error\|panic' shots/$n-desk.txt | tail -4 | tr '\n' ' ')"; }
+          done
           # Other PCs at the side, and signing in to one. (the helper that finds them is a stand-in here)
           mkdir -p st/nimbus; printf '%s' '{"devices":[{"id":"a","name":"chris-pc","online":true,"home":"chris.local","shares":[{"name":"Games"},{"name":"home"}]},{"id":"b","name":"Living room","online":false,"wake":true,"home":"living.local","shares":[{"name":"Movies"}]}],"servers":[{"host":"nas.local","name":"Home server"}]}' > st/nimbus/files-devices.json
           printf '#!/bin/sh\n[ "$1" = net-open ] && echo "{\\"ok\\": false, \\"need\\": \\"password\\", \\"user\\": \\"robin\\", \\"error\\": \\"Sign in to open it\\"}"\n' > st/helper; chmod +x st/helper

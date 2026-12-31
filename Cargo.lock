@@ -1787,7 +1787,10 @@ name = "brackhorn-recorder"
 version = "0.1.0"
 dependencies = [
  "brackhorn-app",
+ "chrono",
+ "image",
  "serde_json",
+ "tiny-skia 0.12.0",
 ]
 
 [[package]]
@@ -1795,6 +1798,9 @@ name = "brackhorn-screenshot"
 version = "0.1.0"
 dependencies = [
  "brackhorn-app",
+ "chrono",
+ "image",
+ "serde_json",
  "tiny-skia 0.12.0",
 ]
 

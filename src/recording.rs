@@ -62,7 +62,7 @@ struct Sound { pc: bool, microphone: bool }
 
 /// What's recorded of the screen.
 #[derive(Debug, Clone, Copy, PartialEq)]
-enum What { Screen, Part(Rectangle<i32, Logical>), Window(u64) }
+enum What { Screen, Part(Rectangle<i32, Logical>), Window(usize) }
 
 /// How a piece is encoded.
 #[derive(Debug, Clone)]
@@ -151,7 +151,7 @@ fn checked(r: &serde_json::Value) -> Result<Asked, String> {
     let owner = r["pid"].as_u64().and_then(|n| u32::try_from(n).ok()).filter(|n| *n > 1).ok_or("It needs to say who's recording")?;
     let what = match r["what"].as_str() {
         Some("screen") | None => What::Screen,
-        Some("window") => What::Window(r["window"].as_u64().ok_or("It needs a window")?),
+        Some("window") => What::Window(r["window"].as_u64().and_then(|n| usize::try_from(n).ok()).ok_or("It needs a window")?),
         Some("part") => {
             let n = |i: usize| r["part"][i].as_i64().and_then(|v| i32::try_from(v).ok()).ok_or("It needs the part's place");
             let part = Rectangle::new((n(0)?, n(1)?).into(), (n(2)?, n(3)?).into());
@@ -576,7 +576,8 @@ fn speakers() -> Option<String> {
 fn encode(rx: mpsc::Receiver<Frame>, how: &How, stopped_at: Arc<Mutex<Option<Instant>>>, pending: Arc<AtomicU64>) -> Result<u64, String> {
     let first = rx.recv().map_err(|_| "It ended before the first picture")?;
     pending.fetch_sub(1, Ordering::Relaxed);
-    let speakers = if how.sound.pc { Some(speakers().ok_or("There's nothing here that plays sound")?) } else { None };
+    // (Recorder says so beforehand when nothing here plays sound)
+    let speakers = how.sound.pc.then(speakers).flatten();
     let log = std::fs::File::create(&how.log).map_err(|e| e.to_string())?;
     let mut child = Command::new("ffmpeg").args(arguments(how, encoder(), speakers.as_deref())).stdin(Stdio::piped()).stdout(Stdio::null()).stderr(log).spawn().map_err(|e| format!("FFmpeg didn't start: {e}"))?;
     let mut input = child.stdin.take().ok_or("FFmpeg doesn't listen")?;
