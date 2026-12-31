@@ -86,7 +86,7 @@ pub fn install(state: &mut Brackhorn) {
     });
 }
 
-fn say(app: &mut UnixStream, value: &str) -> bool {
+pub(crate) fn say(app: &mut UnixStream, value: &str) -> bool {
     // (an app that doesn't read what it's told is let go, never waited for)
     let _ = app.set_write_timeout(Some(Duration::from_millis(100)));
     app.write_all(value.as_bytes()).and_then(|()| app.write_all(b"\n")).is_ok()
@@ -139,6 +139,7 @@ impl Brackhorn {
             Ok(v) => v,
             Err(_) => { say(&mut app, r#"{"is":"error","error":"that wasn't understood"}"#); return; }
         };
+        if self.ai_asked(&asked, &app).is_some() { return; }
         if asked["watch"].as_bool() == Some(true) {
             self.desk_link.apps.push(app);
             self.desk_link.last.clear();

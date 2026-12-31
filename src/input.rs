@@ -1007,6 +1007,7 @@ impl Brackhorn {
 
         let selection_pos = self.clamp_to_outputs(pos + event.delta());
         if self.screenshot_motion(selection_pos, event.time()) { return; }
+        self.ai_person_moved(selection_pos);
 
         let under = self.focus_under(pos);
         let mut locked = false;
@@ -1096,6 +1097,7 @@ impl Brackhorn {
         let pos = event.position_transformed(geo.size) + geo.loc.to_f64();
         self.pointer_hidden_until_motion = false;
         if self.screenshot_motion(pos, event.time()) { return; }
+        self.ai_person_moved(pos);
         let serial = SERIAL_COUNTER.next_serial();
         let under = self.focus_under(pos);
         let pointer = self.pointer.clone();
@@ -1131,6 +1133,7 @@ impl Brackhorn {
     }
 
     fn on_pointer_button<I: InputBackend>(&mut self, event: I::PointerButtonEvent) {
+        if self.ai_pressed(event.state()) { return; }
         self.dispatch_pointer_button(event.button_code(), event.state(), event.time());
     }
 

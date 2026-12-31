@@ -1,5 +1,6 @@
 //! Brackhorn: a minimal Wayland desktop with Material You theming, VRR and HDR.
 
+mod ai;
 mod anim;
 mod backlight;
 mod audio;

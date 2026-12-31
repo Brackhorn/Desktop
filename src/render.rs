@@ -226,6 +226,7 @@ pub fn window_elements(
 pub fn output_elements(state: &mut Brackhorn, output: &Output) -> SceneResult {
     let mut overlay = state.screenshot_overlay(output);
     overlay.extend(state.recording_overlay(output));
+    overlay.extend(state.ai_overlay(output));
     let mut scene = output_elements_inner(state, output, false);
     overlay.append(&mut scene.elements);
     scene.elements = overlay;
@@ -263,7 +264,7 @@ fn output_elements_inner(state: &mut Brackhorn, output: &Output, capture: bool) 
 
     // Pointer.
     let pointer_pos = state.pointer.current_location();
-    if !capture && output_geo.to_f64().contains(pointer_pos) && !state.pointer_hidden_until_motion {
+    if !capture && output_geo.to_f64().contains(pointer_pos) && !state.pointer_hidden_until_motion && !state.ai.has_pointer() {
         let icon_override = state.cursor.override_icon().or_else(|| {
             (!state.pointer.is_grabbed()).then_some(state.shell_cursor).flatten()
         });

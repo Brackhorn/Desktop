@@ -573,6 +573,19 @@ impl Canvas {
             .stroke_path(path, &Self::paint(color), &stroke, self.transform(), None);
     }
 
+    /// A shape with straight sides, filled, with a line round it.
+    pub fn polygon(&mut self, points: &[(f32, f32)], fill: Color, width: f32, line: Color) {
+        let mut pb = PathBuilder::new();
+        for (i, (x, y)) in points.iter().enumerate() {
+            if i == 0 { pb.move_to(*x, *y) } else { pb.line_to(*x, *y) }
+        }
+        pb.close();
+        if let Some(path) = pb.finish() {
+            self.fill_path(&path, fill);
+            self.stroke_path(&path, width, line);
+        }
+    }
+
     pub fn fill_path(&mut self, path: &tiny_skia::Path, color: Color) {
         self.pixmap
             .fill_path(path, &Self::paint(color), FillRule::Winding, self.transform(), None);

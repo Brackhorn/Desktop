@@ -58,6 +58,11 @@ jobs:
           xdotool mousemove 940 300 click 3; sleep 1; see files-menu; xdotool key Escape; sleep 0.5
           xdotool key ctrl+t; sleep 1; xdotool key F3; sleep 1; see files-tabs-two
           drag 760 200 1080 560; see files-drag; xdotool mouseup 1; sleep 1; see files-dropped; pkill -x brackhorn; wait $!
+          # An AI at it, asked for over the desktop's own socket the way the PC's helper does.
+          BRACKHORN_DEV_SPAWN=brackhorn-notepad dbus-run-session timeout 45 brackhorn --nested > shots/ai.txt 2>&1 & sleep 13
+          python3 .github/ai-try.py $(ls rt/brackhorn-*.settings | head -1) > shots/ai-said.txt 2>&1 &
+          sleep 9; see ai; wait %+ ; see ai-asks; cat shots/ai-said.txt; grep -q '^ALL RIGHT' shots/ai-said.txt || { bad="$bad ai"; echo "::error title=AI::$(tail -12 shots/ai-said.txt | tr '\n' '|')"; }
+          pkill -x brackhorn; wait
           shot files-properties BRACKHORN_DEV_SPAWN="brackhorn-files --properties '$PWD/assets/wallpaper.jpg'"; shot files-rename BRACKHORN_DEV_SPAWN="brackhorn-files --rename '$HOME/Notes 1.txt' '$HOME/Notes 2.txt' '$HOME/Notes 10.txt'"
           [ -z "$bad" ]
       - uses: actions/upload-artifact@v4
