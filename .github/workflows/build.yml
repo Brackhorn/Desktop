@@ -47,7 +47,13 @@ jobs:
           ffprobe -v error -count_frames -show_entries stream=nb_read_frames,width,height -of csv=p=0 shots/rec.mp4 | tee shots/rec-size.txt; [ -s shots/rec-size.txt ] || bad="$bad record"
           unset WAYLAND_DISPLAY; pkill -x brackhorn; wait %2 2>/dev/null; sleep 1
           [ -z "$bad" ] || echo "::error title=Capture::$bad $(tail -5 shots/rec.txt | tr '\n' ' ') $(grep -i picture shots/capture.txt | tail -3 | tr '\n' ' ')"
-          shot desktop A=1; shot menu BRACKHORN_TEST_OPEN=launcher; shot files BRACKHORN_DEV_SPAWN=brackhorn-files; [ -z "$bad" ]
+          shot desktop A=1; shot menu BRACKHORN_TEST_OPEN=launcher; shot files BRACKHORN_DEV_SPAWN=brackhorn-files
+          # A box drawn in Files, with the button still down.
+          for i in $(seq 1 24); do echo "$i" > "home/Notes $i.txt"; done
+          BRACKHORN_DEV_SPAWN=brackhorn-files dbus-run-session timeout 40 brackhorn --nested > shots/files-box.txt 2>&1 & sleep 14
+          xdotool mousemove 1440 850 mousedown 1; for i in $(seq 1 12); do xdotool mousemove $((1440 - i * 45)) $((850 - i * 35)); sleep 0.05; done; sleep 1
+          import -window root shots/files-box.png; xdotool mouseup 1; sleep 1; import -window root shots/files-box-after.png; pkill -x brackhorn; wait $!
+          [ -z "$bad" ]
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}
         with: { name: pictures, path: shots }

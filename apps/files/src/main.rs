@@ -5,6 +5,7 @@ mod model;
 mod preferences;
 mod thumbs;
 mod ui;
+mod undo;
 
 use std::{
     collections::{BTreeSet, HashMap, HashSet},
@@ -68,6 +69,7 @@ use crate::{
     model::{AppEntry, Entry, SortBy},
     thumbs::{Job, ThumbResult, Thumbnailer, bucket},
     ui::{Edit, Field, Hit, Menu, SideItem, View, ViewMode},
+    undo::{Done, History},
 };
 
 const APP_ID: &str = "brackhorn-files";
@@ -90,6 +92,20 @@ pub enum MenuCmd {
     OpenTerminal,
     ExtractHere,
     Compress(&'static str),
+    Undo,
+    Redo,
+    Go(PathBuf),
+    Pin(PathBuf),
+    Unpin(PathBuf),
+    Eject(PathBuf),
+}
+
+/// A box being drawn with the mouse: where it began in the folder (scrolling doesn't move it), and what was chosen before it.
+struct Band {
+    x: f32,
+    y: f32,
+    before: BTreeSet<usize>,
+    drawn: bool,
 }
 
 struct App {
@@ -149,6 +165,11 @@ struct App {
     last_serial: u32,
     pointer_pos: (f64, f64),
     last_click: Option<(usize, Instant)>,
+    band: Option<Band>,
+    history: History,
+    busy: bool,
+    mounts: String,
+    room: String,
 }
 
 impl App {
@@ -175,7 +196,157 @@ impl App {
             path_selected: self.path_selected,
             menu: self.menu.as_ref(),
             status: &self.status,
+            room: &self.room,
+            band: self.band_rect(),
         }
+    }
+
+    /// The box in the window, once it's more than a click's tremble, kept to the files' own place.
+    fn band_rect(&self) -> Option<(f32, f32, f32, f32)> {
+        let b = self.band.as_ref().filter(|b| b.drawn)?;
+        let (top, bottom) = (ui::TOOLBAR_H, self.height as f32 - ui::STATUS_H);
+        let (px, py) = (self.pointer_pos.0 as f32, self.pointer_pos.1 as f32);
+        let (x0, x1) = (b.x.min(px).max(ui::SIDEBAR_W), b.x.max(px).min(self.width as f32));
+        let start = b.y - self.scroll;
+        let (y0, y1) = (start.min(py), start.max(py));
+        // (what it touches goes by all of it; what's drawn ends at the edges anyway)
+        Some((x0, y0.max(top - 20_000.0), (x1 - x0).max(0.0), (y1.min(bottom + 20_000.0) - y0).max(0.0)))
+    }
+
+    /// The pointer moved while the button is down, or the folder scrolled under it.
+    fn draw_band(&mut self) {
+        let (px, py) = (self.pointer_pos.0 as f32, self.pointer_pos.1 as f32);
+        let scroll = self.scroll;
+        let Some(b) = self.band.as_mut() else { return };
+        if !b.drawn && (px - b.x).abs() < 5.0 && (py - (b.y - scroll)).abs() < 5.0 {
+            return;
+        }
+        b.drawn = true;
+        let before = b.before.clone();
+        let Some(rect) = self.band_rect() else { return };
+        let mut chosen = before.clone();
+        for i in self.view().in_box(rect) {
+            // with Ctrl a box also takes away what was chosen
+            if !chosen.remove(&i) {
+                chosen.insert(i);
+            }
+        }
+        if chosen != self.selected {
+            self.anchor = chosen.iter().next().copied();
+            self.selected = chosen;
+            self.update_status();
+        }
+        self.last_click = None;
+        self.dirty = true;
+    }
+
+    /// Held over the upper or lower edge, the folder scrolls on.
+    fn band_scroll(&mut self) {
+        if !self.band.as_ref().is_some_and(|b| b.drawn) { return }
+        let y = self.pointer_pos.1 as f32;
+        let (top, bottom) = (ui::TOOLBAR_H + 16.0, self.height as f32 - ui::STATUS_H - 16.0);
+        let by = if y < top { (y - top) / 3.0 } else if y > bottom { (y - bottom) / 3.0 } else { return };
+        let was = self.scroll;
+        self.scroll += by.clamp(-24.0, 24.0);
+        self.clamp_scroll();
+        if self.scroll != was {
+            self.draw_band();
+        }
+    }
+
+    fn undo(&mut self, redo: bool) {
+        if self.busy {
+            self.status = "Wait until the last one is done".into();
+            self.dirty = true;
+            return;
+        }
+        let Some(d) = self.history.take(redo) else {
+            self.status = if redo { "Nothing to do again" } else { "Nothing to undo" }.into();
+            self.dirty = true;
+            return;
+        };
+        let words = d.words();
+        self.busy = true;
+        self.status = format!("{} {words}…", if redo { "Doing again:" } else { "Undoing" });
+        self.dirty = true;
+        let (tx, rx) = channel::channel::<(Option<Done>, Vec<String>)>();
+        let _ = self.loop_handle.insert_source(rx, move |event, _, app| {
+            if let channel::Event::Msg((back, wrong)) = event {
+                app.busy = false;
+                app.history.taken(redo, back);
+                app.reload();
+                app.status = match wrong.first() {
+                    Some(w) => format!("{} couldn't go back. {w}", wrong.len()),
+                    None => format!("{} {words}", if redo { "Done again:" } else { "Undone:" }),
+                };
+                app.dirty = true;
+            }
+        });
+        std::thread::spawn(move || { let _ = tx.send(d.reverse()); });
+    }
+
+    fn pin(&mut self, folder: &Path, on: bool) {
+        match preferences::set_pinned(&preferences::pinned_path(), folder, on) {
+            Ok(_) => self.side = sidebar(&self.mounts),
+            Err(e) => self.status = format!("Couldn't pin it: {e}"),
+        }
+        self.dirty = true;
+    }
+
+    /// Everything written, then it may be pulled out.
+    fn eject(&mut self, path: PathBuf) {
+        let Some((name, _, dev)) = model::drives_in(&self.mounts).into_iter().find(|(_, p, _)| *p == path) else { return };
+        if self.cwd.starts_with(&path) {
+            self.navigate(model::home(), true);
+        }
+        self.status = format!("Writing the last of it to {name}…");
+        self.dirty = true;
+        let (tx, rx) = channel::channel::<Result<(), String>>();
+        let said = name.clone();
+        let _ = self.loop_handle.insert_source(rx, move |event, _, app| {
+            if let channel::Event::Msg(r) = event {
+                app.status = match r {
+                    Ok(()) => format!("{said} can be pulled out now"),
+                    Err(e) => format!("{said} is still in use: {e}"),
+                };
+                app.refresh_drives();
+                app.dirty = true;
+            }
+        });
+        std::thread::spawn(move || {
+            let run = |args: &[&str]| std::process::Command::new("udisksctl").args(args).output().map_err(|e| e.to_string()).and_then(|o| {
+                if o.status.success() { Ok(()) } else { Err(plain_reason(&String::from_utf8_lossy(&o.stderr))) }
+            });
+            let r = run(&["unmount", "--no-user-interaction", "-b", &dev]);
+            if r.is_ok() {
+                // (a drive built in can't be switched off: unmounted is enough)
+                let _ = run(&["power-off", "--no-user-interaction", "-b", &dev]);
+            }
+            let _ = tx.send(r);
+        });
+    }
+
+    /// Drives that came or went are at the side at once.
+    fn refresh_drives(&mut self) {
+        let now = model::mounts();
+        if now != self.mounts {
+            self.mounts = now;
+            self.side = sidebar(&self.mounts);
+            self.dirty = true;
+        }
+    }
+
+    fn side_menu(&mut self, i: usize, x: f32, y: f32) {
+        let path = self.side[i].path.clone();
+        let mut items = vec![("Open".to_string(), MenuCmd::Go(path.clone()))];
+        if preferences::load_pinned(&preferences::pinned_path()).contains(&path) {
+            items.push(("Unpin".into(), MenuCmd::Unpin(path.clone())));
+        }
+        if model::drives_in(&self.mounts).iter().any(|(_, p, _)| *p == path) {
+            items.push(("Eject".into(), MenuCmd::Eject(path)));
+        }
+        self.menu = Some(Menu { x, y, items });
+        self.dirty = true;
     }
 
     fn thumb_px(&self) -> u32 {
@@ -196,6 +367,9 @@ impl App {
             }
         }
         self.dir_mtime = std::fs::metadata(&self.cwd).and_then(|m| m.modified()).ok();
+        self.room = model::room(&self.cwd).map(|(free, all)| format!("{} free of {}", model::human_size(free), model::human_size(all))).unwrap_or_default();
+        // (what a box was drawn over may be somewhere else now)
+        self.band = None;
         self.apply_filter();
         self.selected = self
             .entries
@@ -550,20 +724,23 @@ impl App {
         let dest = self.cwd.clone();
         self.status = format!("{} {} item(s)…", if cut { "Moving" } else { "Copying" }, paths.len());
         self.dirty = true;
-        let (tx, rx) = channel::channel::<Result<(), String>>();
-        let _ = self.loop_handle.insert_source(rx, |event, _, app| {
-            if let channel::Event::Msg(result) = event {
+        self.busy = true;
+        let (tx, rx) = channel::channel::<(Vec<(PathBuf, PathBuf)>, Result<(), String>)>();
+        let _ = self.loop_handle.insert_source(rx, move |event, _, app| {
+            if let channel::Event::Msg((there, result)) = event {
+                app.busy = false;
+                app.history.did(if cut { Done::Moved(there) } else { Done::Made(there.into_iter().map(|(_, to)| to).collect()) });
+                app.reload();
                 if let Err(e) = result {
                     app.status = format!("Couldn't paste: {e}");
                 }
-                app.reload();
             }
         });
         if cut {
             self.clipboard = None;
         }
-        model::paste(paths, dest, cut, move |r| {
-            let _ = tx.send(r);
+        model::paste(paths, dest, cut, move |there, r| {
+            let _ = tx.send((there, r));
         });
     }
 
@@ -576,11 +753,14 @@ impl App {
         }
         if self.block_trash_mutation() { return; }
         let mut failed = 0;
-        for p in &paths {
-            if model::trash(p).is_err() {
-                failed += 1;
+        let mut gone = Vec::new();
+        for p in paths {
+            match model::trash(&p) {
+                Ok(is) => gone.push((p, is)),
+                Err(_) => failed += 1,
             }
         }
+        self.history.did(Done::Trashed(gone));
         self.reload();
         if failed > 0 {
             self.status = format!("{failed} item(s) couldn't be moved to the trash");
@@ -626,8 +806,11 @@ impl App {
                     if new != *old {
                         if new.exists() {
                             self.status = format!("\"{name}\" already exists");
-                        } else if let Err(e) = std::fs::rename(&old, &new) {
-                            self.status = format!("Rename failed: {e}");
+                        } else {
+                            match std::fs::rename(old, &new) {
+                                Ok(()) => self.history.did(Done::Moved(vec![(old.clone(), new)])),
+                                Err(e) => self.status = format!("Rename failed: {e}"),
+                            }
                         }
                     }
                 }
@@ -639,6 +822,7 @@ impl App {
             Field::NewFolder(_) => {
                 match model::create_folder(&self.cwd, &edit.text) {
                     Ok(path) => {
+                        self.history.did(Done::Made(vec![path.clone()]));
                         self.selected.clear();
                         self.anchor = None;
                         self.reload();
@@ -685,6 +869,9 @@ impl App {
             items.push(("Copy".into(), MenuCmd::Copy));
             items.push(("Copy path".into(), MenuCmd::CopyPath));
             items.push(("Rename".into(), MenuCmd::Rename));
+            if e.is_dir && !self.side.iter().any(|s| s.path == e.path) {
+                items.push(("Pin to the side".into(), MenuCmd::Pin(e.path.clone())));
+            }
             items.push((if self.in_trash() { "Delete permanently…" } else { "Move to Trash" }.into(), MenuCmd::Trash));
         } else {
             self.selected.clear();
@@ -692,7 +879,13 @@ impl App {
             if self.clipboard.is_some() || self.data_device.as_ref().is_some_and(|d| d.data().selection_offer().is_some()) {
                 items.push(("Paste".into(), MenuCmd::Paste));
             }
+            if let Some(w) = self.history.undo_words() {
+                items.push((format!("Undo {w}"), MenuCmd::Undo));
+            }
             items.push(("Open terminal here".into(), MenuCmd::OpenTerminal));
+            if !self.side.iter().any(|s| s.path == self.cwd) {
+                items.push(("Pin this folder to the side".into(), MenuCmd::Pin(self.cwd.clone())));
+            }
             items.push((
                 if self.show_hidden { "Hide hidden files" } else { "Show hidden files" }.into(),
                 MenuCmd::ToggleHidden,
@@ -766,6 +959,12 @@ impl App {
                 self.status = "Type a name for the new folder and press Enter (Esc cancels)".into();
             }
             MenuCmd::CopyPath => self.copy_paths(qh),
+            MenuCmd::Undo => self.undo(false),
+            MenuCmd::Redo => self.undo(true),
+            MenuCmd::Go(path) => self.navigate(path, true),
+            MenuCmd::Pin(path) => self.pin(&path, true),
+            MenuCmd::Unpin(path) => self.pin(&path, false),
+            MenuCmd::Eject(path) => self.eject(path),
             MenuCmd::ToggleHidden => {
                 self.show_hidden = !self.show_hidden;
                 self.reload();
@@ -1012,6 +1211,8 @@ impl App {
                 self.selected = (0..self.entries.len()).collect();
                 self.update_status();
             }
+            Keysym::z if m.ctrl => self.undo(false),
+            Keysym::y | Keysym::Z if m.ctrl => self.undo(true),
             Keysym::x if m.ctrl => self.set_clipboard(qh, true),
             Keysym::v if m.ctrl => self.paste(),
             Keysym::h if m.ctrl => {
@@ -1060,6 +1261,11 @@ impl App {
         }
         self.mode = ViewMode::Grid;
         self.dirty = true;
+    }
+
+    fn begin_band(&mut self, x: f32, y: f32) {
+        let before = if self.modifiers.ctrl { self.selected.clone() } else { BTreeSet::new() };
+        self.band = Some(Band { x, y: y + self.scroll, before, drawn: false });
     }
 
     fn click(&mut self, qh: &QueueHandle<Self>, button: u32, x: f32, y: f32) {
@@ -1133,6 +1339,7 @@ impl App {
                 self.mode = if self.mode == ViewMode::Grid { ViewMode::List } else { ViewMode::Grid };
                 self.requested.clear();
             }
+            Some(Hit::Side(i)) if button == BTN_RIGHT => return self.side_menu(i, x, y),
             Some(Hit::Side(i)) => {
                 let path = self.side[i].path.clone();
                 self.navigate(path, true);
@@ -1155,7 +1362,15 @@ impl App {
                     self.last_click = None;
                     self.open_entry(i);
                 } else {
+                    let box_ = self.view().draws_box(x, y);
+                    let before = self.selected.clone();
                     self.select_click(i);
+                    if box_ {
+                        self.begin_band(x, y);
+                        if let Some(b) = self.band.as_mut().filter(|_| self.modifiers.ctrl) {
+                            b.before = before;
+                        }
+                    }
                 }
             }
             Some(Hit::Empty) => {
@@ -1167,6 +1382,7 @@ impl App {
                     self.selected.clear();
                     self.update_status();
                 }
+                self.begin_band(x, y);
             }
             _ => {}
         }
@@ -1210,7 +1426,16 @@ fn percent_encode(path: &Path) -> String {
     out
 }
 
-fn sidebar() -> Vec<SideItem> {
+/// udisks' own words for why a drive can't go, without what's in front of them.
+fn plain_reason(e: &str) -> String {
+    let l = e.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("").trim();
+    if l.contains("target is busy") || l.contains("in use") {
+        return "a program still has something open on it".into();
+    }
+    l.rsplit(": ").next().unwrap_or(l).trim_end_matches('.').to_string()
+}
+
+fn sidebar(mounts: &str) -> Vec<SideItem> {
     let mut side = vec![SideItem {
         label: "Home".into(),
         path: model::home(),
@@ -1234,13 +1459,23 @@ fn sidebar() -> Vec<SideItem> {
             section: None,
         });
     }
+    for path in preferences::load_pinned(&preferences::pinned_path()) {
+        if path.is_dir() && !side.iter().any(|s| s.path == path) {
+            side.push(SideItem {
+                label: path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "/".into()),
+                path,
+                symbol: Symbol::Pin,
+                section: None,
+            });
+        }
+    }
     side.push(SideItem {
         label: "File System".into(),
         path: PathBuf::from("/"),
         symbol: Symbol::Monitor,
         section: Some("Devices"),
     });
-    for (name, path) in model::drives() {
+    for (name, path, _) in model::drives_in(mounts) {
         side.push(SideItem {
             label: name,
             path,
@@ -1323,8 +1558,9 @@ fn main() {
     event_loop
         .handle()
         .insert_source(Timer::from_duration(Duration::from_secs(1)), |_, _, app| {
+            app.refresh_drives();
             let now = std::fs::metadata(&app.cwd).and_then(|m| m.modified()).ok();
-            if now != app.dir_mtime && app.menu.is_none() && app.edit.as_ref().is_none_or(|e| e.field == Field::Search) {
+            if now != app.dir_mtime && app.band.is_none() && app.menu.is_none() && app.edit.as_ref().is_none_or(|e| e.field == Field::Search) {
                 app.reload();
             }
             TimeoutAction::ToDuration(Duration::from_secs(1))
@@ -1347,7 +1583,7 @@ fn main() {
         palette: AppPalette::load(),
         fonts: Fonts::load(None),
         apps: model::load_apps(),
-        side: sidebar(),
+        side: sidebar(&model::mounts()),
         cwd: start.clone(),
         all: Vec::new(),
         entries: Vec::new(),
@@ -1383,6 +1619,11 @@ fn main() {
         last_serial: 0,
         pointer_pos: (0.0, 0.0),
         last_click: None,
+        band: None,
+        history: History::default(),
+        busy: false,
+        mounts: model::mounts(),
+        room: String::new(),
     };
     app.use_abgr = app.shm.formats().contains(&wl_shm::Format::Abgr8888);
     app.navigate(start, false);
@@ -1400,6 +1641,9 @@ fn main() {
         if let Some(p) = watcher.poll() {
             app.palette = p;
             app.dirty = true;
+        }
+        if !app.frame_pending {
+            app.band_scroll();
         }
         if app.dirty && !app.frame_pending {
             app.draw(&qh);
@@ -1532,6 +1776,11 @@ impl PointerHandler for App {
             self.pointer_pos = event.position;
             let (x, y) = (event.position.0 as f32, event.position.1 as f32);
             match event.kind {
+                PointerEventKind::Enter { .. } | PointerEventKind::Motion { .. } if self.band.is_some() => self.draw_band(),
+                PointerEventKind::Release { button: BTN_LEFT, .. } if self.band.is_some() => {
+                    self.band = None;
+                    self.dirty = true;
+                }
                 PointerEventKind::Enter { .. } | PointerEventKind::Motion { .. } => {
                     let hover = self.view().hit(x, y);
                     if hover != self.hover {
@@ -1640,7 +1889,7 @@ smithay_client_toolkit::delegate_dispatch2!(App);
 fn trash_menu_allowed(cmd: &MenuCmd, root: bool) -> bool {
     match cmd {
         MenuCmd::Cut | MenuCmd::Paste | MenuCmd::Rename | MenuCmd::NewFolder
-        | MenuCmd::ExtractHere | MenuCmd::Compress(_) => false,
+        | MenuCmd::ExtractHere | MenuCmd::Compress(_) | MenuCmd::Pin(_) | MenuCmd::Undo | MenuCmd::Redo => false,
         MenuCmd::Trash | MenuCmd::EmptyTrash => root,
         _ => true,
     }
@@ -1661,6 +1910,30 @@ fn path_text(paths: &[PathBuf]) -> String {
 #[cfg(test)]
 mod clipboard_tests {
     use super::*;
+
+    #[test]
+    fn why_a_drive_cant_go_is_said_plainly() {
+        assert_eq!(plain_reason("Error unmounting /dev/sdb1: GDBus.Error:org.freedesktop.UDisks2.Error.DeviceBusy: Error unmounting /dev/sdb1: target is busy\n"), "a program still has something open on it");
+        assert_eq!(plain_reason("Error looking up object: Not authorized to perform operation.\n"), "Not authorized to perform operation");
+    }
+
+    #[test]
+    fn a_box_takes_what_it_touches() {
+        let fonts = Fonts::load(None);
+        let palette = AppPalette::load();
+        let entries: Vec<Entry> = (0..12).map(|i| Entry { path: format!("/x/{i}").into(), name: format!("{i}.txt"), kind: Kind::Text, is_dir: false, size: 1, mtime: 0, hidden: false }).collect();
+        let none = BTreeSet::new();
+        let mut v = View { width: 1000.0, height: 700.0, palette: &palette, fonts: &fonts, cwd: Path::new("/x"), entries: &entries, selected: &none, mode: ViewMode::Grid, tile: 64.0, scroll: 0.0, sort: SortBy::Name, side: &[], hover: None, edit: None,
+            can_back: false, can_forward: false, file_actions: true, can_paste: false, path_selected: false, menu: None, status: "", room: "", band: None };
+        let (x, y, w, h) = v.item_rect(1);
+        assert_eq!(v.in_box((x + 20.0, y + 20.0, 5.0, 5.0)), [1]);
+        assert_eq!(v.in_box((x + 20.0, y + 20.0, w + 20.0, h)), [1, 2, 1 + v.columns(), 2 + v.columns()]);
+        assert!(v.in_box((x + w - 4.0, y + 20.0, 3.0, 3.0)).is_empty(), "the room between two isn't either of them");
+        v.mode = ViewMode::List;
+        let (x, y, w, h) = v.item_rect(3);
+        assert_eq!(v.in_box((x + w - 90.0, y + 4.0, 40.0, h)), [3, 4]);
+        assert!(v.draws_box(x + w - 90.0, y + 10.0) && !v.draws_box(x + 60.0, y + 10.0), "beside a name, not on it");
+    }
 
     #[test]
     fn trash_menus_exclude_metadata_breaking_mutations_at_root_and_below() {

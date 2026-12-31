@@ -56,9 +56,49 @@ pub fn save_zoom(path: &Path, zoom: f32) -> io::Result<()> {
     result
 }
 
+/// Folders pinned to the side, one path a line, in the order they were pinned.
+pub fn pinned_path() -> PathBuf {
+    zoom_path().with_file_name("pinned")
+}
+
+pub fn load_pinned(path: &Path) -> Vec<PathBuf> {
+    fs::read_to_string(path).unwrap_or_default().lines().filter(|l| l.starts_with('/')).map(PathBuf::from).collect()
+}
+
+/// Pins or unpins one, on what the file says now (another window may have changed it).
+pub fn set_pinned(path: &Path, folder: &Path, on: bool) -> io::Result<Vec<PathBuf>> {
+    if folder.to_string_lossy().contains('\n') || !folder.is_absolute() {
+        return Err(io::Error::other("a folder with that name can't be pinned"));
+    }
+    let mut all = load_pinned(path);
+    all.retain(|p| p != folder);
+    if on {
+        all.push(folder.to_path_buf());
+    }
+    let parent = path.parent().ok_or_else(|| io::Error::other("no folder for it"))?;
+    fs::create_dir_all(parent)?;
+    let temp = parent.join(format!(".pinned-{}-{}.tmp", std::process::id(), NEXT_ID.fetch_add(1, Ordering::Relaxed)));
+    fs::write(&temp, all.iter().map(|p| format!("{}\n", p.display())).collect::<String>())?;
+    fs::rename(&temp, path).inspect_err(|_| { let _ = fs::remove_file(&temp); })?;
+    Ok(all)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn folders_are_pinned_once_and_in_order() {
+        let fixture = Fixture::new();
+        let f = fixture.zoom().with_file_name("pinned");
+        assert!(load_pinned(&f).is_empty());
+        set_pinned(&f, Path::new("/a b"), true).unwrap();
+        set_pinned(&f, Path::new("/c"), true).unwrap();
+        assert_eq!(set_pinned(&f, Path::new("/a b"), true).unwrap(), [PathBuf::from("/c"), "/a b".into()]);
+        assert_eq!(set_pinned(&f, Path::new("/c"), false).unwrap(), [PathBuf::from("/a b")]);
+        assert!(set_pinned(&f, Path::new("relative"), true).is_err());
+        assert_eq!(load_pinned(&f), [PathBuf::from("/a b")]);
+    }
 
     struct Fixture(PathBuf);
     impl Fixture {

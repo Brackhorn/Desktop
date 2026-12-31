@@ -147,22 +147,47 @@ pub fn user_dirs() -> Vec<(String, PathBuf)> {
 
 /// Removable and extra drives mounted under the usual places.
 pub fn drives() -> Vec<(String, PathBuf)> {
-    let text = std::fs::read_to_string("/proc/self/mounts").unwrap_or_default();
+    drives_in(&mounts()).into_iter().map(|(name, path, _)| (name, path)).collect()
+}
+
+/// What's mounted now, as the kernel says it (it changes when a drive comes or goes).
+pub fn mounts() -> String {
+    std::fs::read_to_string("/proc/self/mounts").unwrap_or_default()
+}
+
+/// The same drives, each with its device.
+pub fn drives_in(text: &str) -> Vec<(String, PathBuf, String)> {
     let user = std::env::var("USER").unwrap_or_default();
     let mut out = Vec::new();
     for line in text.lines() {
         let mut parts = line.split_whitespace();
-        let (Some(_dev), Some(mount)) = (parts.next(), parts.next()) else { continue };
+        let (Some(dev), Some(mount)) = (parts.next(), parts.next()) else { continue };
         let mount = mount.replace("\\040", " ");
         if mount.starts_with(&format!("/run/media/{user}/")) || mount.starts_with("/media/") || mount.starts_with("/mnt/") {
             let name = Path::new(&mount)
                 .file_name()
                 .map(|n| n.to_string_lossy().into_owned())
                 .unwrap_or_else(|| mount.clone());
-            out.push((name, PathBuf::from(mount)));
+            out.push((name, PathBuf::from(mount), dev.to_string()));
         }
     }
     out
+}
+
+/// Free and all of the room where `path` is.
+pub fn room(path: &Path) -> Option<(u64, u64)> {
+    use std::os::unix::ffi::OsStrExt;
+    let c = std::ffi::CString::new(path.as_os_str().as_bytes()).ok()?;
+    let mut s = std::mem::MaybeUninit::<libc::statvfs>::uninit();
+    // SAFETY: `c` is a C string that lives through the call, and `s` is only read when the call says it filled it.
+    let s = unsafe {
+        if libc::statvfs(c.as_ptr(), s.as_mut_ptr()) != 0 {
+            return None;
+        }
+        s.assume_init()
+    };
+    let unit = s.f_frsize as u64;
+    (s.f_blocks > 0).then(|| (s.f_bavail as u64 * unit, s.f_blocks as u64 * unit))
 }
 
 pub fn trash_dir() -> PathBuf {
@@ -172,8 +197,8 @@ pub fn trash_dir() -> PathBuf {
         .join("Trash")
 }
 
-/// Moves `path` to the freedesktop trash (restorable by any desktop).
-pub fn trash(path: &Path) -> std::io::Result<()> {
+/// Moves `path` to the freedesktop trash (restorable by any desktop), and says where it is there.
+pub fn trash(path: &Path) -> std::io::Result<PathBuf> {
     let trash = trash_dir();
     let files = trash.join("files");
     let info = trash.join("info");
@@ -196,7 +221,7 @@ pub fn trash(path: &Path) -> std::io::Result<()> {
         copy_recursive(path, &files.join(&target))?;
         remove_recursive(path)?;
     }
-    Ok(())
+    Ok(files.join(target))
 }
 
 // Open each container without following symlinks, and retain directory handles while
@@ -297,10 +322,11 @@ pub fn create_folder(dir: &Path, text: &str) -> std::io::Result<PathBuf> {
     Ok(path)
 }
 
-/// Copies or moves `paths` into `dest` on a background thread.
-pub fn paste(paths: Vec<PathBuf>, dest: PathBuf, cut: bool, done: impl FnOnce(Result<(), String>) + Send + 'static) {
+/// Copies or moves `paths` into `dest` on a background thread. Says what is where now (also when it stopped half way), and what went wrong.
+pub fn paste(paths: Vec<PathBuf>, dest: PathBuf, cut: bool, done: impl FnOnce(Vec<(PathBuf, PathBuf)>, Result<(), String>) + Send + 'static) {
     std::thread::spawn(move || {
         let mut result = Ok(());
+        let mut there = Vec::new();
         for p in &paths {
             let Some(name) = p.file_name() else { continue };
             if p.parent() == Some(dest.as_path()) && cut {
@@ -316,8 +342,9 @@ pub fn paste(paths: Vec<PathBuf>, dest: PathBuf, cut: bool, done: impl FnOnce(Re
                 result = Err(format!("{}: {e}", p.display()));
                 break;
             }
+            there.push((p.clone(), target));
         }
-        done(result);
+        done(there, result);
     });
 }
 

@@ -244,7 +244,7 @@ impl Picker {
             side: &self.side, hover: self.hover.as_ref(), edit: None,
             can_back: !self.back.is_empty(), can_forward: !self.forward.is_empty(),
             file_actions: false, can_paste: false, path_selected: false,
-            menu: None, status: "",
+            menu: None, status: "", room: "", band: None,
         }
     }
 

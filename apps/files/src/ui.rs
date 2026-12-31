@@ -134,6 +134,10 @@ pub struct View<'a> {
     pub path_selected: bool,
     pub menu: Option<&'a Menu>,
     pub status: &'a str,
+    /// The room on this drive, at the right of the line below.
+    pub room: &'a str,
+    /// The box drawn with the mouse, in the window.
+    pub band: Option<(f32, f32, f32, f32)>,
 }
 
 impl View<'_> {
@@ -257,6 +261,28 @@ impl View<'_> {
         Some((x, y, w, h))
     }
 
+    /// Where a drag from here draws a box instead of taking hold of what's under it: the empty places, and in the list right of a name.
+    pub fn draws_box(&self, x: f32, y: f32) -> bool {
+        match self.hit(x, y) {
+            Some(Hit::Empty) => true,
+            Some(Hit::Item(i)) if self.mode == ViewMode::List => {
+                let name = Canvas::text_width(self.fonts, &self.entries[i].name, 13.0, Weight::Regular);
+                x > SIDEBAR_W + 56.0 + name.min(self.content_rect().2 * 0.5 - 64.0) + 12.0
+            }
+            _ => false,
+        }
+    }
+
+    /// What a box in the window touches.
+    pub fn in_box(&self, (bx, by, bw, bh): (f32, f32, f32, f32)) -> Vec<usize> {
+        // (a tile's picture and name, not the room around them)
+        let inset = if self.mode == ViewMode::Grid { 12.0 } else { 0.0 };
+        (0..self.entries.len()).filter(|&i| {
+            let (x, y, w, h) = self.item_rect(i);
+            bx < x + w - inset && bx + bw > x + inset && by < y + h - inset && by + bh > y + inset
+        }).collect()
+    }
+
     pub fn hit(&self, x: f32, y: f32) -> Option<Hit> {
         if let Some((mx, my, mw, mh)) = self.menu_rect() {
             if x >= mx && x < mx + mw && y >= my && y < my + mh {
@@ -333,6 +359,10 @@ impl View<'_> {
         c.rounded_rect(0.0, 0.0, self.width, self.height, 0.0, p.surface);
 
         self.draw_content(c, thumb);
+        if let Some((x, y, w, h)) = self.band {
+            c.rounded_rect(x, y, w, h, 3.0, p.primary.with_alpha(0.16));
+            c.rounded_rect_outline(x, y, w, h, 3.0, 1.0, p.primary.with_alpha(0.8));
+        }
 
         // Sidebar.
         c.rounded_rect(0.0, TOOLBAR_H, SIDEBAR_W, self.height - TOOLBAR_H, 0.0, p.surface_container_low);
@@ -435,7 +465,10 @@ impl View<'_> {
         let sy = self.height - STATUS_H;
         c.rounded_rect(0.0, sy, self.width, STATUS_H, 0.0, p.surface_container_low);
         c.rounded_rect(0.0, sy, self.width, 1.0, 0.0, p.outline_variant);
-        c.text(f, self.status, 16.0, sy + STATUS_H / 2.0, 12.0, Weight::Regular, Align::Start, p.on_surface_variant);
+        let room = Canvas::text_width(f, self.room, 12.0, Weight::Regular);
+        let said = Canvas::ellipsize(f, self.status, 12.0, Weight::Regular, (self.width - room - 48.0).max(60.0));
+        c.text(f, &said, 16.0, sy + STATUS_H / 2.0, 12.0, Weight::Regular, Align::Start, p.on_surface_variant);
+        c.text(f, self.room, self.width - 16.0, sy + STATUS_H / 2.0, 12.0, Weight::Regular, Align::End, p.on_surface_variant);
 
         self.draw_menu(c);
     }
