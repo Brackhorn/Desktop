@@ -19,7 +19,7 @@ const APART: Duration = Duration::from_millis(1200);
 /// A program says where its text goes a moment after the tap.
 const TAPPED: Duration = Duration::from_millis(1500);
 
-struct Shifted { output: String, size: Size<i32, Physical>, scale: f64, hdr: bool, through: HdrPipeline }
+struct Shifted { colors: Colors, output: String, size: Size<i32, Physical>, scale: f64, hdr: bool, through: HdrPipeline }
 
 #[derive(Default)]
 pub struct Easier {
@@ -96,12 +96,12 @@ impl Brackhorn {
                 Err(err) => { tracing::warn!("the colors can't be moved on this graphics card: {err}"); e.cannot = true; return }
             }
         }
-        if e.screens.iter().all(|s| s.output != name || s.size != size || s.scale != scale || s.hdr != hdr) {
+        if e.screens.iter().all(|s| s.colors != self.config.access.colors || s.output != name || s.size != size || s.scale != scale || s.hdr != hdr) {
             e.screens.retain(|s| s.output != name);
             let format = if hdr { Fourcc::Abgr16161616f } else { Fourcc::Abgr8888 };
             let Some(p) = e.program.clone() else { return };
             match HdrPipeline::through(renderer, p, format, size, scale) {
-                Ok(through) => e.screens.push(Shifted { output: name.clone(), size, scale, hdr, through }),
+                Ok(through) => e.screens.push(Shifted { colors: self.config.access.colors, output: name.clone(), size, scale, hdr, through }),
                 Err(err) => { tracing::warn!("no room for moving the colors: {err}"); return }
             }
         }

@@ -43,8 +43,8 @@ ask(keys='Escape'); ask(keys='ctrl+End'); ask(type='    x = 1'); ask(keys='Enter
 check('a new line begins under the one before', open(home + '/drives.py').read().endswith('    x = 1\n    y = 2'))
 ask(keys='ctrl+n'); ask(type='Leave at 6 AM. The tent, the grill and 2 lamps.'); time.sleep(2); see('tabs')
 # Spelling, as Settings turns it on.
-os.makedirs(home + '/.config/KDE', exist_ok=True)
-open(home + '/.config/KDE/Sonnet.conf', 'w').write('[General]\ncheckerEnabledByDefault=true\n')
+conf = os.environ.get('XDG_CONFIG_HOME', home + '/.config') + '/KDE'; os.makedirs(conf, exist_ok=True)
+open(conf + '/Sonnet.conf', 'w').write('[General]\ncheckerEnabledByDefault=true\n')
 time.sleep(2.2); ask(keys='Enter'); ask(type='Dont forget teh cooler and Neverdeep.'); time.sleep(2.5); ask(keys='Left'); ask(keys='Right'); see('spelling')
 def word_at(w):
     subprocess.run(['import', '-window', 'root', '-crop', '1280x800+0+0', '+repage', '-resize', '300%', '/tmp/w.png'])
@@ -53,6 +53,9 @@ def word_at(w):
         if c[-1].strip('.,') == w: return (int(c[6]) + int(c[8]) / 2) / 3, (int(c[7]) + int(c[9]) / 2) / 3
 at = word_at('teh'); print('teh is at', at, flush=True)
 if at: ask(point=[at[0] / 1280, at[1] / 800], click='right'); time.sleep(0.6); see('spelling-instead'); ask(point=[(at[0] + 30) / 1280, (at[1] + 36) / 800], click='left'); time.sleep(0.5); see('spelling-right')
+ask(keys='ctrl+a'); ask(keys='ctrl+c'); time.sleep(0.5)
+got = subprocess.run(['timeout', '5', 'wl-paste', '-n'], env=env, capture_output=True, text=True).stdout
+check('a word is put right: %r' % got, at and 'teh' not in got and 'Dont forget' in got and got != '')
 ask(keys='ctrl+a'); ask(type='Leave at 6 AM. The tent, the grill and 2 lamps.'); time.sleep(2)
 p.kill(); p.wait(); time.sleep(1); p = start(); see('left'); check('what was not saved is there again', title().startswith('*Untitled'))
 w = there()[0]['rect']; ask(keys='ctrl+w'); time.sleep(0.5); see('asks'); ask(keys='Escape')
