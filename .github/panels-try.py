@@ -18,4 +18,14 @@ ask(keys='Down'); ask(keys='Enter'); see('pasted')
 ask(keys='super+period'); see('emoji')
 ask(type='truck'); see('emoji-found'); ask(keys='Enter'); time.sleep(1); see('emoji-put')
 click(1243, 778); see('calendar'); click(1243, 778)
-click(1200, 778); see('sound')
+click(1200, 778); time.sleep(1.5); see('sound'); click(640, 90)
+
+# Every window at once: some more of them first.
+import os, re
+env = dict(os.environ, WAYLAND_DISPLAY=re.search(r'brackhorn-(.+)\.settings$', sys.argv[1])[1], XDG_RUNTIME_DIR=os.path.abspath(os.path.dirname(sys.argv[1])))
+more = [subprocess.Popen([a], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) for a in ('brackhorn-files', 'brackhorn-calculator', 'brackhorn-terminal')]
+time.sleep(4)
+click(352, 778); time.sleep(0.6); see('windows')
+ask(keys='Right'); ask(keys='Enter'); see('windows-chosen')
+ask(keys='super+Tab'); see('windows-again'); ask(keys='Escape')
+for p in more: p.terminate()

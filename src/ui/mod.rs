@@ -100,6 +100,8 @@ pub enum Hit {
     VolumeBackdrop,
     /// On the panel that's open (`flyouts`), which knows what's where on it.
     Fly,
+    /// Among all the windows shown at once (`overview`).
+    Overview,
 }
 
 /// What a context menu entry does.
@@ -251,6 +253,8 @@ pub struct Ui {
     titlebar_seams: HashMap<usize, SolidColorBuffer>,
     pub launcher: Launcher,
     pub switcher: Option<Switcher>,
+    /// Every window is shown at once (`overview`).
+    pub overview: bool,
     pub power_menu: Option<Instant>,
     pub osd: Option<Osd>,
     pub notifications: Vec<Notification>,
@@ -341,6 +345,7 @@ impl Ui {
             titlebar_seams: HashMap::new(),
             launcher: Launcher::default(),
             switcher: None,
+            overview: false,
             power_menu: None,
             osd: None,
             notifications: Vec::new(),

@@ -100,6 +100,7 @@ pub enum Action {
     Settings,
     Lock,
     Fly(crate::flyouts::Fly),
+    Overview,
 }
 
 /// What lies under the pointer.
@@ -250,6 +251,10 @@ impl Brackhorn {
             let emergency = key_state == KeyState::Pressed
                 && ((mods.ctrl && mods.alt && raw_sym == Keysym::BackSpace) || vt_for(sym).is_some());
             if !emergency && state.screenshot_key(raw, raw_sym, key_state) {
+                return FilterResult::Intercept(None);
+            }
+            if !emergency && state.overview_key(sym, !mods.ctrl && !mods.alt && !mods.logo, key_state == KeyState::Pressed) {
+                state.suppressed_keys.push(raw);
                 return FilterResult::Intercept(None);
             }
             if !emergency && state.fly_key(sym, !mods.ctrl && !mods.alt && !mods.logo, key_state == KeyState::Pressed) {
@@ -442,6 +447,7 @@ impl Brackhorn {
             Action::Spawn(cmd) => crate::session::spawn(&cmd),
             Action::ToggleLauncher => {
                 self.fly_close();
+                self.overview_close();
                 if self.ui.launcher.is_open() {
                     self.ui.launcher.close();
                 } else {
@@ -555,6 +561,7 @@ impl Brackhorn {
                 self.show_volume_osd();
             }
             Action::Fly(what) => self.fly_toggle(what),
+            Action::Overview => self.overview_toggle(),
             Action::StopRecording => self.stop_recording(),
             Action::Screenshot => {
                 let output = self.output_under(self.pointer.current_location());
@@ -815,6 +822,7 @@ impl Brackhorn {
         if let Some(hit) = self.ui.hit_test(out_geo, pos, &info) {
             return Under::Ui(hit);
         }
+        if self.overview_on() { return Under::Ui(Hit::Overview); }
         if let Some((s, loc)) = self.layer_surface_under(&output, &[Layer::Overlay], pos) {
             return Under::Surface(PointerFocusTarget::WlSurface(s), loc);
         }
@@ -1017,6 +1025,7 @@ impl Brackhorn {
         if self.screenshot_motion(selection_pos, event.time()) { return; }
         self.ai_person_moved(selection_pos);
         self.fly_moved(selection_pos);
+        self.overview_moved(selection_pos);
 
         let under = self.focus_under(pos);
         let mut locked = false;
@@ -1108,6 +1117,7 @@ impl Brackhorn {
         if self.screenshot_motion(pos, event.time()) { return; }
         self.ai_person_moved(pos);
         self.fly_moved(pos);
+        self.overview_moved(pos);
         let serial = SERIAL_COUNTER.next_serial();
         let under = self.focus_under(pos);
         let pointer = self.pointer.clone();
@@ -1190,11 +1200,12 @@ impl Brackhorn {
             }
         }
 
-        if state == ButtonState::Released { self.fly_released(); }
+        if state == ButtonState::Released { self.fly_released(); self.overview_released(); }
         if state == ButtonState::Pressed && !pointer.is_grabbed() && !self.locked {
             let under = self.under(pos);
             // A press anywhere else closes the panel that's open; on what opened it, that does.
             if self.fly_open() && !matches!(under, Under::Ui(Hit::Fly | Hit::Clock | Hit::Volume)) { self.fly_close(); }
+            if self.overview_on() && !matches!(under, Under::Ui(Hit::Overview | Hit::TaskView)) { self.overview_close(); }
             match under {
                 Under::Ui(hit) => {
                     self.ui_click(hit, button);
@@ -1407,18 +1418,8 @@ impl Brackhorn {
                 }
             }
             Hit::LauncherButton | Hit::Search => self.do_action(Action::ToggleLauncher),
-            Hit::TaskView => {
-                if self.ui.switcher.is_some() {
-                    self.ui.switcher = None;
-                } else {
-                    let windows = self.window_list();
-                    if !windows.is_empty() {
-                        self.ui.close_all();
-                        self.ui.switcher = Some(Switcher { windows, index: 0 });
-                    }
-                }
-                self.ui.mark_dirty();
-            }
+            Hit::TaskView => self.overview_toggle(),
+            Hit::Overview => self.overview_pressed(),
             Hit::Workspace(i) => {
                 self.ui.close_all();
                 self.switch_workspace(i);
@@ -1830,9 +1831,6 @@ fn always(mods: &ModifiersState, raw: Keysym) -> Option<Action> {
     // Nested inside another desktop, that desktop eats Alt+Tab; use Shift+Tab instead.
     if !crate::session::is_session() && mods.shift && !mods.alt && !mods.ctrl && !mods.logo && raw == K::Tab {
         return Some(Action::SwitcherNext);
-    }
-    if mods.logo && raw == K::Tab {
-        return Some(if mods.shift { Action::SwitcherPrev } else { Action::SwitcherNext });
     }
     if mods.logo && let Some(i) = digit(raw) {
         return Some(if mods.shift { Action::MoveToWorkspace(i) } else { Action::Workspace(i) });

@@ -389,7 +389,7 @@ impl Ui {
             (size, self.edge, (scale * 1000.0) as i64, &self.taskbar_pins),
             (tasks, &self.clock_text, self.battery, format!("{:?}", self.hover)),
             (self.launcher.is_open(), &self.launcher.query),
-            (self.volume.map(|(v, m)| ((v * 100.0) as i32, m)), self.switcher.is_some()),
+            (self.volume.map(|(v, m)| ((v * 100.0) as i32, m)), self.switcher.is_some() || self.overview),
             (self.network, self.tray_generation),
         ))
     }
@@ -580,7 +580,7 @@ impl Ui {
                     }
                 }
                 Hit::TaskView => {
-                    if hovered(hit) || self.switcher.is_some() {
+                    if hovered(hit) || self.switcher.is_some() || self.overview {
                         c.rounded_rect(x, y, w, h, 0.0, hover_bg);
                     }
                     c.symbol(Symbol::TaskView, x + w / 2.0, cy, 20.0, p.on_surface);

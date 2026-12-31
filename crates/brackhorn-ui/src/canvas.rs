@@ -28,7 +28,11 @@ struct Placed {
     face: u16,
     id: GlyphId,
     x: f32,
+    ch: char,
 }
+
+/// The face number of what's drawn as a picture from the colour font.
+const EMOJI: u16 = u16::MAX - 1;
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash)]
 struct GlyphKey {
@@ -68,6 +72,9 @@ impl Fonts {
         if invisible(ch) {
             return (u16::MAX, GlyphId(0));
         }
+        if ch >= '\u{1F000}' && emoji_picture(ch).is_some() {
+            return (EMOJI, GlyphId(0));
+        }
         let mut map = self.fallbacks.lock().unwrap();
         *map.entry(ch).or_insert_with(|| fallback_for(ch)).get_or_insert((0, GlyphId(0)))
     }
@@ -89,9 +96,20 @@ impl Fonts {
         let mut out = Vec::with_capacity(text.len());
         let mut caret = 0.0;
         let mut prev: Option<(u16, GlyphId)> = None;
-        for ch in text.chars() {
-            let (face, id) = self.resolve(medium, ch);
+        let mut chars = text.chars().peekable();
+        while let Some(ch) = chars.next() {
+            let (mut face, id) = self.resolve(medium, ch);
             if face == u16::MAX {
+                continue;
+            }
+            // (an old sign with the mark that asks for its picture)
+            if chars.peek() == Some(&'\u{FE0F}') && !ch.is_ascii() && emoji_picture(ch).is_some() {
+                face = EMOJI;
+            }
+            if face == EMOJI {
+                out.push(Placed { face, id, x: caret, ch });
+                caret += crate::glyph::em_size(self.primary(medium), px) * 1.25;
+                prev = None;
                 continue;
             }
             let fpx = self.face_px(medium, face, px);
@@ -110,7 +128,7 @@ impl Fonts {
                 }
                 advance = scaled.h_advance(id);
             }
-            out.push(Placed { face, id, x: caret });
+            out.push(Placed { face, id, x: caret, ch });
             caret += advance;
             prev = Some((face, id));
         }
@@ -776,8 +794,13 @@ impl Canvas {
         let src = [color.r * ca * 255.0, color.g * ca * 255.0, color.b * ca * 255.0, ca * 255.0];
         let data = self.pixmap.data_mut();
         let (glyphs, _) = fonts.layout(text, px, medium);
+        let mut pictures = Vec::new();
         for placed in glyphs {
             let caret = start_x + placed.x;
+            if placed.face == EMOJI {
+                pictures.push((placed.ch, caret));
+                continue;
+            }
             let pen = caret.floor();
             let subpx = ((caret - pen) * 4.0).round().min(3.0) as u8;
             let fpx = fonts.face_px(medium, placed.face, px);
@@ -809,6 +832,14 @@ impl Canvas {
                     }
                 }
             }
+        }
+        let em = crate::glyph::em_size(font, px);
+        for (ch, caret) in pictures {
+            let Some(p) = emoji_picture(ch) else { continue };
+            let (w, h) = (em * 1.18, em * 1.18 * p.height() as f32 / p.width() as f32);
+            let at = (caret + em * 0.035, y * self.scale - h / 2.0);
+            let k = self.scale;
+            self.image_cover(&p, at.0 / k, at.1 / k, w / k, h / k, 0.0);
         }
         width_logical
     }

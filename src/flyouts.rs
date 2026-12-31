@@ -281,7 +281,7 @@ impl Pen<'_> {
         w
     }
     fn slider(&mut self, x: f32, y: f32, w: f32, at: f32, on: bool) {
-        let col = if on { self.p.primary } else { self.p.on_surface.with_alpha(0.45) };
+        let col = if on { self.p.primary } else { self.p.surface.layer(self.p.on_surface, 0.45) };
         self.c.rounded_rect(x, y - 3.0, w, 6.0, 3.0, self.p.on_surface.with_alpha(0.2));
         let at = at.clamp(0.0, 1.0);
         self.c.rounded_rect(x, y - 3.0, (w * at).max(6.0), 6.0, 3.0, col);
@@ -669,7 +669,7 @@ impl Brackhorn {
             d.spot((12.0, y - 20.0, 40.0, 40.0), mute);
         };
         let (v, m) = self.ui.volume.unwrap_or((0.0, true));
-        row(&mut d, y + 25.0, "Everything", v, m, Spot::Volume, Spot::Mute, None, Symbol::Volume);
+        row(&mut d, y + 25.0, if self.ui.volume.is_some() { "Everything" } else { "No speakers" }, v, m, Spot::Volume, Spot::Mute, None, Symbol::Volume);
         y += 50.0;
         d.c.rounded_rect(16.0, y + 5.0, w - 32.0, 1.0, 0.0, p.outline_variant);
         y += 13.0;

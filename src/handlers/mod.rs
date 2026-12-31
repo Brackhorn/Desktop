@@ -310,6 +310,8 @@ impl SessionLockHandler for Brackhorn {
     fn lock(&mut self, confirmation: SessionLocker) {
         self.locked = true;
         self.ui.close_all();
+        self.fly_close();
+        self.overview_close();
         self.super_tap = false;
         let keyboard = self.keyboard.clone();
         // A live Xwayland grab ignores set_focus, including lockscreen focus.

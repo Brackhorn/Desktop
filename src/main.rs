@@ -20,6 +20,7 @@ mod handlers;
 mod hdr;
 mod input;
 mod lock;
+mod overview;
 mod keyboard_test;
 mod layout_test;
 mod polkit_agent;

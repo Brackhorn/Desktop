@@ -38,6 +38,7 @@ smithay::backend::renderer::element::render_elements! {
     Texture=TextureRenderElement<GlesTexture>,
     Color=ColorElement,
     Anim=crate::anim::AnimElement,
+    Small=crate::overview::Small,
 }
 
 #[path = "wallpaper_worker.rs"]
@@ -240,6 +241,7 @@ pub fn output_elements_for_capture(state: &mut Brackhorn, output: &Output) -> Sc
 
 fn output_elements_inner(state: &mut Brackhorn, output: &Output, capture: bool) -> SceneResult {
     let fly = state.fly_elements(output);
+    let overview = state.overview_at();
     let mut out: Vec<BrackhornElement> = Vec::new();
     let mut animating = false;
     let Some(output_geo) = state.workspaces[state.active_ws].output_geometry(output) else {
@@ -388,7 +390,7 @@ fn output_elements_inner(state: &mut Brackhorn, output: &Output, capture: bool) 
             .elements()
             .rev()
             .find(|w| (!hide_tool || !crate::screenshot::is_tool(w)) && space.outputs_for_element(w).contains(output))
-            .filter(|w| wstate(w).mode.get() == WindowMode::Fullscreen)
+            .filter(|w| overview.is_none() && wstate(w).mode.get() == WindowMode::Fullscreen)
             .cloned()
     };
 
@@ -418,6 +420,12 @@ fn output_elements_inner(state: &mut Brackhorn, output: &Output, capture: bool) 
     layer_elements(renderer, output, Layer::Top, scale, &mut out);
     out.extend(state.ui.bar_element(renderer, &output_name, output_geo, scale.x, &info));
     state.ui.launcher_elements(renderer, &output_name, output_geo, scale.x, &mut out);
+
+    if let Some(t) = overview {
+        state.overview_elements(output, t, hdr, &mut out);
+        push_wallpaper(state, output, &mut out);
+        return SceneResult { elements: out, animating: state.overview_moving() | crate::ui::take_anim_running() };
+    }
 
     // Windows animating out sit above the remaining windows.
     state.ghosts.retain(|g| !g.done());
