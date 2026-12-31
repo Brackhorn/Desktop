@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 use crate::page::{Block, Control, Did, Kind, Row, row};
 
 const PANEL: &str = "/usr/share/nimbus/desktop/shell/hearth-pc-panel";
-pub const PAGES: [&str; 9] = ["system", "sound", "network", "bluetooth", "printers", "apps", "accounts", "time", "ai"];
+pub const PAGES: [&str; 11] = ["system", "sound", "network", "bluetooth", "printers", "apps", "accounts", "time", "access", "privacy", "ai"];
 
 #[derive(Default)]
 pub struct Panel {
