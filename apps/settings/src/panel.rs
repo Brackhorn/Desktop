@@ -15,6 +15,7 @@ pub struct Panel {
     pub page: String,
     line: Option<(Child, ChildStdin)>,
     blocks: Option<Vec<Block>>,
+    meters: std::collections::HashMap<String, f32>,
     /// Which of the ones started is the one that's listened to.
     pub number: u64,
 }
@@ -55,13 +56,14 @@ pub fn blocks(v: &Value) -> Vec<Block> {
     }).collect()
 }
 
-pub enum Said { Page, Say(String), Dialog(Value), Pick(Value), Run(Vec<String>), Before(String), Nothing }
+pub enum Said { Page, Meter, Say(String), Dialog(Value), Pick(Value), Run(Vec<String>), Before(String), Nothing }
 
 impl Panel {
     /// Starts the page's program. `tell` hears each line it says, and None when it has gone.
     pub fn open(&mut self, page: &str, tell: impl Fn(u64, Option<Value>) -> bool + Send + 'static) {
         self.close();
         (self.page, self.blocks) = (page.into(), None);
+        self.meters.clear();
         self.number += 1;
         let number = self.number;
         let started = Command::new("python3").arg(PANEL).arg(page).stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn();
@@ -103,7 +105,20 @@ impl Panel {
     pub fn heard(&mut self, said: Option<Value>) -> Said {
         let Some(v) = said else { if self.line.is_some() { self.gone(); } return Said::Page };
         match v["is"].as_str().unwrap_or("") {
-            "page" => { self.blocks = Some(blocks(&v["blocks"])); Said::Page }
+            "page" => { 
+                self.blocks = Some(blocks(&v["blocks"]));
+                // (a page says its meters at nothing: they stay where they were until the next one)
+                let meters = std::mem::take(&mut self.meters);
+                self.each(|c| if let (Kind::Meter(at), Some(now)) = (&mut c.kind, meters.get(&c.id)) { *at = *now; });
+                self.meters = meters;
+                Said::Page
+            }
+            "meter" => {
+                let (id, now) = (s(&v, "id"), v["at"].as_f64().unwrap_or(0.0).clamp(0.0, 1.0) as f32);
+                self.each(|c| if c.id == id && let Kind::Meter(at) = &mut c.kind { *at = now; });
+                self.meters.insert(id, now);
+                Said::Meter
+            }
             "say" => Said::Say(s(&v, "text")),
             "dialog" => Said::Dialog(v),
             "pick" => Said::Pick(v),
@@ -132,14 +147,22 @@ impl Panel {
     /// A slider follows the hand; what the system made of it comes a moment later.
     fn show_at_once(&mut self, id: &str, did: &Did) {
         let Did::Slid(v, _) = did else { return };
+        self.each(|c| if c.id == id && let Kind::Slider { at, .. } = &mut c.kind { *at = *v; });
+    }
+
+    fn each(&mut self, mut what: impl FnMut(&mut Control)) {
         for b in self.blocks.iter_mut().flatten() {
             let Block::Card(rows) = b else { continue };
-            for c in rows.iter_mut().flat_map(|r| &mut r.controls) { if c.id == id && let Kind::Slider { at, .. } = &mut c.kind { *at = *v; } }
+            for c in rows.iter_mut().flat_map(|r| &mut r.controls) { what(c); }
         }
     }
 
     #[cfg(test)]
-    pub fn example(page: &str, said: &Value) -> Panel { Panel { page: page.into(), blocks: Some(blocks(said)), ..Panel::default() } }
+    pub fn example(page: &str, said: &Value) -> Panel {
+        let mut p = Panel::default();
+        (p.page, p.blocks) = (page.into(), Some(blocks(said)));
+        p
+    }
 }
 
 impl Drop for Panel { fn drop(&mut self) { self.close(); } }
@@ -164,5 +187,12 @@ mod tests {
         p.did("volume", &Did::Slid(0.3, false));
         let Block::Card(rows) = &p.blocks()[1] else { panic!() };
         assert_eq!(rows[0].controls[0].kind, Kind::Slider { at: 0.3, says: "62".into() });
+        // The microphone's bar moves by itself, and a new page doesn't make it jump to nothing.
+        let page = json!({ "is": "page", "blocks": [{ "card": [{ "title": "Say something", "controls": [{ "id": "hears", "kind": "meter", "at": 0 }] }] }] });
+        p.heard(Some(page.clone()));
+        assert!(matches!(p.heard(Some(json!({ "is": "meter", "id": "hears", "at": 0.5 }))), Said::Meter));
+        p.heard(Some(page));
+        let Block::Card(rows) = &p.blocks()[0] else { panic!() };
+        assert_eq!(rows[0].controls[0].kind, Kind::Meter(0.5));
     }
 }

@@ -165,12 +165,26 @@ pub struct Comfort {
     pub night_light: bool,
     /// The screens go off after this long without anybody; 0 is never.
     pub screen_off_minutes: u32,
+    /// The PC goes to sleep after this long without anybody; 0 is never.
+    pub sleep_minutes: u32,
+    /// What a tap on the PC's power button does.
+    pub power_button: PowerButton,
 }
 
 impl Default for Comfort {
     fn default() -> Self {
-        Self { night_light: false, screen_off_minutes: 15 }
+        Self { night_light: false, screen_off_minutes: 15, sleep_minutes: 0, power_button: PowerButton::Sleep }
     }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum PowerButton {
+    #[default]
+    Sleep,
+    Off,
+    Ask,
+    Nothing,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]

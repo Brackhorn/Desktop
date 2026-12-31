@@ -18,11 +18,13 @@ const EASE: f64 = 40.0;
 
 pub struct Comfort {
     pub used: Instant,
+    /// When it last came back from sleep that nobody asked for.
+    pub woke: Instant,
     pub off: bool,
 }
 
 impl Default for Comfort {
-    fn default() -> Self { Comfort { used: Instant::now(), off: false } }
+    fn default() -> Self { Comfort { used: Instant::now(), woke: Instant::now(), off: false } }
 }
 
 pub fn install(state: &mut Brackhorn) {
@@ -128,15 +130,31 @@ impl Brackhorn {
     /// Turns the screens off when it's time. How long until it's worth looking again.
     fn tend_screens_off(&mut self) -> Duration {
         let after = Duration::from_secs(self.config.comfort.screen_off_minutes as u64 * 60);
-        if after.is_zero() || self.comfort.off { return Duration::from_secs(60); }
+        let sleepy = self.tend_sleep();
+        if after.is_zero() || self.comfort.off { return sleepy; }
         let left = after.saturating_sub(self.comfort.used.elapsed());
-        if !left.is_zero() { return left.clamp(Duration::from_secs(1), Duration::from_secs(60)); }
-        if self.kept_on() { return Duration::from_secs(30); }
+        if !left.is_zero() { return left.clamp(Duration::from_secs(1), sleepy); }
+        if self.kept_on() { return Duration::from_secs(30).min(sleepy); }
         if self.backend.screens_off() {
             info!("nobody here for {} minutes: the screens are off", self.config.comfort.screen_off_minutes);
             self.comfort.off = true;
         }
-        Duration::from_secs(60)
+        sleepy
+    }
+
+    /// Sends the PC to sleep when it's time. How long until it's worth looking again.
+    fn tend_sleep(&mut self) -> Duration {
+        let minute = Duration::from_secs(60);
+        let after = minute * self.config.comfort.sleep_minutes;
+        if after.is_zero() || !crate::session::is_session() || crate::session::is_greeter() { return minute; }
+        let left = after.saturating_sub(self.comfort.used.elapsed().min(self.comfort.woke.elapsed()));
+        if !left.is_zero() { return left.clamp(Duration::from_secs(1), minute); }
+        if self.kept_on() || kept_awake() { return minute; }
+        info!("nobody here for {} minutes: the PC goes to sleep", self.config.comfort.sleep_minutes);
+        // (counted from now again, so it isn't sent back to sleep the moment it wakes)
+        self.comfort.woke = Instant::now();
+        self.go_to_sleep();
+        minute
     }
 
     /// Somebody touched something.
@@ -151,6 +169,21 @@ impl Brackhorn {
         }
     }
 }
+
+/// Whether a program asked for the PC to stay awake (a download, a backup, a film).
+fn kept_awake() -> bool {
+    let ask = || -> zbus::Result<String> {
+        let c = zbus::blocking::connection::Builder::system()?.method_timeout(Duration::from_secs(2)).build()?;
+        zbus::blocking::Proxy::new(&c, "org.freedesktop.login1", "/org/freedesktop/login1", "org.freedesktop.login1.Manager")?.get_property("BlockInhibited")
+    };
+    match ask() {
+        Ok(what) => keeps_awake(&what),
+        // (who can't be asked might be busy: awake is the safe side)
+        Err(err) => { tracing::warn!("logind didn't say whether something keeps the PC awake: {err}"); true }
+    }
+}
+
+fn keeps_awake(what: &str) -> bool { what.split(':').any(|w| w == "sleep" || w == "idle") }
 
 #[cfg(test)]
 mod tests {
@@ -180,6 +213,13 @@ mod tests {
         assert_eq!(darkness((70.0, 25.0), 355, 600.0), 1.0);
         assert_eq!(darkness((70.0, 25.0), 172, 0.0), 0.0);
         assert_eq!((by_the_clock(780.0), by_the_clock(60.0), by_the_clock(1190.0)), (0.0, 1.0, 1.0));
+    }
+
+    #[test]
+    fn holding_the_power_button_is_not_keeping_it_awake() {
+        assert!(!keeps_awake("handle-power-key:handle-suspend-key"));
+        assert!(!keeps_awake(""));
+        assert!(keeps_awake("handle-power-key:idle") && keeps_awake("sleep"));
     }
 
     #[test]

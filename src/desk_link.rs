@@ -112,6 +112,7 @@ impl Brackhorn {
         let mut view = self.personal_view();
         let desk = json!({
             "screens": screens, "night_light": self.config.comfort.night_light, "screen_off": self.config.comfort.screen_off_minutes,
+            "sleep_after": self.config.comfort.sleep_minutes, "power_button": self.config.comfort.power_button,
             "keys_for": self.desk_link.keys_for.as_ref().filter(|_| self.desk_link.wants_keys()).map(|k| &k.0), "keys_said": self.desk_link.keys_said,
             "trial": self.desk_link.trial.as_ref().map(|t| json!({ "screen": t.screen, "number": t.number, "seconds": t.until.saturating_duration_since(Instant::now()).as_secs_f64().ceil() })),
         });
@@ -186,6 +187,8 @@ impl Brackhorn {
             }
             "night-light" => { self.config.comfort.night_light = on()?; self.config.save(); self.tend_night_light(); }
             "screen-off" => { self.config.comfort.screen_off_minutes = number()?.clamp(0.0, 600.0) as u32; self.config.save(); }
+            "sleep-after" => { self.config.comfort.sleep_minutes = number()?.clamp(0.0, 1440.0) as u32; self.config.save(); }
+            "power-button" => { self.config.comfort.power_button = serde_json::from_value(value.clone()).map_err(|_| "There's no such choice.")?; self.config.save(); }
             "positions" => {
                 let places: Vec<(String, i32, i32)> = value.as_array().ok_or("Those aren't places.")?.iter()
                     .filter_map(|p| Some((p[0].as_str()?.to_string(), p[1].as_f64()?.round() as i32, p[2].as_f64()?.round() as i32))).collect();

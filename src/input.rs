@@ -71,6 +71,7 @@ const BTN_MIDDLE: u32 = 0x112;
 #[derive(Debug, Clone)]
 pub enum Action {
     Quit,
+    PowerButton,
     VtSwitch(i32),
     Spawn(String),
     ToggleLauncher,
@@ -284,6 +285,11 @@ impl Brackhorn {
                         state.suppressed_keys.push(raw);
                         return FilterResult::Intercept(Some(Action::VtSwitch(vt)));
                     }
+                    // The PC's own power button works in games, over open menus and on the lock screen too.
+                    if raw_sym == Keysym::XF86_PowerOff && state.greeter.is_none() {
+                        state.suppressed_keys.push(raw);
+                        return FilterResult::Intercept(Some(Action::PowerButton));
+                    }
                     if state.auth.is_some() {
                         state.suppressed_keys.push(raw);
                         match raw_sym {
@@ -421,6 +427,13 @@ impl Brackhorn {
             }
             Action::VtSwitch(vt) => self.backend.change_vt(vt),
             Action::Lock => self.lock_screen(),
+            Action::PowerButton => match self.config.comfort.power_button {
+                crate::config::PowerButton::Sleep => self.go_to_sleep(),
+                crate::config::PowerButton::Off => crate::session::spawn("systemctl poweroff"),
+                crate::config::PowerButton::Ask if self.locked => self.go_to_sleep(),
+                crate::config::PowerButton::Ask => self.toggle_power_menu(),
+                crate::config::PowerButton::Nothing => {}
+            },
             Action::Spawn(cmd) => crate::session::spawn(&cmd),
             Action::ToggleLauncher => {
                 if self.ui.launcher.is_open() {
@@ -741,6 +754,11 @@ impl Brackhorn {
         crate::session::spawn(&cmd);
     }
 
+    pub fn go_to_sleep(&mut self) {
+        self.lock_screen();
+        crate::session::spawn("systemctl suspend");
+    }
+
     fn power_action(&mut self, action: PowerAction) {
         self.ui.power_menu = None;
         self.ui.mark_dirty();
@@ -756,8 +774,7 @@ impl Brackhorn {
                 self.lock_screen();
             }
             PowerAction::Suspend => {
-                self.lock_screen();
-                systemctl("suspend");
+                self.go_to_sleep();
             }
             PowerAction::Logout => self.loop_signal.stop(),
             PowerAction::Reboot => systemctl("reboot"),
@@ -1774,6 +1791,7 @@ fn always(mods: &ModifiersState, raw: Keysym) -> Option<Action> {
             .then(|| (r - K::_1.raw()) as usize)
     };
     match raw {
+        K::XF86_PowerOff => return Some(Action::PowerButton),
         K::XF86_AudioRaiseVolume => return Some(Action::Volume(5)),
         K::XF86_AudioLowerVolume => return Some(Action::Volume(-5)),
         K::XF86_AudioMute => return Some(Action::Mute),

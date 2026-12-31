@@ -32,7 +32,7 @@ enum Hot { Search, Side(usize), Control(usize), Item(usize), Screen(usize), Keep
 struct Open { id: String, rect: Rect, names: Vec<String>, at: Option<usize>, hot: usize, top: usize }
 
 /// A question a page has: a name or a password to type, or just yes or no.
-struct Dialog { id: String, title: String, text: String, ok: String, field: Option<Editor>, secret: bool, hint: String }
+struct Dialog { id: String, title: String, text: String, ok: String, field: Option<Editor>, secret: bool, hint: String, only: bool }
 
 struct Settings {
     palette: AppPalette,
@@ -182,7 +182,7 @@ impl Settings {
     fn at(&self, x: f32, y: f32, w: f32, h: f32) -> Option<Hot> {
         if let Some(d) = &self.dialog {
             let (_, field, no, yes) = self.dialog_rects(d, w, h);
-            return if yes.has(x, y) { Some(Hot::Yes) } else if no.has(x, y) { Some(Hot::No) } else if d.field.is_some() && field.has(x, y) { Some(Hot::Field) } else { None };
+            return if yes.has(x, y) { Some(Hot::Yes) } else if !d.only && no.has(x, y) { Some(Hot::No) } else if d.field.is_some() && field.has(x, y) { Some(Hot::Field) } else { None };
         }
         if self.trial.is_some() {
             let (_, back, keep) = Self::keep_rects(w, h);
@@ -231,11 +231,12 @@ impl Settings {
         use panel::Said;
         let w = |v: &Value, k: &str| v[k].as_str().unwrap_or("").to_string();
         let opened = match self.panel.heard(said) {
+            Said::Meter => Ok(()),
             Said::Page => { self.hold(ctx.width, ctx.height); Ok(()) }
             Said::Say(why) => { self.say(why, ctx); Ok(()) }
             Said::Dialog(v) => {
                 let field = v["field"].is_object().then(|| Editor::at_end(w(&v["field"], "value")));
-                self.dialog = Some(Dialog { id: w(&v, "id"), title: w(&v, "title"), text: w(&v, "text"), ok: w(&v, "ok"), secret: v["field"]["secret"] == true, hint: w(&v["field"], "hint"), field });
+                self.dialog = Some(Dialog { id: w(&v, "id"), title: w(&v, "title"), text: w(&v, "text"), ok: w(&v, "ok"), secret: v["field"]["secret"] == true, hint: w(&v["field"], "hint"), only: v["only"] == true, field });
                 self.list = None;
                 Ok(())
             }
@@ -287,7 +288,7 @@ impl Settings {
 
     fn dialog_rects(&self, d: &Dialog, w: f32, h: f32) -> (Rect, Rect, Rect, Rect) {
         let bw = (w - 32.0).min(460.0);
-        let lines = page::wrap(&self.fonts, &d.text, 14.0, bw - 48.0).len() as f32;
+        let lines = self.dialog_lines(d, bw).len() as f32;
         let above = 64.0 + lines * 20.0;
         let bh = above + if d.field.is_some() { 56.0 } else { 0.0 } + 20.0 + BUTTON_H + 22.0;
         let b = Rect { x: (w - bw) / 2.0, y: ((h - bh) / 2.0).max(8.0), w: bw, h: bh };
@@ -295,6 +296,8 @@ impl Settings {
         let y = b.y + bh - 22.0 - BUTTON_H;
         (b, Rect { x: b.x + 24.0, y: b.y + above + 8.0, w: bw - 48.0, h: 40.0 }, Rect { x: b.x + 24.0, y, w: half, h: BUTTON_H }, Rect { x: b.x + 34.0 + half, y, w: half, h: BUTTON_H })
     }
+
+    fn dialog_lines(&self, d: &Dialog, w: f32) -> Vec<String> { d.text.lines().flat_map(|l| page::wrap(&self.fonts, l, 14.0, w - 48.0)).collect() }
 
     fn draw_dialog(&self, c: &mut Canvas, look: &Look, w: f32, h: f32) {
         let Some(d) = &self.dialog else { return };
@@ -304,12 +307,13 @@ impl Settings {
         c.rounded_rect(b.x, b.y, b.w, b.h, 14.0, look.card);
         c.rounded_rect_outline(b.x, b.y, b.w, b.h, 14.0, 1.0, look.line);
         c.text(f, &Canvas::ellipsize(f, &d.title, 19.0, Weight::Medium, b.w - 48.0), b.x + 24.0, b.y + 36.0, 19.0, Weight::Medium, Align::Start, look.text);
-        for (i, l) in page::wrap(f, &d.text, 14.0, b.w - 48.0).iter().enumerate() { c.text(f, l, b.x + 24.0, b.y + 68.0 + i as f32 * 20.0, 14.0, Weight::Regular, Align::Start, look.soft); }
+        for (i, l) in self.dialog_lines(d, b.w).iter().enumerate() { c.text(f, l, b.x + 24.0, b.y + 68.0 + i as f32 * 20.0, 14.0, Weight::Regular, Align::Start, look.soft); }
         if let Some(e) = &d.field {
             if d.secret { Editor::at_end("•".repeat(e.text.chars().count())).draw_at(c, f, &self.palette, field.x, field.y, field.w); } else { e.draw_at(c, f, &self.palette, field.x, field.y, field.w); }
             if e.text.is_empty() { c.text(f, &d.hint, field.x + 18.0, field.y + 19.0, 14.0, Weight::Regular, Align::Start, look.soft); }
         }
         for (r, t, main, hot) in [(no, "Cancel", false, Hot::No), (yes, d.ok.as_str(), true, Hot::Yes)] {
+            if d.only && hot == Hot::No { continue; }
             let (bg, fg) = if main { (look.accent, look.on_accent) } else { (look.button, look.text) };
             c.rounded_rect(r.x, r.y, r.w, r.h, r.h / 2.0, if self.hot == Some(hot) { bg.layer(fg, 0.1) } else { bg });
             c.text(f, t, r.x + r.w / 2.0, r.y + r.h / 2.0, 14.0, Weight::Medium, Align::Center, fg);
@@ -931,15 +935,15 @@ mod tests {
         shot(&s, "input", 1240.0, 930.0, 1.5);
         s.input.shortcuts = true;
         shot(&s, "input-shortcuts", 1240.0, 700.0, 1.0);
-        // The pages hearth-pc-panel makes, from what it says about a made-up PC (its own test writes them).
-        for id in panel::PAGES {
-            let Some(said) = std::env::var_os("BRACKHORN_PANEL_PAGES").and_then(|d| std::fs::read_to_string(std::path::Path::new(&d).join(format!("{id}.json"))).ok()) else { continue };
+        // The pages hearth-pc-panel makes, from what it says about a made-up PC (written by its own test).
+        for (id, said) in [("system", include_str!("example/system.json")), ("sound", include_str!("example/sound.json")), ("network", include_str!("example/network.json")), ("bluetooth", include_str!("example/bluetooth.json"))] {
             let mut s = with(id);
-            s.panel = panel::Panel::example(id, &serde_json::from_str::<Value>(&said).unwrap()["blocks"]);
+            s.panel = panel::Panel::example(id, &serde_json::from_str::<Value>(said).unwrap()["blocks"]);
+            s.panel.heard(Some(json!({ "is": "meter", "id": "hears", "at": 0.625 })));
             shot(&s, id, 1240.0, 930.0, 1.5);
         }
         let mut s = with("system");
-        s.dialog = Some(Dialog { id: "x".into(), title: "Join Home 5G".into(), text: "Type its password. It's on the router, or ask whoever set it up.".into(), ok: "Join".into(), field: Some(Editor::at_end("secret12".into())), secret: true, hint: "Password".into() });
+        s.dialog = Some(Dialog { id: "x".into(), title: "Join Home 5G".into(), text: "Type its password. It's on the router, or ask whoever set it up.".into(), ok: "Join".into(), field: Some(Editor::at_end("secret12".into())), secret: true, hint: "Password".into(), only: false });
         shot(&s, "dialog", 1240.0, 700.0, 1.0);
     }
 
