@@ -1,7 +1,7 @@
 //! What's drawn over the text: the right-click menu and the find box.
 
-use brackhorn_app::{Align, AppPalette, Canvas, Editor, Fonts, Weight};
-use brackhorn_ui::{Color, canvas::Symbol};
+use brackhorn_app::{Align, AppPalette, Canvas, Editor, Fonts, Weight, find::{self, FindHit}};
+use brackhorn_ui::Color;
 
 use crate::layout::Rect;
 
@@ -71,60 +71,18 @@ impl Menu {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum FindHit { Text, Up, Down, Close }
-
 /// The find box is at the top right.
 pub fn find_place(room: f32) -> Rect {
     let w = 330.0_f32.min(room - 16.0);
     Rect { x: room - w - if room > 380.0 { 18.0 } else { 8.0 }, y: 14.0, w, h: 36.0 }
 }
 
-pub fn find_hit(place: Rect, x: f32, y: f32) -> Option<FindHit> {
-    if !place.contains(x, y) { return None; }
-    Some(match place.x + place.w - x {
-        d if d < 31.0 => FindHit::Close,
-        d if d < 53.0 => FindHit::Down,
-        d if d < 76.0 => FindHit::Up,
-        _ => FindHit::Text,
-    })
-}
-
-pub fn count(what: &str, at: usize, all: usize) -> String {
-    match (what.is_empty(), all) {
-        (true, _) => String::new(),
-        (_, 0) => "Not found".into(),
-        (_, n) if n >= crate::text::MOST => format!("{} of {n}+", at + 1),
-        (_, n) => format!("{} of {n}", at + 1),
-    }
-}
+pub fn find_hit(place: Rect, x: f32, y: f32) -> Option<FindHit> { find::hit((place.x, place.y, place.w, place.h), x, y) }
 
 /// The box with its words, how many there are, and up, down and close.
 pub fn draw_find(place: Rect, words: &Editor, said: &str, typing: bool, hover: Option<FindHit>, f: &Fonts, p: &AppPalette, scale: f32) -> Canvas {
     let mut c = Canvas::new(place.w + AROUND * 2.0, place.h + AROUND * 2.0, scale);
-    let (x, y, w, h) = (AROUND, AROUND, place.w, place.h);
-    let mid = y + h / 2.0;
-    c.rounded_rect(x, y, w, h, h / 2.0, p.surface_container);
-    if typing { c.rounded_rect_outline(x, y, w, h, h / 2.0, 2.0, p.primary_container); } else { c.rounded_rect_outline(x, y, w, h, h / 2.0, 1.0, p.outline_variant); }
-    c.symbol(Symbol::Search, x + 22.0, mid, 15.0, p.on_surface_variant);
-    for (at, from_end, symbol, size) in [(FindHit::Up, 64.0, Symbol::ArrowUp, 15.0), (FindHit::Down, 42.0, Symbol::ArrowDown, 15.0), (FindHit::Close, 20.0, Symbol::Close, 12.0)] {
-        if hover == Some(at) { c.circle(x + w - from_end, mid, 11.0, p.surface_container_highest); }
-        c.symbol(symbol, x + w - from_end, mid, size, p.on_surface);
-    }
-    c.text(f, said, x + w - 82.0, mid, 13.0, Weight::Regular, Align::End, p.on_surface_variant);
-    let left = x + 40.0;
-    let room = (w - 40.0 - 82.0 - Canvas::text_width(f, said, 13.0, Weight::Regular) - 10.0).max(20.0);
-    let wide = |s: &str| Canvas::text_width(f, s, 14.0, Weight::Regular);
-    let (text, caret) = (&words.text, words.cursor());
-    let mut start = 0;
-    while start < caret && wide(&text[start..caret]) > room - 2.0 { start += text[start..].chars().next().map_or(1, char::len_utf8); }
-    let mut end = text.len();
-    while end > caret && wide(&text[start..end]) > room { end = text[..end].char_indices().next_back().map_or(0, |(i, _)| i); }
-    let chosen = words.selection();
-    let (a, b) = (chosen.start.clamp(start, end), chosen.end.clamp(start, end));
-    if typing && a < b { c.rounded_rect(left + wide(&text[start..a]), mid - 10.0, wide(&text[a..b]), 20.0, 2.0, p.secondary_container); }
-    c.text(f, &text[start..end], left, mid, 14.0, Weight::Regular, Align::Start, p.on_surface);
-    if typing { c.rounded_rect(left + wide(&text[start..caret]), mid - 9.0, 1.5, 18.0, 0.0, p.primary); }
+    find::draw(&mut c, f, p, (AROUND, AROUND, place.w, place.h), words, said, typing, hover);
     c
 }
 
@@ -179,6 +137,5 @@ mod tests {
         assert_eq!(find_hit(r, r.x + r.w - 42.0, 30.0), Some(FindHit::Down));
         assert_eq!(find_hit(r, r.x + r.w - 20.0, 30.0), Some(FindHit::Close));
         assert_eq!(find_hit(r, 10.0, 30.0), None);
-        assert_eq!((count("a", 2, 4), count("a", 0, 0), count("", 0, 0)), ("3 of 4".into(), "Not found".into(), String::new()));
     }
 }

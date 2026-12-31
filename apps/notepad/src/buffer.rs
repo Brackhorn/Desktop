@@ -147,6 +147,9 @@ impl Buffer {
         if end > self.cursor { self.edit(self.cursor..end, "", Kind::Delete); }
     }
 
+    pub fn can_undo(&self) -> bool { !self.undo.is_empty() }
+    pub fn can_redo(&self) -> bool { !self.redo.is_empty() }
+
     pub fn undo(&mut self) -> bool {
         let Some(edit) = self.undo.pop() else { return false };
         self.text.replace_range(edit.at..edit.at + edit.inserted.len(), &edit.removed);

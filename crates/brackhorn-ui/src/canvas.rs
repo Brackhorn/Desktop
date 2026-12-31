@@ -339,8 +339,19 @@ fn fallback_for(ch: char) -> Option<(u16, GlyphId)> {
 
 static INTER_REGULAR: &[u8] = include_bytes!("../../../assets/fonts/Inter-Regular.ttf");
 static INTER_MEDIUM: &[u8] = include_bytes!("../../../assets/fonts/Inter-Medium.ttf");
+static MONO_REGULAR: &[u8] = include_bytes!("../../../assets/fonts/JetBrainsMono-Regular.ttf");
+static MONO_BOLD: &[u8] = include_bytes!("../../../assets/fonts/JetBrainsMono-Bold.ttf");
 
 impl Fonts {
+    /// The one where every letter is as wide, for code. (`Weight::Medium` is its bold)
+    pub fn mono() -> Arc<Fonts> {
+        Arc::new(Fonts::new(
+            FontArc::try_from_slice(MONO_REGULAR).expect("embedded font"),
+            FontArc::try_from_slice(MONO_BOLD).expect("embedded font"),
+            [Hinter::new(MONO_REGULAR, 0), Hinter::new(MONO_BOLD, 0)],
+        ))
+    }
+
     /// Brackhorn ships its own typeface (Inter); a configured font family overrides it.
     pub fn load(preferred: Option<&str>) -> Arc<Fonts> {
         let embedded = || {

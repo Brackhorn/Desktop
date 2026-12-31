@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN" "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<policyconfig>
+  <vendor>Brackhorn</vendor>
+  <action id="com.brackhorn.notepad.save">
+    <description>Save a file that belongs to the system</description>
+    <message>This file belongs to the system. Saving it needs your password. The one from before is kept beside it.</message>
+    <defaults><allow_any>no</allow_any><allow_inactive>no</allow_inactive><allow_active>auth_admin</allow_active></defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/lib/brackhorn/brackhorn-notepad</annotate>
+    <annotate key="org.freedesktop.policykit.exec.argv1">--save-for-the-system</annotate>
+  </action>
+</policyconfig>

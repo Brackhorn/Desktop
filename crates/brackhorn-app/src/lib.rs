@@ -11,6 +11,7 @@ use std::{
 };
 
 mod editor;
+pub mod find;
 mod scale;
 pub mod tabs;
 pub use editor::Editor;
@@ -209,6 +210,8 @@ impl<A: 'static> Ctx<A> {
     }
 }
 
+pub type TabIcon = fn(&mut Canvas, f32, f32, f32, Color);
+
 pub trait App: Sized + 'static {
     fn app_id(&self) -> &'static str;
     fn title(&self) -> String;
@@ -240,6 +243,14 @@ pub trait App: Sized + 'static {
     fn frame(&mut self, _ctx: &mut Ctx<Self>) {}
     /// Called when the desktop's colours change; the window is redrawn afterwards.
     fn palette_changed(&mut self, _palette: AppPalette) {}
+    /// The names of the app's tabs, and which is shown, when it has tabs in its title bar.
+    fn tabs(&self) -> Option<(Vec<String>, usize)> { None }
+    /// What's in front of each tab's name.
+    fn tab_icon(&self) -> Option<TabIcon> { None }
+    /// A tab, its cross or the plus was pressed.
+    fn tab_pressed(&mut self, _hit: tabs::TabHit, _button: u32, _ctx: &mut Ctx<Self>) {}
+    /// The wheel went over the tabs: the one before (-1) or after (1).
+    fn tab_step(&mut self, _by: isize, _ctx: &mut Ctx<Self>) {}
     /// The user asked to close the window. Return false to keep it open, for
     /// example to ask about unsaved work.
     fn close_requested(&mut self, _ctx: &mut Ctx<Self>) -> bool {true}
@@ -268,6 +279,10 @@ struct Host<A: App> {
     viewporter: Option<WpViewporter>,
     picture: Option<PictureLayer>,
     controls_layer: Option<ControlsLayer>,
+    strip: Option<tabs::TitleStrip>,
+    tab_hover: Option<tabs::TabHit>,
+    fonts: Arc<Fonts>,
+    palette: AppPalette,
     /// The compositor dictated our size (maximized, tiled…).
     size_fixed: bool,
     started: bool,
@@ -624,6 +639,12 @@ impl<A: App> Host<A> {
             }
         }
         let surface = self.window.wl_surface();
+        if let (Some(strip), Some((names, on))) = (self.strip.as_mut(), self.app.tabs()) {
+            // (the tabs are above the window and don't count as part of its size)
+            self.window.xdg_surface().set_window_geometry(0, 0, self.width as i32, self.height as i32);
+            let shown = tabs::Tabs { names: &names, on, hover: self.tab_hover, icon: self.app.tab_icon() };
+            strip.draw(&shown, &self.fonts, &self.palette, self.width as f32, self.scale.factor(), self.use_abgr, &self.compositor);
+        }
         self.scale.apply(surface, self.width, self.height);
         surface.damage_buffer(0, 0, pw, ph);
         surface.frame(qh, FrameCallbackData(surface.clone()));
@@ -664,6 +685,12 @@ pub fn run<A: App>(app: A) {
     window.set_app_id(app.app_id());
     window.set_min_size(Some(app.min_size()));
     let scale = SurfaceScale::bind(&globals, window.wl_surface(), &qh);
+    let sub = SubcompositorState::bind(compositor.wl_compositor().clone(), &globals, &qh).ok();
+    let strip = sub.as_ref().filter(|_| app.tabs().is_some()).and_then(|sub| {
+        let (place, surface) = sub.create_subsurface(window.wl_surface().clone(), &qh);
+        let scale = SurfaceScale::bind(&globals, &surface, &qh);
+        Some(tabs::TitleStrip::new(place, surface, scale, SlotPool::new(1024 * 1024, &shm).ok()?))
+    });
     // Bound before the commit so the output's scale arrives ahead of the first configure.
     let output_state = OutputState::new(&globals, &qh);
     window.commit();
@@ -698,11 +725,15 @@ pub fn run<A: App>(app: A) {
         height: h,
         scale,
         configured: false,
-        subcompositor: SubcompositorState::bind(compositor.wl_compositor().clone(), &globals, &qh).ok(),
+        subcompositor: sub,
         compositor,
         viewporter: globals.bind::<WpViewporter, Host<A>, NoEvents>(&qh, 1..=1, NoEvents).ok(),
         picture: None,
         controls_layer: None,
+        strip,
+        tab_hover: None,
+        fonts: fonts(),
+        palette: AppPalette::load(),
         size_fixed: false,
         started: false,
         dirty: true,
@@ -730,6 +761,7 @@ pub fn run<A: App>(app: A) {
             break;
         }
         if let Some(p) = palette.poll() {
+            host.palette = p.clone();
             host.app.palette_changed(p);
             host.dirty = true;
         }
@@ -876,10 +908,24 @@ impl<A: App> KeyboardHandler for Host<A> {
 impl<A: App> PointerHandler for Host<A> {
     fn pointer_frame(&mut self, _: &Connection, qh: &QueueHandle<Self>, _: &wl_pointer::WlPointer, events: &[PointerEvent]) {
         for event in events {
+            let (x, y) = (event.position.0 as f32, event.position.1 as f32);
+            if self.strip.as_ref().is_some_and(|s| s.surface == event.surface) {
+                let hit = tabs::hit(tabs::strip_width(self.width as f32), self.app.tabs().map_or(0, |t| t.0.len()), x, y);
+                match event.kind {
+                    PointerEventKind::Enter { .. } | PointerEventKind::Motion { .. } if hit != self.tab_hover => { self.tab_hover = hit; self.dirty = true; }
+                    PointerEventKind::Leave { .. } => { self.tab_hover = None; self.dirty = true; }
+                    PointerEventKind::Press { button, serial, .. } => {
+                        self.last_serial = serial;
+                        if let Some(hit) = hit { self.with_ctx(qh, |app, ctx| { app.tab_pressed(hit, button, ctx); ctx.redraw(); }); }
+                    }
+                    PointerEventKind::Axis { vertical, .. } if vertical.discrete != 0 => self.with_ctx(qh, |app, ctx| { app.tab_step(vertical.discrete.signum() as isize, ctx); ctx.redraw(); }),
+                    _ => {}
+                }
+                continue;
+            }
             if &event.surface != self.window.wl_surface() {
                 continue;
             }
-            let (x, y) = (event.position.0 as f32, event.position.1 as f32);
             let input = match event.kind {
                 PointerEventKind::Enter { .. } | PointerEventKind::Motion { .. } => Pointer::Motion { x, y },
                 PointerEventKind::Leave { .. } => Pointer::Leave,

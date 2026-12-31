@@ -77,6 +77,11 @@ jobs:
           SHELL=/bin/bash BRACKHORN_DEV_SPAWN=brackhorn-terminal dbus-run-session timeout 100 brackhorn --nested > shots/terminal.txt 2>&1 & desk=$!; sleep 13
           python3 .github/terminal-try.py $(ls rt/brackhorn-*.settings | head -1) shots > shots/terminal-said.txt 2>&1; cat shots/terminal-said.txt; pkill -x brackhorn; wait $desk
           grep -q '^ALL RIGHT' shots/terminal-said.txt || { bad="$bad terminal"; echo "::error title=Terminal::$(tail -12 shots/terminal-said.txt | tr '\n' '|') $(tail -3 shots/terminal.txt | tr '\n' ' ')"; }
+          # Notepad. (what asks for the administrator's password is a stand-in)
+          rm -rf home/.local/state/brackhorn/notepad ${XDG_STATE_HOME:-none}/brackhorn/notepad; mkdir -p st; printf '#!/bin/sh\nexec sudo "$@"\n' > st/pkexec; chmod +x st/pkexec
+          dbus-run-session timeout 120 brackhorn --nested > shots/notepad-desk.txt 2>&1 & desk=$!; sleep 11
+          PATH=$PWD/st:$PATH python3 .github/notepad-try.py $(ls rt/brackhorn-*.settings | head -1) shots > shots/notepad-said.txt 2>&1; cat shots/notepad-said.txt; pkill -x brackhorn; wait $desk
+          grep -q '^ALL RIGHT' shots/notepad-said.txt || { bad="$bad notepad"; echo "::error title=Notepad::$(grep -v "^{.*'done'" shots/notepad-said.txt | tail -20 | tr '\n' '|') $(tail -5 shots/notepad.txt | tr '\n' ' ')"; }
           # Other PCs at the side, and signing in to one. (the helper that finds them is a stand-in here)
           mkdir -p st/nimbus; printf '%s' '{"devices":[{"id":"a","name":"chris-pc","online":true,"home":"chris.local","shares":[{"name":"Games"},{"name":"home"}]},{"id":"b","name":"Living room","online":false,"wake":true,"home":"living.local","shares":[{"name":"Movies"}]}],"servers":[{"host":"nas.local","name":"Home server"}]}' > st/nimbus/files-devices.json
           printf '#!/bin/sh\n[ "$1" = net-open ] && echo "{\\"ok\\": false, \\"need\\": \\"password\\", \\"user\\": \\"robin\\", \\"error\\": \\"Sign in to open it\\"}"\n' > st/helper; chmod +x st/helper

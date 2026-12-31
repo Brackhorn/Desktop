@@ -124,9 +124,9 @@ impl Ui {
         let (x, y) = card(output);
         for part in [AuthPart::Field, AuthPart::Buttons, AuthPart::Card] {
             let content = match part {
-                AuthPart::Card => hash_of(&(&dialog.request.message, &dialog.request.user)),
+                AuthPart::Card => hash_of(&(&dialog.request.title, &dialog.request.message, &dialog.request.user)),
                 AuthPart::Field => hash_of(&(dialog.password.chars().count(), dialog.busy, &dialog.error)),
-                AuthPart::Buttons => hash_of(&hover.filter(|h| matches!(h, AuthHit::Cancel | AuthHit::Confirm))),
+                AuthPart::Buttons => hash_of(&(dialog.request.yes, hover.filter(|h| matches!(h, AuthHit::Cancel | AuthHit::Confirm)))),
             };
             let key = hash_of(&(content, (scale * 1000.0) as i64));
             let cache_key = format!("{output_name}/auth/{part:?}");
@@ -160,7 +160,8 @@ impl Ui {
             { c.rounded_rect(x, y, CARD_W, CARD_H, 16.0, p.surface_container_high); c.rounded_rect_outline(x, y, CARD_W, CARD_H, 16.0, 1.0, p.outline_variant) };
             c.circle(x + 44.0, y + 46.0, 20.0, p.primary_container);
             c.symbol(Symbol::Settings, x + 44.0, y + 46.0, 20.0, p.on_primary_container);
-            c.text(&fonts, "Authentication required", x + 76.0, y + 46.0, 18.0, Weight::Medium, Align::Start, p.on_surface);
+            let title = Canvas::ellipsize(&fonts, &d.request.title, 18.0, Weight::Medium, CARD_W - 100.0);
+            c.text(&fonts, &title, x + 76.0, y + 46.0, 18.0, Weight::Medium, Align::Start, p.on_surface);
             // polkit messages are one sentence; wrap onto two lines at most.
             let msg = d.request.message.trim();
             let max = CARD_W - 48.0;
@@ -199,7 +200,7 @@ impl Ui {
             for (hit, bx, by, bw, bh) in buttons(x, y) {
                 let hovered = hover == Some(hit);
                 let (bg, fg, label) = match hit {
-                    AuthHit::Confirm => (p.accent_fill().0, p.accent_fill().1, "Authenticate"),
+                    AuthHit::Confirm => (p.accent_fill().0, p.accent_fill().1, d.request.yes),
                     _ => (p.surface_container_highest, p.on_surface, "Cancel"),
                 };
                 let bg = if hovered { bg.layer(fg, 0.1) } else { bg };

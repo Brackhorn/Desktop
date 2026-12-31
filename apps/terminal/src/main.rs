@@ -68,12 +68,12 @@ use smithay_client_toolkit::{
     subcompositor::SubcompositorState,
 };
 
-use brackhorn_app::{AppPalette, Canvas, Editor, Fonts, tabs::{TabHit, Tabs, TitleStrip}};
+use brackhorn_app::{AppPalette, Canvas, Editor, Fonts, find::FindHit, tabs::{TabHit, Tabs, TitleStrip}};
 
 use crate::{
     colors::{Palette, mix},
     layout::{Node, Rect},
-    panel::{Do, FindHit, Menu},
+    panel::{Do, Menu},
     part::Part,
     render::{Marks, Renderer},
 };
@@ -384,7 +384,7 @@ impl App {
         let mut lay = |c: &Canvas, r: Rect| panel::lay(canvas, pw, ph, c, px(r.x - panel::AROUND), px(r.y - panel::AROUND));
         if let Some(find) = &self.find {
             let place = panel::find_place(room.w);
-            let said = panel::count(&find.words.text, find.at, find.found.len());
+            let said = brackhorn_app::find::count(&find.words.text, find.at, find.found.len(), text::MOST);
             lay(&panel::draw_find(place, &find.words, &said, find.typing, find.hover, &self.fonts, &self.look, scale), place);
         }
         if let Some(menu) = &self.menu { lay(&menu.draw(&self.fonts, &self.look, scale), menu.place); }

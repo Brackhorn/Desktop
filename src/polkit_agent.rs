@@ -27,6 +27,9 @@ const HELPER: [&str; 2] = ["/usr/lib/polkit-1/polkit-agent-helper-1", "/usr/libe
 pub struct AuthRequest {
     pub cookie: String,
     pub message: String,
+    /// What's asked, and what the button that says yes says.
+    pub title: String,
+    pub yes: &'static str,
     pub action_id: String,
     pub user: String,
     /// The dialog's outcome: Ok once polkit accepted a password, Err if dismissed.
@@ -49,14 +52,15 @@ impl Agent {
         action_id: String,
         message: String,
         _icon_name: String,
-        _details: HashMap<String, String>,
+        details: HashMap<String, String>,
         cookie: String,
         identities: Vec<(String, HashMap<String, OwnedValue>)>,
     ) -> zbus::fdo::Result<()> {
         let user = pick_user(&identities).ok_or_else(|| zbus::fdo::Error::Failed("No user to authenticate as".into()))?;
+        let (title, message, yes) = words(&action_id, message, details.get("command_line").map(String::as_str));
         let (reply, answer) = async_channel::bounded(1);
         self.tx
-            .send(AgentEvent::Begin(AuthRequest { cookie, message, action_id, user, reply }))
+            .send(AgentEvent::Begin(AuthRequest { cookie, message, title, yes, action_id, user, reply }))
             .map_err(|_| zbus::fdo::Error::Failed("Shell is gone".into()))?;
         match answer.recv().await {
             Ok(Ok(())) => Ok(()),
@@ -70,6 +74,15 @@ impl Agent {
 }
 
 /// Prefer authenticating as ourselves; otherwise the first listed user (an admin).
+/// The question's title, words and button. Notepad's saving of a system file says which file it is.
+fn words(action: &str, message: String, command: Option<&str>) -> (String, String, &'static str) {
+    if action == "com.brackhorn.notepad.save" && let Some((_, file)) = command.and_then(|c| c.split_once("--save-for-the-system ")) {
+        let name = file.rsplit('/').next().unwrap_or(file);
+        return (format!("Save {name}?"), format!("{file} belongs to the system. The one from before is kept beside it."), "Save");
+    }
+    ("Authentication required".into(), message, "Authenticate")
+}
+
 fn pick_user(identities: &[(String, HashMap<String, OwnedValue>)]) -> Option<String> {
     let uids: Vec<u32> = identities
         .iter()
@@ -330,6 +343,14 @@ mod tests {
     use super::*;
 
     /// Plays the socket-activated helper; returns what the agent sent it.
+    #[test]
+    fn saving_a_system_file_says_which() {
+        let (title, message, yes) = words("com.brackhorn.notepad.save", "x".into(), Some("/usr/lib/brackhorn/brackhorn-notepad --save-for-the-system /etc/hosts"));
+        assert_eq!((title.as_str(), yes), ("Save hosts?", "Save"));
+        assert!(message.starts_with("/etc/hosts belongs to the system."));
+        assert_eq!(words("org.freedesktop.policykit.exec", "Run it".into(), Some("/bin/true")).1, "Run it");
+    }
+
     fn run_helper(replies: &'static str) -> (Result<(), String>, String) {
         let (agent, helper) = UnixStream::pair().unwrap();
         let writer = agent.try_clone().unwrap();

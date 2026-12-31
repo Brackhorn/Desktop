@@ -1,0 +1,53 @@
+"""Uses Notepad the way a person does: colored code, finding, tabs, a system file, and what wasn't saved after it was stopped."""
+import json, os, re, socket, subprocess, sys, time
+
+home, shots = os.environ['HOME'], sys.argv[2]
+env = dict(os.environ, WAYLAND_DISPLAY=re.search(r'brackhorn-(.+)\.settings$', sys.argv[1])[1], XDG_RUNTIME_DIR=os.path.abspath(os.path.dirname(sys.argv[1])))
+def ask(**what):
+    s = socket.socket(socket.AF_UNIX); s.settimeout(5); s.connect(sys.argv[1]); s.sendall(json.dumps(what).encode() + b'\n')
+    got = json.loads(s.makefile().readline()); s.close(); print(what, '->', str(got)[:200], flush=True); time.sleep(0.4); return got
+def see(name): time.sleep(0.8); subprocess.run(['import', '-window', 'root', '-crop', '1280x800+0+0', '+repage', '%s/notepad-%s.png' % (shots, name)])
+def start(*files):
+    p = subprocess.Popen(['brackhorn-notepad', *files], env=env, stderr=open(shots + '/notepad.txt', 'a')); time.sleep(3); return p
+def there(): return [w for w in ask(windows=True)['windows'] if 'notepad' in w['app']]
+def title(): w = there(); return w[0].get('title', '') if w else ''
+wrong = []
+def check(name, ok):
+    print('ok   ' if ok else 'WRONG', name, flush=True)
+    if not ok: wrong.append(name)
+
+code = '''# How full every drive is, once a day
+import shutil, time
+
+def full(path):
+    use = shutil.disk_usage(path)
+    return round(use.used / use.total * 100)
+
+while True:
+    for name in ["/home", "/games"]:
+        p = full(name)
+        if p > 90:
+            print(f"{name} is {p}% full")
+    time.sleep(86400)
+'''
+open(home + '/drives.py', 'w').write(code)
+subprocess.run(['sudo', 'sh', '-c', 'echo "127.0.0.1 localhost" > /etc/hosts-try; rm -f /etc/hosts-try.before'])
+p = start(home + '/drives.py', '/etc/hosts-try'); check('two files, two tabs', title().startswith('hosts-try'))
+ask(keys='ctrl+End'); ask(type='192.168.1.20 server'); ask(keys='ctrl+s'); time.sleep(2)
+check('a system file is saved', '192.168.1.20 server' in open('/etc/hosts-try').read())
+check('and the one from before is kept', os.path.exists('/etc/hosts-try.before') and 'server' not in open('/etc/hosts-try.before').read())
+ask(keys='ctrl+Tab'); check('the other tab', title().startswith('drives.py'))
+for k in ['Down'] * 9 + ['End']: ask(keys=k)
+see('code'); ask(keys='ctrl+f'); ask(type='full'); ask(keys='Enter'); see('find')
+ask(keys='Escape'); ask(keys='ctrl+End'); ask(type='    x = 1'); ask(keys='Enter'); ask(type='y = 2'); ask(keys='ctrl+s'); time.sleep(0.5)
+check('a new line begins under the one before', open(home + '/drives.py').read().endswith('    x = 1\n    y = 2'))
+ask(keys='ctrl+n'); ask(type='Leave at 6 AM. The tent, the grill and 2 lamps.'); time.sleep(2); see('tabs')
+p.kill(); p.wait(); time.sleep(1); p = start(); see('left'); check('what was not saved is there again', title().startswith('*Untitled'))
+w = there()[0]['rect']; ask(keys='ctrl+w'); time.sleep(0.5); see('asks'); ask(keys='Escape')
+x, y, ww, h = w; ask(point=[(x + ww - 12 - 20 - 30 - (108 if ww > 900 else 0)) / 1280, (y + h - 32 - 50 - 44) / 800], click='left'); time.sleep(0.8); see('left-save')
+ask(keys='ctrl+a'); ask(type=home + '/Trip plan.txt'); ask(keys='Enter'); time.sleep(1)
+check('and can be saved', os.path.exists(home + '/Trip plan.txt') and 'grill' in open(home + '/Trip plan.txt').read())
+kept = os.path.join(os.environ.get('XDG_STATE_HOME', home + '/.local/state'), 'brackhorn/notepad')
+check('nothing is kept after that: %s' % os.listdir(kept), not [f for f in os.listdir(kept) if f.endswith('.json')])
+ask(keys='ctrl+w'); time.sleep(1.5); check('closing the last tab closes it', not there() and p.poll() is not None)
+print('ALL RIGHT' if not wrong else 'WRONG: ' + ', '.join(wrong), flush=True)
