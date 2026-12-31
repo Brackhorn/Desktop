@@ -588,7 +588,7 @@ impl Ui {
     ) {
         let (w, h) = (output.size.w as f32, output.size.h as f32);
         let clock = chrono::Local::now();
-        let time = clock.format("%-I:%M").to_string();
+        let time = clock.format(&crate::config::hours("%-I:%M")).to_string();
         let date = clock.format("%A, %B %-d").to_string();
         let shake = g
             .error_at

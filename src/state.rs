@@ -379,12 +379,8 @@ impl Brackhorn {
         let mut seat = seat_state.new_wl_seat(&dh, backend.seat_name());
         let pointer = seat.add_pointer();
         let input = &config.input;
-        let xkb = XkbConfig {
-            layout: &input.keyboard_layout,
-            variant: &input.keyboard_variant,
-            options: input.keyboard_options.clone(),
-            ..XkbConfig::default()
-        };
+        let (layout, variant, options) = input.xkb();
+        let xkb = XkbConfig { layout: &layout, variant: &variant, options, ..XkbConfig::default() };
         let keyboard = seat
             .add_keyboard(xkb, input.repeat_delay, input.repeat_rate)
             .or_else(|err| {

@@ -918,7 +918,7 @@ pub fn emphasized_decelerate(t: f64) -> f64 {
 
 /// "time|date", split by the taskbar into two lines.
 fn clock_text() -> String {
-    chrono::Local::now().format("%-I:%M %p|%-m/%-d/%Y").to_string()
+    chrono::Local::now().format(&crate::config::hours("%-I:%M %p|%-m/%-d/%Y")).to_string()
 }
 
 /// The laptop's own battery level and whether it is on a charger. Device batteries

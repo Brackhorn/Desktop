@@ -168,12 +168,29 @@ impl Brackhorn {
                 let plain = |s: &str| s.chars().all(|c| c.is_ascii_alphanumeric() || "_-,".contains(c));
                 if layout.is_empty() || !plain(layout) || !plain(variant) { return wrong(); }
                 let keyboard = self.keyboard.clone();
-                let options = self.config.input.keyboard_options.clone();
-                if keyboard.set_xkb_config(self, smithay::input::keyboard::XkbConfig { layout, variant, options, ..Default::default() }).is_err() {
+                let input = crate::config::Input { keyboard_layout: layout.into(), keyboard_variant: variant.into(), ..self.config.input.clone() };
+                let (all, variants, options) = input.xkb();
+                if keyboard.set_xkb_config(self, smithay::input::keyboard::XkbConfig { layout: &all, variant: &variants, options, ..Default::default() }).is_err() {
                     return Some(Err("That layout can't be used here. The keyboard stays as it was.".into()));
                 }
                 (self.config.input.keyboard_layout, self.config.input.keyboard_variant) = (layout.into(), variant.into());
             }
+            "more-layouts" => {
+                let Some(list) = value.as_array() else { return wrong() };
+                let list: Vec<String> = list.iter().filter_map(|v| v.as_str().map(String::from)).collect();
+                // (xkb has room for four)
+                if list.len() > 3 { return Some(Err("Three more is the most a keyboard can have.".into())); }
+                if list.iter().any(|l| l.is_empty() || !l.chars().all(|c| c.is_ascii_alphanumeric() || "_- ".contains(c))) { return wrong(); }
+                let input = crate::config::Input { more_layouts: list.clone(), ..self.config.input.clone() };
+                let (layout, variant, options) = input.xkb();
+                let keyboard = self.keyboard.clone();
+                if keyboard.set_xkb_config(self, smithay::input::keyboard::XkbConfig { layout: &layout, variant: &variant, options, ..Default::default() }).is_err() {
+                    return Some(Err("That layout can't be used here. The keyboard stays as it was.".into()));
+                }
+                self.config.input.more_layouts = list;
+            }
+            "hours-24" => { self.config.time.hours_24 = on!(); crate::config::set_hours_24(self.config.time.hours_24); }
+            "week-monday" => { self.config.time.monday = on!(); crate::config::set_monday(self.config.time.monday); }
             "replay" => { self.config.recorder.replay = on!(); self.tend_replay(); }
             "replay-seconds" => { self.config.recorder.replay_seconds = number!().round().clamp(15.0, 900.0) as u32; self.replay_again(); }
             "shortcut" => {
@@ -209,11 +226,12 @@ impl Brackhorn {
         json!({
             "look": { "is": if a.by_the_sun { "sun" } else if a.dark { "dark" } else { "light" }, "accent": a.accent, "wallpaper": a.wallpaper, "see_through": a.see_through.min(60),
                 "movement": if !a.animations { "none" } else if a.less_motion { "less" } else { "normal" } },
+            "time": { "hours_24": self.config.time.hours_24, "monday": self.config.time.monday },
             "bar": { "edge": self.config.bar.edge, "hide": self.config.bar.hide },
             "replay": { "on": self.config.recorder.replay, "seconds": self.config.recorder.replay_seconds, "runs": self.recording.replays() },
             "input": { "speed": i.pointer_accel, "faster": i.accel_profile == "adaptive", "scroll": crate::input::scroll_speed(i.scroll_speed), "left_handed": i.left_handed,
                 "size": self.cursor.size, "touchpad": self.backend.touchpad(), "tap": i.tap_to_click, "natural": i.natural_scroll,
-                "layout": if layout.is_empty() { "us".into() } else { layout }, "variant": i.keyboard_variant, "repeat": i.repeat_rate },
+                "layout": if layout.is_empty() { "us".into() } else { layout }, "variant": i.keyboard_variant, "more": i.more_layouts, "repeat": i.repeat_rate },
             "shortcuts": crate::shortcuts::SHORTCUTS.iter().map(|s| { let (keys, own) = crate::shortcuts::keys(s, &self.config); json!({ "id": s.id, "name": s.name, "keys": keys, "own": own }) }).collect::<Vec<_>>(),
         })
     }

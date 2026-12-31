@@ -936,7 +936,7 @@ mod tests {
         s.input.shortcuts = true;
         shot(&s, "input-shortcuts", 1240.0, 700.0, 1.0);
         // The pages hearth-pc-panel makes, from what it says about a made-up PC (written by its own test).
-        for (id, said) in [("system", include_str!("example/system.json")), ("printers", include_str!("example/printers.json")), ("apps", include_str!("example/apps.json")), ("accounts", include_str!("example/accounts.json")), ("sound", include_str!("example/sound.json")), ("network", include_str!("example/network.json")), ("bluetooth", include_str!("example/bluetooth.json")), ("ai", include_str!("example/ai.json"))] {
+        for (id, said) in [("system", include_str!("example/system.json")), ("printers", include_str!("example/printers.json")), ("apps", include_str!("example/apps.json")), ("accounts", include_str!("example/accounts.json")), ("time", include_str!("example/time.json")), ("sound", include_str!("example/sound.json")), ("network", include_str!("example/network.json")), ("bluetooth", include_str!("example/bluetooth.json")), ("ai", include_str!("example/ai.json"))] {
             let mut s = with(id);
             s.panel = panel::Panel::example(id, &serde_json::from_str::<Value>(said).unwrap()["blocks"]);
             s.panel.heard(Some(json!({ "is": "meter", "id": "hears", "at": 0.625 })));

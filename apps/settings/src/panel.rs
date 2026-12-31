@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 use crate::page::{Block, Control, Did, Kind, Row, row};
 
 const PANEL: &str = "/usr/share/nimbus/desktop/shell/hearth-pc-panel";
-pub const PAGES: [&str; 8] = ["system", "sound", "network", "bluetooth", "printers", "apps", "accounts", "ai"];
+pub const PAGES: [&str; 9] = ["system", "sound", "network", "bluetooth", "printers", "apps", "accounts", "time", "ai"];
 
 #[derive(Default)]
 pub struct Panel {
@@ -24,7 +24,7 @@ fn s(v: &Value, k: &str) -> String { v[k].as_str().unwrap_or("").to_string() }
 
 /// The names a page may use for its pictures (icon.rs).
 fn icon(name: &str) -> Option<&'static str> {
-    ["pc", "sun", "sound", "net", "bt", "print", "mouse", "game", "flag", "server", "music", "folder", "doc", "lock", "fan", "battery", "wifi", "keyboard", "phone", "mic", "ai", "apps", "user", "cube"].into_iter().find(|n| *n == name)
+    ["pc", "sun", "sound", "net", "bt", "print", "mouse", "game", "flag", "server", "music", "folder", "doc", "lock", "fan", "battery", "wifi", "keyboard", "phone", "mic", "ai", "apps", "user", "cube", "time"].into_iter().find(|n| *n == name)
 }
 
 fn control(v: &Value) -> Option<Control> {

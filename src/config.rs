@@ -10,6 +10,7 @@ use tracing::{info, warn};
 pub struct Config {
     pub appearance: Appearance,
     pub input: Input,
+    pub time: Time,
     pub apps: Apps,
     pub comfort: Comfort,
     pub recorder: Recorder,
@@ -35,6 +36,7 @@ impl Default for Config {
         Self {
             appearance: Appearance::default(),
             input: Input::default(),
+            time: Time::default(),
             apps: Apps::default(),
             comfort: Comfort::default(),
             recorder: Recorder::default(),
@@ -109,6 +111,8 @@ pub struct Input {
     pub keyboard_layout: String,
     pub keyboard_variant: String,
     pub keyboard_options: Option<String>,
+    /// Other layouts to type in ("de", "de neo"); Alt and Shift goes to the next one.
+    pub more_layouts: Vec<String>,
     pub repeat_delay: i32,
     pub repeat_rate: i32,
     pub natural_scroll: bool,
@@ -129,6 +133,7 @@ impl Default for Input {
             keyboard_layout: String::new(),
             keyboard_variant: String::new(),
             keyboard_options: None,
+            more_layouts: Vec::new(),
             repeat_delay: 300,
             repeat_rate: 30,
             natural_scroll: false,
@@ -139,6 +144,45 @@ impl Default for Input {
             left_handed: false,
         }
     }
+}
+
+impl Input {
+    /// The layouts, their variants and the options, the way xkb wants them.
+    pub fn xkb(&self) -> (String, String, Option<String>) {
+        if self.more_layouts.is_empty() { return (self.keyboard_layout.clone(), self.keyboard_variant.clone(), self.keyboard_options.clone()); }
+        let first = if self.keyboard_layout.is_empty() { std::env::var("XKB_DEFAULT_LAYOUT").ok().filter(|l| !l.is_empty()).unwrap_or_else(|| "us".into()) } else { self.keyboard_layout.clone() };
+        let (mut layout, mut variant) = (first, self.keyboard_variant.clone());
+        for m in &self.more_layouts {
+            let (l, v) = m.split_once(' ').unwrap_or((m, ""));
+            layout += &format!(",{l}");
+            variant += &format!(",{v}");
+        }
+        let switch = "grp:alt_shift_toggle";
+        let options = match &self.keyboard_options { Some(o) if o.contains("grp:") => o.clone(), Some(o) if !o.is_empty() => format!("{o},{switch}"), _ => switch.into() };
+        (layout, variant, Some(options))
+    }
+}
+
+/// How times are written, and what day a week starts on.
+#[derive(Debug, Clone, Default, Deserialize, Serialize)]
+#[serde(default)]
+pub struct Time {
+    /// 19:05 and not 7:05 PM.
+    pub hours_24: bool,
+    /// Weeks start on Monday and not on Sunday.
+    pub monday: bool,
+}
+
+static HOURS_24: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+pub fn set_hours_24(on: bool) { HOURS_24.store(on, std::sync::atomic::Ordering::Relaxed); }
+
+static MONDAY: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+pub fn set_monday(on: bool) { MONDAY.store(on, std::sync::atomic::Ordering::Relaxed); }
+pub fn monday() -> bool { MONDAY.load(std::sync::atomic::Ordering::Relaxed) }
+
+/// A time's format, the way this person reads it: from one with "%-I:%M %p" in it.
+pub fn hours(format: &str) -> String {
+    if HOURS_24.load(std::sync::atomic::Ordering::Relaxed) { format.replace("%-I:%M %p", "%H:%M").replace("%-I:%M", "%H:%M") } else { format.into() }
 }
 
 /// The side of the screen the bar is on.
@@ -357,6 +401,14 @@ fn write_whole(path: &std::path::Path, text: &str) -> std::io::Result<()> {
 #[cfg(test)]
 mod file_tests {
     use super::*;
+
+    #[test]
+    fn more_layouts_come_after_the_first() {
+        let plain = Input { keyboard_layout: "us".into(), ..Input::default() };
+        assert_eq!(plain.xkb(), ("us".into(), String::new(), None));
+        let two = Input { more_layouts: vec!["de neo".into(), "fr".into()], keyboard_options: Some("caps:escape".into()), ..plain };
+        assert_eq!(two.xkb(), ("us,de,fr".into(), ",neo,".into(), Some("caps:escape,grp:alt_shift_toggle".into())));
+    }
 
     #[test]
     fn a_broken_settings_file_costs_nothing() {

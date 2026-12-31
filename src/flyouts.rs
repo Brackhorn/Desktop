@@ -108,10 +108,10 @@ fn next_alarm(clock: &Value, now: chrono::DateTime<Local>) -> Option<chrono::Dat
 }
 
 /// The first day shown and the month's name, `month` months from now.
-fn month_at(today: NaiveDate, month: i32) -> (NaiveDate, NaiveDate) {
+fn month_at(today: NaiveDate, month: i32, monday: bool) -> (NaiveDate, NaiveDate) {
     let n = today.year() * 12 + today.month0() as i32 + month;
     let first = NaiveDate::from_ymd_opt(n.div_euclid(12), n.rem_euclid(12) as u32 + 1, 1).unwrap_or(today);
-    (first - chrono::Days::new(first.weekday().num_days_from_sunday() as u64), first)
+    (first - chrono::Days::new((if monday { first.weekday().num_days_from_monday() } else { first.weekday().num_days_from_sunday() }) as u64), first)
 }
 
 fn pictured(what: &[(String, Vec<u8>)]) -> Option<What> {
@@ -600,11 +600,11 @@ impl Brackhorn {
         let (w, h) = (380.0, 466.0);
         let mut d = Pen::new(w, h, scale, f, p, &self.fly.hover);
         let (text, soft) = (p.on_surface, p.on_surface_variant);
-        d.text(&now.format("%-I:%M %p").to_string(), 22.0, 36.0, 30.0, Weight::Medium, Align::Start, text);
+        d.text(&now.format(&crate::config::hours("%-I:%M %p")).to_string(), 22.0, 36.0, 30.0, Weight::Medium, Align::Start, text);
         d.text(&now.format("%A, %B %-d, %Y").to_string(), 22.0, 66.0, 13.5, Weight::Regular, Align::Start, soft);
         d.spot((14.0, 14.0, w - 28.0, 66.0), Spot::Month(0));
         let today = now.date_naive();
-        let (mut day, first) = month_at(today, month);
+        let (mut day, first) = month_at(today, month, crate::config::monday());
         d.text(&first.format("%B %Y").to_string(), 22.0, 106.0, 14.5, Weight::Medium, Align::Start, text);
         for (x, by, symbol) in [(w - 76.0, -1, Symbol::ArrowLeft), (w - 38.0, 1, Symbol::ArrowRight)] {
             if d.over(&Spot::Month(by)) { d.c.circle(x, 106.0, 16.0, text.with_alpha(0.12)); }
@@ -612,7 +612,8 @@ impl Brackhorn {
             d.spot((x - 18.0, 88.0, 36.0, 36.0), Spot::Month(by));
         }
         let step = (w - 32.0) / 7.0;
-        for (i, n) in ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"].iter().enumerate() { d.text(n, 16.0 + step * (i as f32 + 0.5), 140.0, 12.0, Weight::Regular, Align::Center, soft); }
+        let monday = crate::config::monday();
+        for (i, n) in ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"].iter().cycle().skip(monday as usize).take(7).enumerate() { d.text(n, 16.0 + step * (i as f32 + 0.5), 140.0, 12.0, Weight::Regular, Align::Center, soft); }
         for i in 0..42 {
             let (x, y) = (16.0 + step * ((i % 7) as f32 + 0.5), 172.0 + (i / 7) as f32 * 40.0);
             let (is, here) = (day == today, day.month() == first.month());
@@ -625,8 +626,8 @@ impl Brackhorn {
         let clock: Value = std::fs::read_to_string(config.join("hearth-clock/clock.json")).ok().and_then(|t| serde_json::from_str(&t).ok()).unwrap_or_default();
         let says = match next_alarm(&clock, now) {
             None => "No alarm is set".to_string(),
-            Some(t) if (t.date_naive() - today).num_days() <= 1 => format!("Next alarm: {}", t.format("%-I:%M %p")),
-            Some(t) => format!("Next alarm: {}", t.format("%A, %-I:%M %p")),
+            Some(t) if (t.date_naive() - today).num_days() <= 1 => format!("Next alarm: {}", t.format(&crate::config::hours("%-I:%M %p"))),
+            Some(t) => format!("Next alarm: {}", t.format(&crate::config::hours("%A, %-I:%M %p"))),
         };
         if d.over(&Spot::Clock) { d.c.rounded_rect(8.0, h - 48.0, w - 16.0, 40.0, 10.0, text.with_alpha(0.08)); }
         d.text(&says, 22.0, h - 28.0, 13.5, Weight::Regular, Align::Start, text);
@@ -822,9 +823,10 @@ mod tests {
     fn a_month_begins_on_its_sunday() {
         let today = NaiveDate::from_ymd_opt(2026, 12, 30).unwrap();
         let d = |y, m, d| NaiveDate::from_ymd_opt(y, m, d).unwrap();
-        assert_eq!(month_at(today, 0), (d(2026, 11, 29), d(2026, 12, 1)));
-        assert_eq!(month_at(today, 1), (d(2026, 12, 27), d(2027, 1, 1)));
-        assert_eq!(month_at(today, -12).1, d(2025, 12, 1));
+        assert_eq!(month_at(today, 0, false), (d(2026, 11, 29), d(2026, 12, 1)));
+        assert_eq!(month_at(today, 1, false), (d(2026, 12, 27), d(2027, 1, 1)));
+        assert_eq!(month_at(today, -12, false).1, d(2025, 12, 1));
+        assert_eq!(month_at(today, 0, true).0, d(2026, 11, 30));
     }
 
     #[test]
