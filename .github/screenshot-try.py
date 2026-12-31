@@ -33,8 +33,11 @@ subprocess.Popen(['brackhorn-screenshot'], env=env, stderr=open(shots + '/screen
 mode(52); ask(keys='Return'); time.sleep(1.5); check('it is out of the way', not there()); drag((8, 95), (748, 420)); see('choosing'); ask(keys='Return'); time.sleep(3); see('taken')
 got = pictures(); check('a part is taken: %s' % [size(p) for p in got], len(got) == 1 and abs(size(got[0])[0] - 740) < 4 and abs(size(got[0])[1] - 325) < 4)
 check('its name is in the title', there() and re.search(r'^Picture of a part, \d+:\d\d [AP]M$', there()[0]['title']))
-ask(keys='ctrl+shift+c'); time.sleep(3.5); see('words')
-text = subprocess.run(['wl-paste', '-n'], env=env, capture_output=True, text=True, timeout=10).stdout; check('the words: %r' % text[:160], 'Order 20418' in text and 'January' in text)
+ask(keys='ctrl+shift+c')
+for i in range(20):     # (reading takes a while on a slow machine)
+    time.sleep(1); text = subprocess.run(['wl-paste', '-n'], env=env, capture_output=True, text=True, timeout=10).stdout
+    if text: break
+see('words'); check('the words: %r' % text[:160], 'Order 20418' in text and 'January' in text)
 wx, wy, ww, wh = there()[0]['rect']; at = [410, 218]     # (where Tuesday is)
 ask(keys='4'); drag((at[0] - 130, at[1] - 11), (at[0] + 120, at[1] + 11))
 ask(keys='3'); drag((at[0] + 330, at[1] + 90), (at[0] + 270, at[1] + 30), (at[0] + 130, at[1] + 2))
@@ -45,9 +48,9 @@ before = open(got[0], 'rb').read() if got else b''
 ask(keys='Escape'); time.sleep(0.6); see('asks'); check('it asks first', bool(there())); ask(keys='Escape'); ask(keys='ctrl+z'); ask(keys='ctrl+s'); time.sleep(2.5); see('saved')
 check('what is drawn is saved', got and open(got[0], 'rb').read() != before)
 card = subprocess.run(['tesseract', got[0], '-'], capture_output=True, text=True).stdout if got else ''; check('the card is not to be read: %r' % card[:200], got and '4444' not in card)
-ask(keys='1'); drag((at[0] - 200, at[1] - 60), (at[0] + 150, at[1] + 60)); see('cut'); ask(keys='ctrl+s'); time.sleep(2); check('cut: %s' % (got and size(got[0])), got and size(got[0])[0] < 500)
+ask(keys='1'); drag((at[0] - 125, at[1] - 50), (at[0] + 150, at[1] + 60)); see('cut'); ask(keys='ctrl+s'); time.sleep(2); check('cut: %s' % (got and size(got[0])), got and size(got[0])[0] < 500)
 ask(keys='ctrl+c'); time.sleep(1.5); kinds = subprocess.run(['wl-paste', '-l'], env=env, capture_output=True, text=True).stdout; check('copied: %r' % kinds, 'image/png' in kinds)
-mode(294); time.sleep(0.5); see('long-asked'); ask(keys='Return'); time.sleep(1.5); drag((60, 130), (900, 700)); ask(keys='Return')
+mode(294); time.sleep(0.5); see('long-asked'); ask(keys='Return'); time.sleep(1.5); drag((8, 130), (900, 700)); ask(keys='Return')
 for i in range(40):
     time.sleep(1)
     if len(pictures()) > 1 and there(): break
