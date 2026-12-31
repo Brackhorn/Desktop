@@ -33,8 +33,8 @@ fn addresses(line: &[char]) -> Vec<(usize, usize)> {
     let mut all = Vec::new();
     let mut i = 0;
     while i < line.len() {
-        let fits = |s: &&str| s.chars().enumerate().all(|(n, c)| line.get(i + n).is_some_and(|l| l.eq_ignore_ascii_case(&c)));
-        let Some(start) = STARTS.iter().find(fits).filter(|_| i == 0 || !line[i - 1].is_alphanumeric()) else { i += 1; continue };
+        let start = STARTS.iter().find(|s| s.chars().enumerate().all(|(n, c)| line.get(i + n).is_some_and(|l| l.eq_ignore_ascii_case(&c))));
+        let Some(start) = start.filter(|_| i == 0 || !line[i - 1].is_alphanumeric()) else { i += 1; continue };
         let mut end = i + start.len();
         while end < line.len() && !line[end].is_whitespace() && !line[end].is_control() && !"<>\"'`{}|\\^\u{2502}".contains(line[end]) { end += 1; }
         // What ends a sentence or closes a bracket around it isn't part of it.
