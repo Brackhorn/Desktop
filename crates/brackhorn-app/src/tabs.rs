@@ -1,7 +1,7 @@
 //! Tabs in the title bar. The app draws them on a surface of its own that begins exactly a title bar's height above its window; the desktop
 //! shows it on the title bar and sends it only the clicks on the tabs themselves, so the rest still moves the window.
 
-use crate::{AppPalette, Canvas, Fonts, SurfaceScale, Weight};
+use crate::{AppPalette, Canvas, Color, Editor, Fonts, SurfaceScale, Weight};
 use brackhorn_ui::canvas::{Align, Symbol};
 use smithay_client_toolkit::{
     compositor::{CompositorState, Region},
@@ -80,6 +80,43 @@ impl Tabs<'_> {
     }
 }
 
+/// A place to write in, in the middle of the title bar, instead of tabs: for searching everything an app has.
+pub struct Field<'a> { pub text: &'a Editor, pub hint: &'a str, pub writing: bool }
+
+/// Where it is on the strip: left, and how wide.
+pub fn field_place(window: f32) -> (f32, f32) {
+    let w = (window - 2.0 * 190.0).clamp(120.0, 540.0);
+    (((window - w) / 2.0 - LEFT).max(0.0), w)
+}
+
+impl Field<'_> {
+    fn draw(&self, c: &mut Canvas, f: &Fonts, p: &AppPalette, window: f32, hover: bool) {
+        let (x, w) = field_place(window);
+        let (y, h) = (4.0, HEIGHT - 8.0);
+        c.rounded_rect(x, y, w, h, h / 2.0, if hover || self.writing { p.surface_container_highest } else { p.surface_container_high });
+        c.rounded_rect_outline(x, y, w, h, h / 2.0, if self.writing { 2.0 } else { 1.0 }, if self.writing { p.primary_container } else { p.outline_variant });
+        c.symbol(Symbol::Search, x + 21.0, HEIGHT / 2.0, 14.0, p.on_surface_variant);
+        let (tx, room, mid) = (x + 38.0, w - 38.0 - 30.0, HEIGHT / 2.0);
+        let text = &self.text.text;
+        if text.is_empty() { c.text(f, &Canvas::ellipsize(f, self.hint, 13.5, Weight::Regular, room), tx, mid, 13.5, Weight::Regular, Align::Start, p.on_surface_variant); }
+        let width = |s: &str| Canvas::text_width(f, s, 13.5, Weight::Regular);
+        // The end that's written at stays in sight.
+        let mut from = 0;
+        while width(&text[from..self.text.cursor().max(from)]) > room { from += text[from..].chars().next().map_or(1, char::len_utf8); }
+        let mut to = from;
+        for (i, ch) in text[from..].char_indices() { if width(&text[from..from + i + ch.len_utf8()]) > room { break; } to = from + i + ch.len_utf8(); }
+        let sel = self.text.selection();
+        let (a, b) = (sel.start.clamp(from, to), sel.end.clamp(from, to));
+        if self.writing && a < b { c.rounded_rect(tx + width(&text[from..a]), mid - 10.0, width(&text[a..b]), 20.0, 2.0, p.secondary_container); }
+        c.text(f, &text[from..to], tx, mid, 13.5, Weight::Regular, Align::Start, p.on_surface);
+        if self.writing { c.rounded_rect(tx + width(&text[from..self.text.cursor()]), mid - 9.0, 1.5, 18.0, 0.0, p.primary); }
+        if !text.is_empty() { c.symbol(Symbol::Close, x + w - 18.0, mid, 11.0, p.on_surface_variant); }
+    }
+}
+
+/// What's on the strip.
+pub enum Shown<'a> { Tabs(Tabs<'a>), Field(Field<'a>, bool) }
+
 /// The surface the tabs are on.
 pub struct TitleStrip {
     pub surface: WlSurface,
@@ -97,11 +134,11 @@ impl TitleStrip {
 
     /// Draws the tabs for a window this wide. They show with the window's own next commit.
     #[allow(clippy::too_many_arguments)]
-    pub fn draw(&mut self, tabs: &Tabs, f: &Fonts, p: &AppPalette, window: f32, factor: f64, use_abgr: bool, compositor: &CompositorState) {
+    pub fn draw(&mut self, shown: &Shown, f: &Fonts, p: &AppPalette, window: f32, factor: f64, use_abgr: bool, compositor: &CompositorState) {
         let width = strip_width(window).floor();
         self.scale.set_preferred(factor);
         let mut c = Canvas::new(width, HEIGHT, factor as f32);
-        tabs.draw(&mut c, f, p, width);
+        match shown { Shown::Tabs(t) => t.draw(&mut c, f, p, width), Shown::Field(field, hover) => { c.clear(Color::TRANSPARENT); field.draw(&mut c, f, p, window, *hover); } }
         let (pw, ph) = c.physical_size();
         let format = if use_abgr { wl_shm::Format::Abgr8888 } else { wl_shm::Format::Argb8888 };
         let Ok((buffer, out)) = self.pool.create_buffer(pw, ph, pw * 4, format) else { return };
@@ -113,8 +150,10 @@ impl TitleStrip {
         }
         // Only the tabs and the plus take clicks: what's beside them is still the title bar.
         if let Ok(region) = Region::new(compositor) {
-            let n = tabs.names.len();
-            region.add(0, 4, (tab_width(width, n) * n as f32 + PLUS).min(width) as i32, HEIGHT as i32 - 4);
+            match shown {
+                Shown::Tabs(t) => { let n = t.names.len(); region.add(0, 4, (tab_width(width, n) * n as f32 + PLUS).min(width) as i32, HEIGHT as i32 - 4); }
+                Shown::Field(..) => { let (x, w) = field_place(window); region.add(x as i32, 4, w as i32, HEIGHT as i32 - 8); }
+            }
             self.surface.set_input_region(Some(region.wl_region()));
         }
         self.scale.apply(&self.surface, width as u32, HEIGHT as u32);

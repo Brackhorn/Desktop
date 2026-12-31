@@ -1719,8 +1719,10 @@ dependencies = [
 name = "brackhorn-monitor"
 version = "0.1.0"
 dependencies = [
- "libc",
  "brackhorn-app",
+ "chrono",
+ "libc",
+ "serde_json",
  "tiny-skia 0.12.0",
 ]
 

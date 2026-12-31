@@ -272,6 +272,10 @@ pub trait App: Sized + 'static {
     fn tab_pressed(&mut self, _hit: tabs::TabHit, _button: u32, _ctx: &mut Ctx<Self>) {}
     /// The wheel went over the tabs: the one before (-1) or after (1).
     fn tab_step(&mut self, _by: isize, _ctx: &mut Ctx<Self>) {}
+    /// A place to write in, in the title bar: what's in it, what it says when it's empty, and whether it's being written in. (not with tabs)
+    fn title_field(&self) -> Option<(&Editor, &str, bool)> { None }
+    /// The field was pressed (true: the cross in it).
+    fn title_field_pressed(&mut self, _clear: bool, _ctx: &mut Ctx<Self>) {}
     /// The user asked to close the window. Return false to keep it open, for
     /// example to ask about unsaved work.
     fn close_requested(&mut self, _ctx: &mut Ctx<Self>) -> bool {true}
@@ -667,11 +671,16 @@ impl<A: App> Host<A> {
             }
         }
         let surface = self.window.wl_surface();
-        if let (Some(strip), Some((names, on))) = (self.strip.as_mut(), self.app.tabs()) {
+        let names = self.app.tabs();
+        if let Some(strip) = self.strip.as_mut() {
             // (the tabs are above the window and don't count as part of its size)
             self.window.xdg_surface().set_window_geometry(0, 0, self.width as i32, self.height as i32);
-            let shown = tabs::Tabs { names: &names, on, hover: self.tab_hover, icon: self.app.tab_icon() };
-            strip.draw(&shown, &self.fonts, &self.palette, self.width as f32, self.scale.factor(), self.use_abgr, &self.compositor);
+            let shown = match (&names, self.app.title_field()) {
+                (Some((names, on)), _) => Some(tabs::Shown::Tabs(tabs::Tabs { names, on: *on, hover: self.tab_hover, icon: self.app.tab_icon() })),
+                (None, Some((text, hint, writing))) => Some(tabs::Shown::Field(tabs::Field { text, hint, writing }, self.tab_hover.is_some())),
+                _ => None,
+            };
+            if let Some(shown) = shown { strip.draw(&shown, &self.fonts, &self.palette, self.width as f32, self.scale.factor(), self.use_abgr, &self.compositor); }
         }
         self.scale.apply(surface, self.width, self.height);
         surface.damage_buffer(0, 0, pw, ph);
@@ -714,7 +723,7 @@ pub fn run<A: App>(app: A) {
     window.set_min_size(Some(app.min_size()));
     let scale = SurfaceScale::bind(&globals, window.wl_surface(), &qh);
     let sub = SubcompositorState::bind(compositor.wl_compositor().clone(), &globals, &qh).ok();
-    let strip = sub.as_ref().filter(|_| app.tabs().is_some()).and_then(|sub| {
+    let strip = sub.as_ref().filter(|_| app.tabs().is_some() || app.title_field().is_some()).and_then(|sub| {
         let (place, surface) = sub.create_subsurface(window.wl_surface().clone(), &qh);
         let scale = SurfaceScale::bind(&globals, &surface, &qh);
         Some(tabs::TitleStrip::new(place, surface, scale, SlotPool::new(1024 * 1024, &shm).ok()?))
@@ -940,15 +949,18 @@ impl<A: App> PointerHandler for Host<A> {
         for event in events {
             let (x, y) = (event.position.0 as f32, event.position.1 as f32);
             if self.strip.as_ref().is_some_and(|s| s.surface == event.surface) {
-                let hit = tabs::hit(tabs::strip_width(self.width as f32), self.app.tabs().map_or(0, |t| t.0.len()), x, y);
+                let field = self.app.tabs().is_none();
+                let hit = if field { let (fx, fw) = tabs::field_place(self.width as f32); (x >= fx && x < fx + fw).then_some(if x > fx + fw - 34.0 { tabs::TabHit::Close(0) } else { tabs::TabHit::Tab(0) }) }
+                    else { tabs::hit(tabs::strip_width(self.width as f32), self.app.tabs().map_or(0, |t| t.0.len()), x, y) };
                 match event.kind {
                     PointerEventKind::Enter { .. } | PointerEventKind::Motion { .. } if hit != self.tab_hover => { self.tab_hover = hit; self.dirty = true; }
                     PointerEventKind::Leave { .. } => { self.tab_hover = None; self.dirty = true; }
                     PointerEventKind::Press { button, serial, .. } => {
                         self.last_serial = serial;
-                        if let Some(hit) = hit { self.with_ctx(qh, |app, ctx| { app.tab_pressed(hit, button, ctx); ctx.redraw(); }); }
+                        if field { if hit.is_some() { self.with_ctx(qh, |app, ctx| { app.title_field_pressed(hit == Some(tabs::TabHit::Close(0)), ctx); ctx.redraw(); }); } }
+                        else if let Some(hit) = hit { self.with_ctx(qh, |app, ctx| { app.tab_pressed(hit, button, ctx); ctx.redraw(); }); }
                     }
-                    PointerEventKind::Axis { vertical, .. } if vertical.discrete != 0 => self.with_ctx(qh, |app, ctx| { app.tab_step(vertical.discrete.signum() as isize, ctx); ctx.redraw(); }),
+                    PointerEventKind::Axis { vertical, .. } if !field && vertical.discrete != 0 => self.with_ctx(qh, |app, ctx| { app.tab_step(vertical.discrete.signum() as isize, ctx); ctx.redraw(); }),
                     _ => {}
                 }
                 continue;
