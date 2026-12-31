@@ -4,11 +4,12 @@
 mod buffer;
 mod code;
 mod drafts;
+mod spell;
 
 use buffer::{Buffer, Kind};
 use code::Piece;
 use drafts::{Draft, Look};
-use brackhorn_app::{Align, App, AppPalette, BTN_LEFT, BTN_MIDDLE, Canvas, Color, Ctx, Editor, Fonts, KeyEvent, Keysym, Pointer, Symbol, Weight, find::{self, FindHit}, tabs::TabHit};
+use brackhorn_app::{Align, App, AppPalette, BTN_LEFT, BTN_MIDDLE, BTN_RIGHT, Canvas, Color, Ctx, Editor, Fonts, KeyEvent, Keysym, Pointer, Symbol, Weight, find::{self, FindHit}, tabs::TabHit};
 use std::{borrow::Cow, collections::HashMap, io::Write, ops::Range, os::unix::{ffi::{OsStrExt, OsStringExt}}, path::{Path, PathBuf}, process::{Command, Stdio}, sync::Arc, time::{Duration, Instant}};
 
 const STATUS: f32 = 32.0;
@@ -37,7 +38,7 @@ enum Prompt {
 }
 
 #[derive(Clone, Copy, PartialEq)]
-enum Hit { New, Open, Save, SaveAs, Undo, Redo, Lang, Numbers, Wrap, Find, InFind(FindHit), Pick(usize), Accept, DontSave, Cancel, Browse, ThrowAway, SaveLeft }
+enum Hit { New, Open, Save, SaveAs, Undo, Redo, Lang, Numbers, Wrap, Find, InFind(FindHit), Pick(usize), Accept, DontSave, Cancel, Browse, ThrowAway, SaveLeft, Word(usize) }
 
 #[derive(Clone, Copy, PartialEq)]
 enum Drag { None, Select, Scrollbar(f32) }
@@ -78,7 +79,17 @@ struct Doc {
 
 struct Find { words: Editor, found: Vec<Range<usize>>, at: usize, typing: bool }
 
+/// What a word that isn't in the dictionary might be, beside it.
+struct Instead { word: Range<usize>, is: Vec<String>, x: f32, y: f32 }
+
+const INSTEAD_W: f32 = 250.0;
+const INSTEAD_ROW: f32 = 32.0;
+
 struct Notepad {
+    spell: Option<spell::Spell>,
+    spell_at: Option<Instant>,
+    spell_was: Option<std::time::SystemTime>,
+    instead: Option<Instead>,
     palette: AppPalette,
     fonts: Arc<Fonts>,
     mono: Arc<Fonts>,
@@ -172,10 +183,40 @@ impl Notepad {
     fn new(initial: Vec<PathBuf>) -> Self {
         let folder = drafts::folder();
         Self {
+            spell: None, spell_at: None, spell_was: None, instead: None,
             palette: AppPalette::load(), fonts: brackhorn_app::fonts(), mono: Fonts::mono(), docs: vec![Doc::new(1, String::new(), None, false, false)], on: 0, last_id: 1,
             look: Look::load(&folder), folder, advances: [HashMap::new(), HashMap::new()], find: None, langs_open: false, prompt: Prompt::None,
             picking: false, keeping: false, hover: None, drag: Drag::None, last_click: None, message: None, initial,
         }
+    }
+
+    /// Spelling as Settings has it now: looked at now and then, and read again only when it changed.
+    fn tend_spelling(&mut self, ctx: &Ctx<Self>) {
+        if self.spell_at.is_some_and(|t| t.elapsed() < Duration::from_secs(2)) { return; }
+        let (first, changed) = (self.spell_at.is_none(), spell::changed());
+        self.spell_at = Some(Instant::now());
+        if !first && changed == self.spell_was { return; }
+        self.spell_was = changed;
+        let sender = ctx.sender();
+        std::thread::spawn(move || {
+            let wanted = spell::wanted();
+            let spell = if wanted.on { spell::load(&wanted) } else { None };
+            let _ = sender.send(Box::new(move |app: &mut Notepad, ctx: &mut Ctx<Notepad>| { app.spell = spell; app.instead = None; ctx.redraw(); }));
+        });
+    }
+
+    /// The word there that isn't in the dictionary.
+    fn wrong_word(&self, pos: usize) -> Option<Range<usize>> {
+        let doc = &self.docs[self.on];
+        let spell = self.spell.as_ref().filter(|_| !doc.is_code())?;
+        let r = doc.rows[self.row_of(pos)].clone();
+        spell::words(&doc.buffer.text[r.clone()]).into_iter().map(|w| r.start + w.start..r.start + w.end).find(|w| pos >= w.start && pos <= w.end).filter(|w| !spell.right(&doc.buffer.text[w.clone()]))
+    }
+
+    fn instead_at(&self, w: f32, h: f32) -> Option<find::Place> {
+        let i = self.instead.as_ref()?;
+        let tall = (i.is.len().max(1) + 1) as f32 * INSTEAD_ROW + 13.0;
+        Some((i.x.min(w - INSTEAD_W - 6.0).max(6.0), if i.y + tall > h - STATUS { (i.y - tall - self.line()).max(6.0) } else { i.y }, INSTEAD_W, tall))
     }
 
     fn doc_name(&self) -> String { self.docs[self.on].name() }
@@ -490,6 +531,10 @@ impl Notepad {
                 return (row >= 0.0 && row < code::LANGS.len().div_ceil(2) as f32 && i < code::LANGS.len()).then_some(Hit::Pick(i));
             }
         }
+        if let (Some((ix, iy, iw, ih)), Some(i)) = (self.instead_at(w, h), &self.instead) && x >= ix && x < ix + iw && y >= iy && y < iy + ih {
+            let k = ((y - iy - 6.0) / INSTEAD_ROW).max(0.0) as usize;
+            return Some(Hit::Word(if k >= i.is.len().max(1) { i.is.len() } else if i.is.is_empty() { usize::MAX } else { k }));
+        }
         if let Some((_, buttons)) = self.card(w, h) && let Some(b) = buttons.iter().find(|b| within(b, 36.0)) { return Some(b.hit); }
         if self.find.is_some() && matches!(self.prompt, Prompt::None) && let Some(hit) = find::hit(self.find_at(w), x, y) { return Some(Hit::InFind(hit)); }
         self.buttons(w).into_iter().find(|b| within(b, 32.0)).map(|b| b.hit)
@@ -548,6 +593,7 @@ impl Notepad {
     // Editing.
 
     fn changed(&mut self, ctx: &mut Ctx<Self>) {
+        self.instead = None;
         self.docs[self.on].rows_stale = true;
         if !self.docs[self.on].lang_chosen && self.docs[self.on].path.is_none() { self.docs[self.on].lang = code::of(None, &self.docs[self.on].buffer.text); }
         self.docs[self.on].modified = self.docs[self.on].buffer.text != self.docs[self.on].saved;
@@ -800,6 +846,19 @@ impl Notepad {
             Hit::InFind(FindHit::Up) => self.show_found(-1, ctx),
             Hit::InFind(FindHit::Down) => self.show_found(1, ctx),
             Hit::InFind(FindHit::Close) => self.find = None,
+            Hit::Word(usize::MAX) => {}
+            Hit::Word(k) => if let Some(i) = self.instead.take() {
+                let was = self.docs[self.on].buffer.text.get(i.word.clone()).unwrap_or_default().to_string();
+                match i.is.get(k) {
+                    Some(word) => {
+                        let b = &mut self.docs[self.on].buffer;
+                        b.select(i.word);
+                        b.replace_selection(word, Kind::Other);
+                        self.changed(ctx);
+                    }
+                    None => if let Some(Err(why)) = self.spell.as_mut().map(|s| s.add(&was)) { self.message = Some((format!("The word wasn't kept: {why}"), true)); },
+                }
+            },
             Hit::ThrowAway => self.throw_away(ctx),
             Hit::SaveLeft => if let Some(i) = self.left() { self.show(i, ctx); self.docs[i].left = false; self.save(After::Stay, ctx); },
             Hit::Save => self.save(After::Stay, ctx),
@@ -910,6 +969,7 @@ impl App for Notepad {
     }
 
     fn draw(&mut self, c: &mut Canvas, ctx: &Ctx<Self>) {
+        self.tend_spelling(ctx);
         self.sync(ctx.width);
         let (w, h) = (ctx.width, ctx.height);
         let (scroll, across) = (self.docs[self.on].scroll, self.docs[self.on].across);
@@ -978,6 +1038,16 @@ impl App for Notepad {
                     let x = x_of(part.start);
                     if x > w { break; }
                     c.text(&face, &display(&text[part]), x, mid, size, Weight::Regular, Align::Start, fg);
+                }
+            }
+            if let Some(spell) = self.spell.as_ref().filter(|_| !doc.is_code()) {
+                for word in spell::words(&text[r.clone()]) {
+                    let (a, b) = (r.start + word.start, r.start + word.end);
+                    // (the one that's being written isn't finished)
+                    if b == doc.buffer.cursor || spell.right(&text[a..b]) { continue; }
+                    let (mut x, end, base) = (x_of(a), x_of(b), y + line - 4.5);
+                    let mut up = false;
+                    while x < end { let to = (x + 2.5).min(end); c.line(x, base + if up { 1.3 } else { -1.3 }, to, base + if up { -1.3 } else { 1.3 }, 1.2, p.error); up = !up; x = to; }
                 }
             }
             if row == caret_row && matches!(self.prompt, Prompt::None) && !self.find.as_ref().is_some_and(|f| f.typing) {
@@ -1054,6 +1124,21 @@ impl App for Notepad {
             }
             for b in &buttons { self.draw_button(c, b, 36.0); }
         }
+        if let (Some((x, y, iw, ih)), Some(i)) = (self.instead_at(w, h), &self.instead) {
+            c.shadow(x, y, iw, ih, 10.0, 8.0, Color::rgba(0.0, 0.0, 0.0, 1.0));
+            c.rounded_rect(x, y, iw, ih, 10.0, p.surface_container);
+            c.rounded_rect_outline(x, y, iw, ih, 10.0, 1.0, p.outline_variant);
+            let n = i.is.len();
+            for k in 0..n.max(1) + 1 {
+                let last = k == n.max(1);
+                let ry = y + 6.0 + k as f32 * INSTEAD_ROW + if last { 1.0 } else { 0.0 };
+                let hit = if last { Hit::Word(n) } else { Hit::Word(k) };
+                if last { c.rounded_rect(x + 10.0, ry - 1.0, iw - 20.0, 1.0, 0.0, p.outline_variant); }
+                if self.hover == Some(hit) && (last || n > 0) { c.rounded_rect(x + 6.0, ry, iw - 12.0, INSTEAD_ROW, 7.0, p.surface_container_highest); }
+                let (words, weight, color) = if last { ("Add to my words", Weight::Regular, p.on_surface) } else if n == 0 { ("Nothing like it", Weight::Regular, p.on_surface_variant) } else { (i.is[k].as_str(), Weight::Medium, p.on_surface) };
+                c.text(f, &Canvas::ellipsize(f, words, 14.0, weight, iw - 36.0), x + 18.0, ry + INSTEAD_ROW / 2.0, 14.0, weight, Align::Start, color);
+            }
+        }
         if self.langs_open && matches!(self.prompt, Prompt::None) {
             let (x, y, lw, lh) = self.langs_at(w);
             c.shadow(x, y, lw, lh, 10.0, 8.0, Color::rgba(0.0, 0.0, 0.0, 1.0));
@@ -1072,6 +1157,7 @@ impl App for Notepad {
     fn key(&mut self, e: &KeyEvent, ctx: &mut Ctx<Self>) {
         if !matches!(self.prompt, Prompt::None) { return self.prompt_key(e, ctx); }
         let (ctrl, shift) = (ctx.modifiers.ctrl, ctx.modifiers.shift);
+        if self.instead.take().is_some() { ctx.redraw(); if e.keysym == Keysym::Escape { return; } }
         if self.langs_open && e.keysym == Keysym::Escape { self.langs_open = false; return ctx.redraw(); }
         match e.keysym {
             Keysym::f | Keysym::F if ctrl => return self.open_find(ctx),
@@ -1150,6 +1236,7 @@ impl App for Notepad {
             Pointer::Press { x, y, button: BTN_LEFT } => {
                 let hit = self.hit(x, y, w, h);
                 if let Some(hit) = hit { return self.activate(hit, ctx); }
+                if self.instead.take().is_some() { return ctx.redraw(); }
                 if self.langs_open { self.langs_open = false; return ctx.redraw(); }
                 if y < self.top(w) || self.card(w, h).is_some_and(|((cx, cy, cw, ch), _)| x >= cx && x < cx + cw && y >= cy && y < cy + ch) { return; }
                 if let Some(f) = &mut self.find { f.typing = false; }
@@ -1176,12 +1263,27 @@ impl App for Notepad {
                 }
                 ctx.redraw();
             }
+            Pointer::Press { x, y, button: BTN_RIGHT } => {
+                self.instead = None;
+                ctx.redraw();
+                if self.hit(x, y, w, h).is_some() || y < self.top(w) || y >= h - STATUS || !matches!(self.prompt, Prompt::None) { return; }
+                self.sync(w);
+                let pos = self.pointer_pos(x, y, w);
+                let Some(word) = self.wrong_word(pos) else { return };
+                let is = self.spell.as_ref().map(|s| s.instead(&self.docs[self.on].buffer.text[word.clone()])).unwrap_or_default();
+                let row = self.row_of(word.start);
+                let below = self.top(w) + PAD_Y - self.docs[self.on].scroll + (row + 1) as f32 * self.line();
+                let left = self.gutter() - self.docs[self.on].across + self.caret_x(word.start);
+                self.docs[self.on].buffer.select(word.clone());
+                self.instead = Some(Instead { word, is, x: left, y: below });
+            }
             Pointer::Release { .. } => {
                 self.drag = Drag::None;
                 ctx.redraw();
             }
             Pointer::Scroll { dx, dy, discrete, .. } => {
                 let delta = if discrete != 0 { discrete as f32 * self.line() * 3.0 } else { dy };
+                self.instead = None;
                 self.sync(w);
                 let (down, along) = if ctx.modifiers.shift { (0.0, delta) } else { (delta, dx) };
                 self.set_scroll(self.docs[self.on].scroll + down, w, h);

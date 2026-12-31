@@ -10,6 +10,7 @@ distribution (`distro`), its installer and its updater.
 Also used:
 
 - [Smithay](https://github.com/Smithay/smithay), the toolkit under the window manager (MIT)
+- [Spellbook](https://github.com/helix-editor/spellbook), spelling with Hunspell's dictionaries, in Notepad (MPL-2.0)
 - Inter and JetBrains Mono, the fonts in `assets/fonts`, under the SIL Open Font License (their licenses are beside them)
 - The words the on-screen keyboard suggests (`assets/words`): the most used ones from [FrequencyWords](https://github.com/hermitdave/FrequencyWords)
   by Hermit Dave (OpenSubtitles 2018), under CC BY-SA 4.0

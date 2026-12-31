@@ -21,7 +21,7 @@ jobs:
           # (a mirror that stops answering is asked again, not waited for)
           printf 'Acquire::Retries "4";\nAcquire::http::Timeout "20";\nAcquire::https::Timeout "20";\n' | sudo tee /etc/apt/apt.conf.d/99-again >/dev/null
           sudo apt-get update -qq
-          sudo apt-get install -yqq libgbm-dev libegl-dev libgles-dev libseat-dev libudev-dev libinput-dev libxkbcommon-dev libxkbcommon-x11-0 libwayland-dev libdrm-dev libpixman-1-dev libfontconfig-dev libdbus-1-dev libavformat-dev libavcodec-dev libavutil-dev libswscale-dev libavfilter-dev libavdevice-dev libswresample-dev pkg-config clang xvfb xwayland x11-apps imagemagick xdotool wl-clipboard libgl1-mesa-dri fonts-inter fonts-noto-core fonts-noto-cjk fonts-noto-color-emoji tesseract-ocr ffmpeg grim wf-recorder pulseaudio pulseaudio-utils python3-dbus python3-gi >/dev/null
+          sudo apt-get install -yqq libgbm-dev libegl-dev libgles-dev libseat-dev libudev-dev libinput-dev libxkbcommon-dev libxkbcommon-x11-0 libwayland-dev libdrm-dev libpixman-1-dev libfontconfig-dev libdbus-1-dev libavformat-dev libavcodec-dev libavutil-dev libswscale-dev libavfilter-dev libavdevice-dev libswresample-dev pkg-config clang xvfb xwayland x11-apps imagemagick xdotool wl-clipboard libgl1-mesa-dri fonts-inter fonts-noto-core fonts-noto-cjk fonts-noto-color-emoji tesseract-ocr ffmpeg grim wf-recorder pulseaudio pulseaudio-utils python3-dbus python3-gi hunspell-en-us >/dev/null
           rustup update stable >/dev/null 2>&1
       - name: Build
         id: build
@@ -71,7 +71,7 @@ jobs:
           pulseaudio --daemonize --exit-idle-time=-1 -n -L 'module-native-protocol-unix' -L 'module-null-sink sink_name=desk sink_properties=device.description=Speakers' -L 'module-null-sink sink_name=ears sink_properties=device.description=Headphones' > shots/sound.txt 2>&1 || true
           for n in 'Web browser' Game; do (PULSE_PROP="application.name='$n'" timeout 180 paplay --raw --client-name="$n" /dev/zero || true) > /dev/null 2>&1 & done
           BRACKHORN_DEV_SPAWN='python3 '$PWD'/.github/a-song.py & brackhorn-notepad' dbus-run-session timeout 150 brackhorn --nested > shots/panels.txt 2>&1 & desk=$!; sleep 13
-          python3 .github/panels-try.py $(ls rt/brackhorn-*.settings | head -1) shots > shots/panels-said.txt 2>&1; cat shots/panels-said.txt; grep -q 'keyboard came by itself: True' shots/panels-said.txt || { bad="$bad panels"; echo "::error title=Panels::$(tail -12 shots/panels-said.txt | tr '\n' '|')"; }; pkill -x brackhorn; wait $desk
+          python3 .github/panels-try.py $(ls rt/brackhorn-*.settings | head -1) shots > shots/panels-said.txt 2>&1; cat shots/panels-said.txt; { grep -q 'keyboard came by itself: True' shots/panels-said.txt && ! grep -q Traceback shots/panels-said.txt; } || { bad="$bad panels"; echo "::error title=Panels::$(tail -12 shots/panels-said.txt | tr '\n' '|')"; }; pkill -x brackhorn; wait $desk
           # The Terminal: tabs, parts side by side, finding and its menu.
           mkdir -p "home/games/Red Road" home/games/Neverdeep home/games/logs; printf 'one\nno errors found\n' > home/games/logs/run1.txt; printf 'a\nerror 5: disk is busy\nerror 5: tried again\n' > home/games/logs/run2.txt
           printf 'The page with all of it:\nhttps://brackhorn.com\n' > home/games/notes.txt; printf "PS1='\\[\\e[32m\\]robin@brackhorn \\[\\e[34m\\]\\w\\[\\e[0m\\] \\$ '\nalias ls='ls --color=auto'\n" > home/.bashrc
@@ -80,7 +80,7 @@ jobs:
           grep -q '^ALL RIGHT' shots/terminal-said.txt || { bad="$bad terminal"; echo "::error title=Terminal::$(tail -12 shots/terminal-said.txt | tr '\n' '|') $(tail -3 shots/terminal.txt | tr '\n' ' ')"; }
           # Notepad. (what asks for the administrator's password is a stand-in)
           rm -rf home/.local/state/brackhorn/notepad ${XDG_STATE_HOME:-none}/brackhorn/notepad; mkdir -p st; printf '#!/bin/sh\nexec sudo "$@"\n' > st/pkexec; chmod +x st/pkexec
-          dbus-run-session timeout 120 brackhorn --nested > shots/notepad-desk.txt 2>&1 & desk=$!; sleep 11
+          dbus-run-session timeout 170 brackhorn --nested > shots/notepad-desk.txt 2>&1 & desk=$!; sleep 11
           PATH=$PWD/st:$PATH python3 .github/notepad-try.py $(ls rt/brackhorn-*.settings | head -1) shots > shots/notepad-said.txt 2>&1; cat shots/notepad-said.txt; pkill -x brackhorn; wait $desk
           grep -q '^ALL RIGHT' shots/notepad-said.txt || { bad="$bad notepad"; echo "::error title=Notepad::$(grep -v "^{.*'done'" shots/notepad-said.txt | tail -20 | tr '\n' '|') $(tail -5 shots/notepad.txt | tr '\n' ' ')"; }
           # Photos: changing one, and the rest of its toolbar.

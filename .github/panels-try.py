@@ -49,13 +49,15 @@ def osk():
     s = socket.socket(socket.AF_UNIX); s.settimeout(5); s.connect(sys.argv[1]); s.sendall(b'{"watch":true}\n')
     got = json.loads(s.makefile().readline()); s.close(); return got['access']['keyboard']
 print('keyboard came by itself:', osk(), flush=True)
-ask(set='screen-keyboard', value=False)
+def set_(what, value):  # (nothing is said back when it's done)
+    s = socket.socket(socket.AF_UNIX); s.connect(sys.argv[1]); s.sendall(json.dumps(dict(set=what, value=value)).encode() + b'\n'); time.sleep(0.4); s.close()
+set_('screen-keyboard', False)
 
 # The colors that are hard to tell apart, moved; and the light for a sound.
 for c in ('green', 'blue', 'gray', 'none'):
-    ask(set='colors', value=c); see('colors-' + c)
-ask(set='flash', value=True); time.sleep(1.5)
+    set_('colors', c); see('colors-' + c)
+set_('flash', True); time.sleep(1.5)
 s = socket.socket(socket.AF_UNIX); s.connect(sys.argv[1]); s.sendall(b'{"bell":true}\n'); s.close(); time.sleep(0.08)
 subprocess.run(['import', '-window', 'root', '-crop', '1280x800+0+0', '+repage', '%s/panel-flash.png' % sys.argv[2]])
-ask(set='flash', value=False)
+set_('flash', False)
 click(500, 200); ask(keys='super+equal'); see('magnifier'); ask(keys='super+equal'); ask(keys='super+minus')
