@@ -1100,7 +1100,7 @@ impl App for Notepad {
             Keysym::Tab if !ctrl => { self.docs[self.on].buffer.replace_selection("\t", Kind::Other); self.changed(ctx); }
             Keysym::Escape if self.find.is_some() => { self.find = None; ctx.redraw(); }
             Keysym::F3 => self.show_found(if shift { -1 } else { 1 }, ctx),
-            Keysym::a | Keysym::A if ctrl => { self.docs[self.on].buffer.select(0..self.docs[self.on].buffer.text.len()); ctx.redraw(); }
+            Keysym::a | Keysym::A if ctrl => { let b = &mut self.docs[self.on].buffer; b.select(0..b.text.len()); ctx.redraw(); }
             Keysym::c | Keysym::C if ctrl => if self.docs[self.on].buffer.has_selection() { ctx.copy_text(self.docs[self.on].buffer.selected().to_string()) },
             Keysym::x | Keysym::X if ctrl => if self.docs[self.on].buffer.has_selection() {
                 ctx.copy_text(self.docs[self.on].buffer.selected().to_string());
@@ -1126,7 +1126,8 @@ impl App for Notepad {
         match ev {
             Pointer::Motion { x, y } => match self.drag {
                 Drag::Select => {
-                    self.docs[self.on].buffer.set_cursor(self.pointer_pos(x, y, w), true);
+                    let to = self.pointer_pos(x, y, w);
+                    self.docs[self.on].buffer.set_cursor(to, true);
                     self.reveal(ctx);
                 }
                 Drag::Scrollbar(grab) => {
@@ -1164,7 +1165,8 @@ impl App for Notepad {
                 let double = self.last_click.is_some_and(|(at, last)| last == pos && at.elapsed() < Duration::from_millis(400));
                 self.docs[self.on].desired_x = None;
                 if double {
-                    self.docs[self.on].buffer.select(buffer::word_at(&self.docs[self.on].buffer.text, pos));
+                    let b = &mut self.docs[self.on].buffer;
+                    b.select(buffer::word_at(&b.text, pos));
                     self.last_click = None;
                 } else {
                     self.docs[self.on].buffer.set_cursor(pos, ctx.modifiers.shift);
