@@ -118,6 +118,8 @@ impl Brackhorn {
     fn talk_begin(&mut self) {
         if self.locked || self.greeter.is_some() { return }
         let (Some(cli), Some(voice)) = (cli(), voice()) else { return self.talk_says("Its voice isn't here yet. Get it in Settings, Time and language.") };
+        // (the system's own is made for processors from about 2013 on)
+        if !cli.starts_with(data()) && !(std::arch::is_x86_feature_detected!("avx2") && std::arch::is_x86_feature_detected!("fma")) { return self.talk_says("This PC's processor is too old for it.") }
         // (PulseAudio's own recorder gives what it has right away)
         let plain = ["--raw", "--format=s16le", "--rate=16000", "--channels=1", "--latency-msec=40", "--client-name=Type by talking"];
         let child = Command::new("parec").args(plain).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn()
