@@ -6,7 +6,11 @@
 
 mod colors;
 mod input;
+mod layout;
+mod panel;
+mod part;
 mod render;
+mod text;
 
 use std::{
     collections::HashMap,
@@ -14,18 +18,15 @@ use std::{
     io::{Read, Write},
     os::fd::OwnedFd,
     sync::Arc,
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 use alacritty_terminal::{
-    event::{Event as TermEvent, EventListener, WindowSize},
-    event_loop::{EventLoop as PtyLoop, EventLoopSender, Msg},
+    event::Event as TermEvent,
     grid::{Dimensions, Scroll},
     index::{Column, Line, Point, Side},
     selection::{Selection, SelectionType},
-    sync::FairMutex,
-    term::{Config as TermConfig, Term, TermMode},
-    tty,
+    term::{TermMode, search::Match},
 };
 use smithay_client_toolkit::{
     compositor::{CompositorHandler, CompositorState},
@@ -54,36 +55,37 @@ use smithay_client_toolkit::{
     seat::{
         Capability, SeatHandler, SeatState,
         keyboard::{KeyEvent, KeyboardHandler, Keysym, Modifiers, RawModifiers},
-        pointer::{BTN_LEFT, BTN_MIDDLE, PointerEvent, PointerEventKind, PointerHandler},
+        pointer::{BTN_LEFT, BTN_MIDDLE, BTN_RIGHT, PointerEvent, PointerEventKind, PointerHandler},
     },
     shell::{
         WaylandSurface,
         xdg::{
-            XdgShell,
+            XdgShell, XdgSurface,
             window::{Window, WindowConfigure, WindowDecorations, WindowHandler},
         },
     },
     shm::{Shm, ShmHandler, slot::SlotPool},
+    subcompositor::SubcompositorState,
 };
 
-use crate::{colors::Palette, render::Renderer};
+use brackhorn_app::{AppPalette, Canvas, Editor, Fonts, tabs::{TabHit, Tabs, TitleStrip}};
+
+use crate::{
+    colors::{Palette, mix},
+    layout::{Node, Rect},
+    panel::{Do, FindHit, Menu},
+    part::Part,
+    render::{Marks, Renderer},
+};
 
 const APP_ID: &str = "brackhorn-terminal";
-const FONT_SIZE: f32 = 14.0;
-const PADDING: u32 = 8;
-
-/// Forwards terminal events from the PTY thread into the main loop.
-#[derive(Clone)]
-struct Proxy(channel::Sender<TermEvent>);
-
-impl EventListener for Proxy {
-    fn send_event(&self, event: TermEvent) {
-        let _ = self.0.send(event);
-    }
-}
+const FONT_SIZE: f32 = 15.0;
+/// The room around the text of each part.
+const PAD_X: u32 = 20;
+const PAD_Y: u32 = 12;
 
 /// Terminal dimensions in cells.
-#[derive(Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq)]
 struct GridSize {
     cols: usize,
     lines: usize,
@@ -101,6 +103,26 @@ impl Dimensions for GridSize {
     }
 }
 
+/// A tab: the parts it's split into, the one typed in, and what it's called.
+struct Tab {
+    tree: Node,
+    focus: u64,
+    name: String,
+}
+
+struct Find {
+    words: Editor,
+    found: Vec<Match>,
+    at: usize,
+    /// The part `found` is in.
+    part: u64,
+    typing: bool,
+    /// More was said since the last look.
+    stale: bool,
+    looked: Instant,
+    hover: Option<FindHit>,
+}
+
 struct App {
     registry: RegistryState,
     seat_state: SeatState,
@@ -114,8 +136,17 @@ struct App {
     window: Window,
     loop_handle: LoopHandle<'static, App>,
 
-    term: Arc<FairMutex<Term<Proxy>>>,
-    pty: EventLoopSender,
+    parts: HashMap<u64, Part>,
+    tabs: Vec<Tab>,
+    tab: usize,
+    last_id: u64,
+    said: channel::Sender<(u64, TermEvent)>,
+    strip: Option<TitleStrip>,
+    tab_hover: Option<TabHit>,
+    menu: Option<Menu>,
+    find: Option<Find>,
+    fonts: Arc<Fonts>,
+    look: AppPalette,
     renderer: Renderer,
     palette: Palette,
 
@@ -131,36 +162,184 @@ struct App {
     pointer: Option<wl_pointer::WlPointer>,
     modifiers: Modifiers,
     last_serial: u32,
-    selecting: bool,
+    /// The part text is being chosen in.
+    selecting: Option<u64>,
+    /// The line between parts being dragged.
+    dragging: Option<usize>,
+    last_click: Option<(Instant, (f64, f64), u32)>,
     pending_copy: bool,
     pointer_pos: (f64, f64),
     focused: bool,
 }
 
 impl App {
-    fn grid_size(&self) -> GridSize {
+    fn room(&self) -> Rect { Rect { x: 0.0, y: 0.0, w: self.width as f32, h: self.height as f32 } }
+
+    fn places(&self) -> Vec<(u64, Rect)> { self.tabs.get(self.tab).map_or_else(Vec::new, |t| t.tree.parts(self.room())) }
+
+    fn focus(&self) -> u64 { self.tabs.get(self.tab).map_or(0, |t| t.focus) }
+
+    fn part(&self) -> Option<&Part> { self.parts.get(&self.focus()) }
+
+    fn grid_size(&self, r: Rect) -> GridSize {
         let (cw, ch) = self.renderer.cell_size_logical();
-        let cols = ((self.width.saturating_sub(PADDING * 2)) as f32 / cw).floor().max(2.0) as usize;
-        let lines = ((self.height.saturating_sub(PADDING * 2)) as f32 / ch).floor().max(1.0) as usize;
-        GridSize { cols, lines }
+        GridSize {
+            cols: ((r.w - PAD_X as f32 * 2.0) / cw).floor().max(2.0) as usize,
+            lines: ((r.h - PAD_Y as f32 * 2.0) / ch).floor().max(1.0) as usize,
+        }
     }
 
-    fn resize_terminal(&mut self) {
-        let size = self.grid_size();
-        let (cw, ch) = self.renderer.cell_size_logical();
-        self.term.lock().resize(size);
-        let _ = self.pty.send(Msg::Resize(WindowSize {
-            num_lines: size.lines as u16,
-            num_cols: size.cols as u16,
-            cell_width: cw as u16,
-            cell_height: ch as u16,
-        }));
+    /// Every part of every tab gets the size its place has now.
+    fn resize_parts(&mut self) {
+        let (room, cell) = (self.room(), self.renderer.cell_size_logical());
+        let places: Vec<_> = self.tabs.iter().flat_map(|t| t.tree.parts(room)).map(|(id, r)| (id, self.grid_size(r))).collect();
+        for (id, size) in places {
+            if let Some(part) = self.parts.get_mut(&id) { part.resize(size, cell); }
+        }
+        self.look_again();
+        self.dirty = true;
+    }
+
+    fn start_part(&mut self, folder: Option<std::path::PathBuf>) -> Option<u64> {
+        let id = self.last_id + 1;
+        let size = self.grid_size(self.room());
+        match Part::start(id, self.said.clone(), folder, size, self.renderer.cell_size_logical()) {
+            Ok(part) => {
+                self.last_id = id;
+                self.parts.insert(id, part);
+                Some(id)
+            }
+            Err(err) => {
+                eprintln!("Couldn't start a shell: {err}");
+                None
+            }
+        }
+    }
+
+    /// A new tab in the folder this one is in.
+    fn new_tab(&mut self) {
+        let folder = self.part().and_then(Part::folder);
+        let Some(id) = self.start_part(folder) else { return };
+        let at = if self.tabs.is_empty() { 0 } else { self.tab + 1 };
+        self.tabs.insert(at, Tab { tree: Node::Part(id), focus: id, name: self.parts[&id].name() });
+        self.show_tab(at);
+    }
+
+    fn show_tab(&mut self, i: usize) {
+        if i >= self.tabs.len() { return; }
+        self.tab = i;
+        self.menu = None;
+        self.selecting = None;
+        self.dragging = None;
+        self.look_again();
+        self.title();
+        self.dirty = true;
+    }
+
+    fn close_tab(&mut self, i: usize) {
+        if i >= self.tabs.len() { return; }
+        let tab = self.tabs.remove(i);
+        for (id, _) in tab.tree.parts(self.room()) { self.parts.remove(&id); }
+        if self.tabs.is_empty() { self.exit = true; return; }
+        let to = if self.tab > i || self.tab == self.tabs.len() { self.tab - 1 } else { self.tab };
+        self.show_tab(to);
+    }
+
+    /// One part is done: what was beside it takes its room.
+    fn close_part(&mut self, id: u64) {
+        self.parts.remove(&id);
+        let room = self.room();
+        let Some(i) = self.tabs.iter().position(|t| t.tree.parts(room).iter().any(|(p, _)| *p == id)) else { return };
+        let tab = &mut self.tabs[i];
+        let Some(rest) = tab.tree.clone().without(id) else { return self.close_tab(i) };
+        tab.tree = rest;
+        if tab.focus == id { tab.focus = tab.tree.parts(room)[0].0; }
+        self.menu = None;
+        self.dragging = None;
+        self.resize_parts();
+    }
+
+    fn can_split(&self, down: bool) -> bool {
+        let id = self.focus();
+        self.places().iter().find(|(p, _)| *p == id).is_some_and(|(_, r)| if down { r.h >= layout::LOWEST * 2.0 } else { r.w >= layout::NARROWEST * 2.0 })
+    }
+
+    fn split(&mut self, down: bool) {
+        if !self.can_split(down) { return; }
+        let folder = self.part().and_then(Part::folder);
+        let from = self.focus();
+        let Some(id) = self.start_part(folder) else { return };
+        let tab = &mut self.tabs[self.tab];
+        tab.tree.split(from, id, down);
+        tab.focus = id;
+        self.resize_parts();
+    }
+
+    fn set_focus(&mut self, id: u64) {
+        if self.focus() == id { return; }
+        if let Some(tab) = self.tabs.get_mut(self.tab) { tab.focus = id; }
+        self.look_again();
+        self.title();
+        self.dirty = true;
+    }
+
+    fn title(&self) {
+        if let Some(tab) = self.tabs.get(self.tab) { self.window.set_title(format!("{} - Terminal", tab.name)); }
+    }
+
+    /// Folders and PCs change while things run: the tabs follow.
+    fn name_tabs(&mut self) {
+        let mut changed = false;
+        for tab in &mut self.tabs {
+            let Some(name) = self.parts.get(&tab.focus).map(Part::name) else { continue };
+            if name != tab.name { tab.name = name; changed = true; }
+        }
+        if changed { self.title(); self.dirty = true; }
+    }
+
+    fn look_again(&mut self) { if let Some(find) = &mut self.find { find.stale = true; } }
+
+    /// Finds the words again when they, the part or what's in it changed. A program that talks a lot isn't looked through every time.
+    fn look(&mut self, now: bool) {
+        let id = self.focus();
+        let Some(part) = self.parts.get(&id) else { return };
+        let Some(find) = &mut self.find else { return };
+        if !now && find.part == id && (!find.stale || find.looked.elapsed() < Duration::from_millis(300)) { return; }
+        let term = part.term.lock();
+        let found = text::find(&term, &find.words.text);
+        // A new search begins at the newest one that shows, or the one before it.
+        if now || find.part != id {
+            let bottom = Line(alacritty_terminal::grid::Dimensions::screen_lines(&*term) as i32 - term.grid().display_offset() as i32);
+            find.at = found.iter().rposition(|m| m.start().line < bottom).unwrap_or(0);
+        }
+        find.at = find.at.min(found.len().saturating_sub(1));
+        (find.found, find.part, find.stale, find.looked) = (found, id, false, Instant::now());
+        self.dirty = true;
+    }
+
+    fn show_found(&mut self, by: isize) {
+        self.look(false);
+        let Some(find) = &mut self.find else { return };
+        let n = find.found.len() as isize;
+        if n == 0 { return; }
+        find.at = (find.at as isize + by).rem_euclid(n) as usize;
+        let to = *find.found[find.at].start();
+        if let Some(part) = self.parts.get(&find.part) { part.term.lock().scroll_to_point(to); }
+        self.dirty = true;
+    }
+
+    fn open_find(&mut self) {
+        // What's chosen is what's looked for, when it's a word or two.
+        let chosen = self.part().and_then(|p| p.term.lock().selection_to_string()).filter(|t| !t.is_empty() && !t.contains('\n') && t.chars().count() < 80);
+        let words = chosen.or_else(|| self.find.take().map(|f| f.words.text)).unwrap_or_default();
+        self.find = Some(Find { words: Editor::new(words), found: Vec::new(), at: 0, part: 0, typing: true, stale: true, looked: Instant::now(), hover: None });
+        self.look(true);
+        self.show_found(0);
+        self.dirty = true;
     }
 
     fn write_pty(&self, bytes: Vec<u8>) {
-        if !bytes.is_empty() {
-            let _ = self.pty.send(Msg::Input(bytes.into()));
-        }
+        if let Some(part) = self.part() { part.write(bytes); }
     }
 
     fn request_redraw(&mut self, qh: &QueueHandle<Self>) {
@@ -174,16 +353,48 @@ impl App {
         if !self.configured {
             return;
         }
+        self.look(false);
         let scale = self.scale.factor() as f32;
         let (pw, ph) = self.scale.pixels(self.width, self.height);
         let stride = pw * 4;
+        let (places, focus, room) = (self.places(), self.focus(), self.room());
+        let px = |v: f32| (v * scale).round() as i32;
         let Ok((buffer, canvas)) = self.pool.create_buffer(pw, ph, stride, wl_shm::Format::Argb8888) else {
             return;
         };
-        {
-            let term = self.term.lock();
-            self.renderer
-                .draw(canvas, pw as u32, ph as u32, scale, &term, &self.palette, self.focused);
+        render::fill(canvas, self.palette.background);
+        for (id, r) in &places {
+            let Some(part) = self.parts.get(id) else { continue };
+            let term = part.term.lock();
+            let links = text::links(&term);
+            let top = Line(-(term.grid().display_offset() as i32));
+            let bottom = Line(top.0 + alacritty_terminal::grid::Dimensions::screen_lines(&*term) as i32);
+            let find = self.find.as_ref().filter(|f| f.part == *id);
+            let found: Vec<Match> = find.map_or_else(Vec::new, |f| f.found.iter().filter(|m| m.end().line >= top && m.start().line < bottom).cloned().collect());
+            let marks = Marks { links: &links, found: &found, at: find.and_then(|f| f.found.get(f.at)) };
+            self.renderer.draw(canvas, pw as u32, ph as u32, (px(r.x), px(r.y)), scale, &term, &self.palette, self.focused && *id == focus, &marks);
+        }
+        let line = mix(self.palette.background, self.palette.foreground, 0.16);
+        for d in self.tabs.get(self.tab).map_or_else(Vec::new, |t| t.tree.dividers(room)) {
+            render::rect(canvas, pw as u32, ph as u32, px(d.line.x), px(d.line.y), px(d.line.w).max(1), px(d.line.h).max(1), line);
+        }
+        if let Some((_, r)) = places.iter().find(|(id, _)| *id == focus).filter(|_| places.len() > 1) {
+            render::rect(canvas, pw as u32, ph as u32, px(r.x), px(r.y), px(r.w), px(2.0).max(1), self.palette.selection);
+        }
+        let mut lay = |c: &Canvas, r: Rect| panel::lay(canvas, pw, ph, c, px(r.x - panel::AROUND), px(r.y - panel::AROUND));
+        if let Some(find) = &self.find {
+            let place = panel::find_place(room.w);
+            let said = panel::count(&find.words.text, find.at, find.found.len());
+            lay(&panel::draw_find(place, &find.words, &said, find.typing, find.hover, &self.fonts, &self.look, scale), place);
+        }
+        if let Some(menu) = &self.menu { lay(&menu.draw(&self.fonts, &self.look, scale), menu.place); }
+
+        // The tabs are above the window, and don't count as part of its size.
+        self.window.xdg_surface().set_window_geometry(0, 0, self.width as i32, self.height as i32);
+        if let Some(strip) = self.strip.as_mut() {
+            let names: Vec<String> = self.tabs.iter().map(|t| t.name.clone()).collect();
+            let tabs = Tabs { names: &names, on: self.tab, hover: self.tab_hover, icon: Some(prompt) };
+            strip.draw(&tabs, &self.fonts, &self.look, self.width as f32, self.scale.factor(), false, &self.compositor);
         }
         let surface = self.window.wl_surface();
         self.scale.apply(surface, self.width, self.height);
@@ -195,21 +406,95 @@ impl App {
         self.frame_pending = true;
     }
 
-    /// Converts a surface position to a grid point.
-    fn point_at(&self, x: f64, y: f64) -> (Point, Side) {
+    /// Where in a part's text a place in the window is.
+    fn point_in(&self, id: u64, x: f64, y: f64) -> Option<(Point, Side)> {
+        let r = self.places().into_iter().find(|(p, _)| *p == id)?.1;
         let (cw, ch) = self.renderer.cell_size_logical();
-        let term = self.term.lock();
-        let col = ((x - PADDING as f64) / cw as f64).max(0.0);
-        let row = ((y - PADDING as f64) / ch as f64).max(0.0) as usize;
+        let term = self.parts.get(&id)?.term.lock();
+        let col = ((x - r.x as f64 - PAD_X as f64) / cw as f64).max(0.0);
+        let row = ((y - r.y as f64 - PAD_Y as f64) / ch as f64).max(0.0) as usize;
         let row = row.min(term.screen_lines().saturating_sub(1));
         let column = (col as usize).min(term.columns() - 1);
         let side = if col.fract() < 0.5 { Side::Left } else { Side::Right };
         let offset = term.grid().display_offset() as i32;
-        (Point::new(Line(row as i32 - offset), Column(column)), side)
+        Some((Point::new(Line(row as i32 - offset), Column(column)), side))
+    }
+
+    fn open_menu(&mut self, x: f64, y: f64) {
+        let link = self.point_in(self.focus(), x, y).and_then(|(p, _)| text::link_at(&self.part()?.term.lock(), p));
+        let chosen = self.part().is_some_and(|p| p.term.lock().selection_to_string().is_some_and(|t| !t.is_empty()));
+        let pastes = self.data_device.as_ref().is_some_and(|d| d.data().selection_offer().is_some());
+        let can = panel::ITEMS.map(|(what, ..)| match what {
+            Do::Copy => chosen,
+            Do::Paste => pastes,
+            Do::OpenLink => link.is_some(),
+            Do::SplitRight => self.can_split(false),
+            Do::SplitDown => self.can_split(true),
+            _ => true,
+        });
+        self.menu = Some(Menu::at(x as f32, y as f32, (self.width as f32, self.height as f32), can, link));
+        self.dirty = true;
+    }
+
+    fn run(&mut self, what: Do, link: Option<String>) {
+        match what {
+            Do::Copy => self.pending_copy = true,
+            Do::Paste => self.paste(),
+            Do::OpenLink => if let Some(link) = link { open(&link) },
+            Do::NewTab => self.new_tab(),
+            Do::SplitRight => self.split(false),
+            Do::SplitDown => self.split(true),
+            Do::Find => self.open_find(),
+            Do::Close => self.close_part(self.focus()),
+        }
+        self.dirty = true;
+    }
+
+    fn step_tab(&mut self, by: isize) {
+        let n = self.tabs.len() as isize;
+        if n > 1 { self.show_tab((self.tab as isize + by).rem_euclid(n) as usize); }
+    }
+
+    fn strip_event(&mut self, event: &PointerEvent) {
+        let hit = brackhorn_app::tabs::hit(brackhorn_app::tabs::strip_width(self.width as f32), self.tabs.len(), event.position.0 as f32, event.position.1 as f32);
+        match event.kind {
+            PointerEventKind::Enter { .. } | PointerEventKind::Motion { .. } if hit != self.tab_hover => { self.tab_hover = hit; self.dirty = true; }
+            PointerEventKind::Leave { .. } => { self.tab_hover = None; self.dirty = true; }
+            PointerEventKind::Press { button, serial, .. } => {
+                self.last_serial = serial;
+                self.menu = None;
+                self.dirty = true;
+                match (hit, button) {
+                    (Some(TabHit::Tab(i)), BTN_LEFT) => self.show_tab(i),
+                    (Some(TabHit::Close(i)), BTN_LEFT) | (Some(TabHit::Tab(i) | TabHit::Close(i)), BTN_MIDDLE) => self.close_tab(i),
+                    (Some(TabHit::New), BTN_LEFT) => self.new_tab(),
+                    _ => {}
+                }
+            }
+            PointerEventKind::Axis { vertical, .. } if vertical.discrete != 0 => self.step_tab(vertical.discrete.signum() as isize),
+            _ => {}
+        }
+    }
+
+    fn pasted(&mut self, text: &str) {
+        if let Some(find) = self.find.as_mut().filter(|f| f.typing) {
+            find.words.insert(text);
+            self.look(true);
+            self.show_found(0);
+            return;
+        }
+        let Some(part) = self.part() else { return };
+        let text = text.replace("\r\n", "\r").replace('\n', "\r");
+        let bracketed = part.term.lock().mode().contains(TermMode::BRACKETED_PASTE);
+        // (nothing pasted can end the paste itself)
+        part.write(if bracketed { format!("\x1b[200~{}\x1b[201~", text.replace("\x1b[201~", "")).into_bytes() } else { text.into_bytes() });
     }
 
     fn copy(&mut self, qh: &QueueHandle<Self>) {
-        let text = self.term.lock().selection_to_string();
+        let text = match self.find.as_ref().filter(|f| f.typing) {
+            Some(find) => Some(find.words.selected_text().to_string()).filter(|t| !t.is_empty()),
+            None => self.part().and_then(|p| p.term.lock().selection_to_string()),
+        };
         let (Some(text), Some(device)) = (text, &self.data_device) else {
             return;
         };
@@ -238,17 +523,7 @@ impl App {
             let f = unsafe { file.get_mut() };
             match f.read(&mut buf) {
                 Ok(0) | Err(_) => {
-                    let text = String::from_utf8_lossy(&data).replace("\r\n", "\r").replace('\n', "\r");
-                    let bracketed = app.term.lock().mode().contains(TermMode::BRACKETED_PASTE);
-                    let mut bytes = Vec::new();
-                    if bracketed {
-                        bytes.extend_from_slice(b"\x1b[200~");
-                    }
-                    bytes.extend_from_slice(text.as_bytes());
-                    if bracketed {
-                        bytes.extend_from_slice(b"\x1b[201~");
-                    }
-                    app.write_pty(bytes);
+                    app.pasted(&String::from_utf8_lossy(&data));
                     PostAction::Remove
                 }
                 Ok(n) => {
@@ -258,6 +533,23 @@ impl App {
             }
         });
     }
+}
+
+/// Opens an address in the program that's for it.
+fn open(link: &str) {
+    let null = std::process::Stdio::null;
+    match std::process::Command::new("xdg-open").arg(link).stdin(null()).stdout(null()).stderr(null()).spawn() {
+        Ok(mut child) => { std::thread::spawn(move || child.wait()); }
+        Err(err) => eprintln!("Couldn't open a link: {err}"),
+    }
+}
+
+/// The little prompt in front of a tab's name.
+fn prompt(c: &mut Canvas, x: f32, y: f32, size: f32, color: brackhorn_app::Color) {
+    let u = size / 18.0;
+    c.line(x - 6.0 * u, y - 4.0 * u, x - 2.0 * u, y, 1.4 * u, color);
+    c.line(x - 2.0 * u, y, x - 6.0 * u, y + 4.0 * u, 1.4 * u, color);
+    c.line(x, y + 4.5 * u, x + 6.0 * u, y + 4.5 * u, 1.4 * u, color);
 }
 
 fn main() {
@@ -278,55 +570,39 @@ fn main() {
     let window = xdg.create_window(surface, WindowDecorations::RequestServer, &qh);
     window.set_title("Terminal");
     window.set_app_id(APP_ID);
-    window.set_min_size(Some((240, 120)));
+    // (the menu fits in it)
+    window.set_min_size(Some((360, 310)));
     let scale = brackhorn_app::SurfaceScale::bind(&globals, window.wl_surface(), &qh);
+    let strip = SubcompositorState::bind(compositor.wl_compositor().clone(), &globals, &qh).ok().and_then(|sub| {
+        let (place, surface) = sub.create_subsurface(window.wl_surface().clone(), &qh);
+        let scale = brackhorn_app::SurfaceScale::bind(&globals, &surface, &qh);
+        Some(TitleStrip::new(place, surface, scale, SlotPool::new(1024 * 1024, &shm).ok()?))
+    });
     window.commit();
 
     let renderer = Renderer::new(FONT_SIZE);
     let palette = Palette::load();
 
-    // Terminal + PTY.
-    let (tx, rx) = channel::channel::<TermEvent>();
-    let proxy = Proxy(tx);
-    let size = GridSize { cols: 100, lines: 30 };
-    let term = Arc::new(FairMutex::new(Term::new(TermConfig::default(), &size, proxy.clone())));
-    let mut env = HashMap::new();
-    env.insert("TERM".to_string(), "xterm-256color".to_string());
-    env.insert("COLORTERM".to_string(), "truecolor".to_string());
-    env.insert("TERM_PROGRAM".to_string(), "brackhorn-terminal".to_string());
-    let options = tty::Options {
-        shell: None,
-        working_directory: std::env::var_os("HOME").map(Into::into),
-        drain_on_exit: false,
-        env,
-    };
-    let (cw, ch) = renderer.cell_size_logical();
-    let pty = tty::new(
-        &options,
-        WindowSize {
-            num_lines: size.lines as u16,
-            num_cols: size.cols as u16,
-            cell_width: cw as u16,
-            cell_height: ch as u16,
-        },
-        0,
-    )
-    .expect("failed to spawn shell");
-    let pty_loop = PtyLoop::new(term.clone(), proxy, pty, false, false).expect("pty loop");
-    let pty_tx = pty_loop.channel();
-    pty_loop.spawn();
-
+    let (said, rx) = channel::channel::<(u64, TermEvent)>();
     event_loop
         .handle()
         .insert_source(rx, move |event, _, app: &mut App| {
-            let channel::Event::Msg(event) = event else { return };
+            let channel::Event::Msg((id, event)) = event else { return };
             match event {
-                TermEvent::Wakeup | TermEvent::CursorBlinkingChange | TermEvent::MouseCursorDirty => app.dirty = true,
-                TermEvent::Title(t) => app.window.set_title(t),
-                TermEvent::ResetTitle => app.window.set_title("Terminal"),
-                TermEvent::PtyWrite(text) => app.write_pty(text.into_bytes()),
+                TermEvent::Wakeup => { app.look_again(); app.dirty = true; }
+                TermEvent::CursorBlinkingChange | TermEvent::MouseCursorDirty => app.dirty = true,
+                TermEvent::PtyWrite(text) => if let Some(part) = app.parts.get(&id) { part.write(text.into_bytes()) },
+                TermEvent::ColorRequest(which, answer) => {
+                    let color = match which {
+                        0..=255 => app.palette.indexed(which as u8),
+                        257 => app.palette.background,
+                        258 => app.palette.cursor,
+                        _ => app.palette.foreground,
+                    };
+                    if let Some(part) = app.parts.get(&id) { part.write(answer(color).into_bytes()) }
+                }
                 TermEvent::ClipboardStore(_, text) => app.copy_source_text(text),
-                TermEvent::Exit | TermEvent::ChildExit(_) => app.exit = true,
+                TermEvent::Exit | TermEvent::ChildExit(_) => app.close_part(id),
                 _ => {}
             }
         })
@@ -344,12 +620,21 @@ fn main() {
         copy_source: None,
         window,
         loop_handle: event_loop.handle(),
-        term,
-        pty: pty_tx,
+        parts: HashMap::new(),
+        tabs: Vec::new(),
+        tab: 0,
+        last_id: 0,
+        said,
+        strip,
+        tab_hover: None,
+        menu: None,
+        find: None,
+        fonts: brackhorn_app::fonts(),
+        look: AppPalette::load(),
         renderer,
         palette,
-        width: 960,
-        height: 600,
+        width: 940,
+        height: 648,
         scale,
         configured: false,
         dirty: true,
@@ -359,30 +644,41 @@ fn main() {
         pointer: None,
         modifiers: Modifiers::default(),
         last_serial: 0,
-        selecting: false,
+        selecting: None,
+        dragging: None,
+        last_click: None,
         pending_copy: false,
         pointer_pos: (0.0, 0.0),
         focused: true,
     };
 
+    app.new_tab();
+    if app.tabs.is_empty() { return; }
+
+    let mut named = Instant::now();
     let mut watcher = brackhorn_ui::palette::PaletteWatcher::default();
     while !app.exit {
-        if event_loop.dispatch(Duration::from_millis(16), &mut app).is_err() {
+        if event_loop.dispatch(Duration::from_millis(250), &mut app).is_err() {
             break;
         }
         if let Some(err) = conn.protocol_error() {
             eprintln!("Wayland protocol error: {err}");
             break;
         }
-        if watcher.poll().is_some() {
+        if let Some(look) = watcher.poll() {
+            app.look = look;
             app.palette = Palette::load();
             app.dirty = true;
         }
+        if named.elapsed() > Duration::from_millis(500) {
+            named = Instant::now();
+            app.name_tabs();
+        }
+        app.look(false);
         if app.dirty && !app.frame_pending {
             app.draw(&qh);
         }
     }
-    let _ = app.pty.send(Msg::Shutdown);
 }
 
 impl App {
@@ -397,6 +693,7 @@ impl brackhorn_app::FractionalScaleHandler for App {
     fn preferred_scale(&mut self, qh: &QueueHandle<Self>, factor: f64) {
         if self.scale.set_preferred(factor) {
             self.renderer.set_scale(factor as f32);
+            if self.configured { self.resize_parts(); }
             self.request_redraw(qh);
         }
     }
@@ -406,6 +703,7 @@ impl CompositorHandler for App {
     fn scale_factor_changed(&mut self, _: &Connection, qh: &QueueHandle<Self>, _: &wl_surface::WlSurface, factor: i32) {
         if self.scale.set_integer(factor) {
             self.renderer.set_scale(self.scale.factor() as f32);
+            if self.configured { self.resize_parts(); }
             self.request_redraw(qh);
         }
     }
@@ -437,15 +735,16 @@ impl WindowHandler for App {
             .new_size
             .0
             .map(|v| v.get())
-            .unwrap_or((cw * 100.0) as u32 + PADDING * 2);
+            .unwrap_or((cw * 100.0) as u32 + PAD_X * 2);
         self.height = configure
             .new_size
             .1
             .map(|v| v.get())
-            .unwrap_or((ch * 30.0) as u32 + PADDING * 2);
+            .unwrap_or((ch * 26.0) as u32 + PAD_Y * 2);
         self.focused = configure.is_activated();
         self.configured = true;
-        self.resize_terminal();
+        self.menu = None;
+        self.resize_parts();
         self.dirty = true;
     }
 }
@@ -495,45 +794,92 @@ impl SeatHandler for App {
 impl App {
     fn handle_key(&mut self, event: KeyEvent, _repeat: bool) {
         let mods = self.modifiers;
-        // Clipboard shortcuts.
+        let key = event.keysym;
+        if let Some(menu) = &mut self.menu {
+            self.dirty = true;
+            match key {
+                Keysym::Down => return menu.step(1),
+                Keysym::Up => return menu.step(-1),
+                Keysym::Return | Keysym::KP_Enter => {
+                    let Some(menu) = self.menu.take() else { return };
+                    if let Some(i) = menu.hover { self.run(panel::ITEMS[i].0, menu.link); }
+                    return;
+                }
+                Keysym::Escape => { self.menu = None; return; }
+                Keysym::Shift_L | Keysym::Shift_R | Keysym::Control_L | Keysym::Control_R => return,
+                _ => self.menu = None,
+            }
+        }
         if mods.ctrl && mods.shift {
-            match event.keysym {
-                Keysym::C | Keysym::c => {
-                    self.pending_copy = true;
-                    return;
-                }
-                Keysym::V | Keysym::v => {
-                    self.paste();
-                    return;
-                }
+            let what = match key {
+                Keysym::C | Keysym::c => Some(Do::Copy),
+                Keysym::V | Keysym::v => Some(Do::Paste),
+                Keysym::T | Keysym::t => Some(Do::NewTab),
+                Keysym::D | Keysym::d => Some(Do::SplitRight),
+                Keysym::E | Keysym::e => Some(Do::SplitDown),
+                Keysym::F | Keysym::f => Some(Do::Find),
+                Keysym::W | Keysym::w => Some(Do::Close),
+                _ => None,
+            };
+            if let Some(what) = what { return self.run(what, None); }
+            let to = match key { Keysym::Left => (-1, 0), Keysym::Right => (1, 0), Keysym::Up => (0, -1), Keysym::Down => (0, 1), _ => (0, 0) };
+            let places = self.places();
+            if to != (0, 0) && places.len() > 1 {
+                if let Some(id) = layout::beside(&places, self.focus(), to.0, to.1) { self.set_focus(id); }
+                return;
+            }
+        }
+        if mods.ctrl {
+            match key {
+                Keysym::Tab | Keysym::Page_Down => return self.step_tab(1),
+                Keysym::ISO_Left_Tab | Keysym::Page_Up => return self.step_tab(-1),
                 _ => {}
             }
         }
-        if mods.shift {
-            let page = self.term.lock().screen_lines() as i32;
-            match event.keysym {
-                Keysym::Page_Up => {
-                    self.term.lock().scroll_display(Scroll::Delta(page));
-                    self.dirty = true;
-                    return;
-                }
-                Keysym::Page_Down => {
-                    self.term.lock().scroll_display(Scroll::Delta(-page));
-                    self.dirty = true;
-                    return;
-                }
-                _ => {}
-            }
+        if key == Keysym::Menu || (mods.shift && key == Keysym::F10) {
+            let focus = self.focus();
+            if let Some((_, r)) = self.places().into_iter().find(|(id, _)| *id == focus) { self.open_menu((r.x + 40.0) as f64, (r.y + 40.0) as f64); }
+            return;
         }
-        let mode = *self.term.lock().mode();
+        if self.find.as_ref().is_some_and(|f| f.typing) { return self.find_key(&event); }
+        if mods.shift && matches!(key, Keysym::Page_Up | Keysym::Page_Down) {
+            if let Some(part) = self.part() {
+                let mut term = part.term.lock();
+                let page = term.screen_lines() as i32;
+                term.scroll_display(Scroll::Delta(if key == Keysym::Page_Up { page } else { -page }));
+            }
+            self.dirty = true;
+            return;
+        }
+        let Some(mode) = self.part().map(|p| *p.term.lock().mode()) else { return };
         if let Some(bytes) = input::key_bytes(&event, &mods, mode) {
             // Typing jumps back to the bottom and clears the selection.
-            {
-                let mut term = self.term.lock();
+            if let Some(part) = self.part() {
+                let mut term = part.term.lock();
                 term.scroll_display(Scroll::Bottom);
                 term.selection = None;
             }
             self.write_pty(bytes);
+        }
+    }
+
+    fn find_key(&mut self, event: &KeyEvent) {
+        let mods = self.modifiers;
+        self.dirty = true;
+        match event.keysym {
+            Keysym::Escape => self.find = None,
+            Keysym::Return | Keysym::KP_Enter => self.show_found(if mods.shift { 1 } else { -1 }),
+            Keysym::Up => self.show_found(-1),
+            Keysym::Down => self.show_found(1),
+            Keysym::v | Keysym::V if mods.ctrl => self.paste(),
+            Keysym::c | Keysym::C if mods.ctrl => self.pending_copy = true,
+            key => {
+                let Some(find) = &mut self.find else { return };
+                let before = find.words.text.clone();
+                let typed = event.utf8.as_deref().filter(|t| !mods.ctrl && !mods.alt && !t.is_empty() && !t.chars().any(char::is_control));
+                match typed { Some(text) => find.words.insert(text), None => find.words.key(key, mods.ctrl, mods.shift) }
+                if find.words.text != before { self.look(true); self.show_found(0); }
+            }
         }
     }
 }
@@ -567,66 +913,128 @@ impl KeyboardHandler for App {
 impl PointerHandler for App {
     fn pointer_frame(&mut self, _: &Connection, qh: &QueueHandle<Self>, _: &wl_pointer::WlPointer, events: &[PointerEvent]) {
         for event in events {
+            if self.strip.as_ref().is_some_and(|s| s.surface == event.surface) {
+                self.strip_event(event);
+                continue;
+            }
             if &event.surface != self.window.wl_surface() {
                 continue;
             }
             self.pointer_pos = event.position;
-            match event.kind {
-                PointerEventKind::Press { button, serial, .. } => {
-                    self.last_serial = serial;
-                    if button == BTN_LEFT {
-                        let (point, side) = self.point_at(event.position.0, event.position.1);
-                        self.term.lock().selection = Some(Selection::new(SelectionType::Simple, point, side));
-                        self.selecting = true;
-                        self.dirty = true;
-                    } else if button == BTN_MIDDLE {
-                        self.paste();
-                    }
-                }
-                PointerEventKind::Release { button, .. } => {
-                    if button == BTN_LEFT && self.selecting {
-                        self.selecting = false;
-                        let empty = self.term.lock().selection.as_ref().is_none_or(|s| s.is_empty());
-                        if empty {
-                            self.term.lock().selection = None;
-                        } else {
-                            // Selecting copies, like most Linux terminals.
-                            self.copy(qh);
-                        }
-                        self.dirty = true;
-                    }
-                }
-                PointerEventKind::Motion { .. } => {
-                    if self.selecting {
-                        let (point, side) = self.point_at(event.position.0, event.position.1);
-                        if let Some(sel) = self.term.lock().selection.as_mut() {
-                            sel.update(point, side);
-                        }
-                        self.dirty = true;
-                    }
-                }
-                PointerEventKind::Axis { vertical, .. } => {
-                    let lines = if vertical.discrete != 0 {
-                        -vertical.discrete * 3
-                    } else {
-                        (-vertical.absolute / 12.0).round() as i32
-                    };
-                    if lines == 0 {
-                        continue;
-                    }
-                    let mode = *self.term.lock().mode();
-                    if mode.contains(TermMode::ALT_SCREEN) {
-                        let key: &[u8] = if lines > 0 { b"\x1b[A" } else { b"\x1b[B" };
-                        let bytes: Vec<u8> = key.iter().copied().cycle().take(key.len() * lines.unsigned_abs() as usize).collect();
-                        self.write_pty(bytes);
-                    } else {
-                        self.term.lock().scroll_display(Scroll::Delta(lines));
-                        self.dirty = true;
-                    }
-                }
-                _ => {}
-            }
+            let (x, y) = event.position;
+            self.pointer(event, x, y, qh);
+            if std::mem::take(&mut self.pending_copy) { self.copy(qh); }
         }
+    }
+}
+
+impl App {
+    fn pointer(&mut self, event: &PointerEvent, x: f64, y: f64, qh: &QueueHandle<Self>) {
+        let (fx, fy) = (x as f32, y as f32);
+        let find_place = panel::find_place(self.width as f32);
+        let under = self.places().into_iter().find(|(_, r)| r.contains(fx, fy)).map(|(id, _)| id);
+        match event.kind {
+            PointerEventKind::Press { button, serial, .. } => {
+                self.last_serial = serial;
+                self.dirty = true;
+                if let Some(menu) = self.menu.take() {
+                    if let Some(i) = menu.hit(fx, fy) { return self.run(panel::ITEMS[i].0, menu.link); }
+                    // (a click beside the menu only closes it, and one on what can't be done leaves it)
+                    if menu.place.contains(fx, fy) { self.menu = Some(menu); return; }
+                    if button != BTN_RIGHT { return; }
+                }
+                if self.find.is_some() && let Some(hit) = panel::find_hit(find_place, fx, fy) {
+                    match hit {
+                        FindHit::Text => if let Some(f) = &mut self.find { f.typing = true },
+                        FindHit::Up => self.show_found(-1),
+                        FindHit::Down => self.show_found(1),
+                        FindHit::Close => self.find = None,
+                    }
+                    return;
+                }
+                if button == BTN_LEFT {
+                    // The line between two parts is thin: a little beside it counts too.
+                    let lines = self.tabs.get(self.tab).map_or_else(Vec::new, |t| t.tree.dividers(self.room()));
+                    let near = |r: &Rect| fx >= r.x - 4.0 && fx < r.x + r.w + 4.0 && fy >= r.y - 4.0 && fy < r.y + r.h + 4.0;
+                    if let Some(i) = lines.iter().position(|d| near(&d.line)) { self.dragging = Some(i); return; }
+                }
+                let Some(id) = under else { return };
+                self.set_focus(id);
+                if let Some(f) = &mut self.find { f.typing = false; }
+                match button {
+                    BTN_LEFT => self.press_text(id, x, y),
+                    BTN_MIDDLE => self.paste(),
+                    BTN_RIGHT => self.open_menu(x, y),
+                    _ => {}
+                }
+            }
+            PointerEventKind::Release { button: BTN_LEFT, .. } => {
+                self.dragging = None;
+                let Some(part) = self.selecting.take().and_then(|id| self.parts.get(&id)) else { return };
+                let empty = {
+                    let mut term = part.term.lock();
+                    let empty = term.selection_to_string().is_none_or(|t| t.is_empty());
+                    if empty { term.selection = None; }
+                    empty
+                };
+                // Selecting copies, like most Linux terminals.
+                if !empty { self.copy(qh); }
+                self.dirty = true;
+            }
+            PointerEventKind::Enter { .. } | PointerEventKind::Motion { .. } => {
+                if let Some(i) = self.dragging {
+                    let room = self.room();
+                    let Some(tab) = self.tabs.get_mut(self.tab) else { return };
+                    let Some(d) = tab.tree.dividers(room).get(i).copied() else { return };
+                    let (at, all, least) = if d.down { (fy - d.room.y, d.room.h, layout::LOWEST) } else { (fx - d.room.x, d.room.w, layout::NARROWEST) };
+                    if all > least * 2.0 { tab.tree.set_share(i, at.clamp(least, all - least) / all); }
+                    return self.resize_parts();
+                }
+                if let Some(id) = self.selecting {
+                    if let (Some((point, side)), Some(part)) = (self.point_in(id, x, y), self.parts.get(&id))
+                        && let Some(sel) = part.term.lock().selection.as_mut() { sel.update(point, side); }
+                    self.dirty = true;
+                    return;
+                }
+                if let Some(menu) = &mut self.menu {
+                    let hover = menu.hit(fx, fy);
+                    if hover != menu.hover { menu.hover = hover; self.dirty = true; }
+                }
+                if let Some(find) = &mut self.find {
+                    let hover = panel::find_hit(find_place, fx, fy);
+                    if hover != find.hover { find.hover = hover; self.dirty = true; }
+                }
+            }
+            PointerEventKind::Axis { vertical, .. } => {
+                let lines = if vertical.discrete != 0 {
+                    -vertical.discrete * 3
+                } else {
+                    (-vertical.absolute / 12.0).round() as i32
+                };
+                let Some(part) = under.filter(|_| lines != 0).and_then(|id| self.parts.get(&id)) else { return };
+                let mode = *part.term.lock().mode();
+                if mode.contains(TermMode::ALT_SCREEN) {
+                    let key: &[u8] = if lines > 0 { b"\x1b[A" } else { b"\x1b[B" };
+                    part.write(key.repeat(lines.unsigned_abs() as usize));
+                } else {
+                    part.term.lock().scroll_display(Scroll::Delta(lines));
+                    self.dirty = true;
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// A press in the text: Ctrl opens a link, two choose a word and three a line.
+    fn press_text(&mut self, id: u64, x: f64, y: f64) {
+        let Some((point, side)) = self.point_in(id, x, y) else { return };
+        let Some(part) = self.parts.get(&id) else { return };
+        if self.modifiers.ctrl && let Some(link) = text::link_at(&part.term.lock(), point) { return open(&link); }
+        let again = self.last_click.filter(|(t, at, _)| t.elapsed() < Duration::from_millis(400) && (at.0 - x).hypot(at.1 - y) < 5.0).map_or(1, |(_, _, n)| n % 3 + 1);
+        self.last_click = Some((Instant::now(), (x, y), again));
+        let kind = match again { 1 => SelectionType::Simple, 2 => SelectionType::Semantic, _ => SelectionType::Lines };
+        part.term.lock().selection = Some(Selection::new(kind, point, side));
+        self.selecting = Some(id);
     }
 }
 

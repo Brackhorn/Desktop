@@ -41,8 +41,8 @@ pub struct Tabs<'a> {
     pub names: &'a [String],
     pub on: usize,
     pub hover: Option<TabHit>,
-    /// Draws what's in front of each name: the middle, and how big.
-    pub icon: Option<fn(&mut Canvas, f32, f32, f32)>,
+    /// Draws what's in front of each name: the middle, how big, and the color of the name.
+    pub icon: Option<fn(&mut Canvas, f32, f32, f32, crate::Color)>,
 }
 
 impl Tabs<'_> {
@@ -61,7 +61,7 @@ impl Tabs<'_> {
             let fg = if on { p.on_surface } else { p.on_surface_variant };
             let mut tx = x + 12.0;
             if let Some(icon) = self.icon.filter(|_| w >= 40.0) {
-                icon(c, x + 20.0, 21.0, 18.0);
+                icon(c, x + 20.0, 21.0, 18.0, fg);
                 tx += 24.0;
             }
             let end = x + w - if w >= 70.0 { 34.0 } else { 8.0 };

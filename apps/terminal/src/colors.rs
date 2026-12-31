@@ -8,6 +8,7 @@ pub struct Palette {
     pub foreground: Rgb,
     pub cursor: Rgb,
     pub selection: Rgb,
+    pub on_selection: Rgb,
     pub ansi: [Rgb; 16],
 }
 
@@ -37,6 +38,7 @@ impl Palette {
             foreground: rgb(0xe6e0e9),
             cursor: rgb(0xd0bcff),
             selection: rgb(0x4f378b),
+            on_selection: rgb(0xeaddff),
             ansi: [
                 rgb(0x1d1b20), rgb(0xf2b8b5), rgb(0xa8d5a2), rgb(0xf0d58c),
                 rgb(0xa8c7fa), rgb(0xd0bcff), rgb(0x9fd8d8), rgb(0xcac4d0),
@@ -68,6 +70,9 @@ impl Palette {
         }
         if let Some(c) = get("primary_container") {
             p.selection = c;
+        }
+        if let Some(c) = get("on_primary_container") {
+            p.on_selection = c;
         }
         if let Some(c) = get("surface_container_highest") {
             p.ansi[0] = c;

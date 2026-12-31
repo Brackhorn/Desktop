@@ -15,9 +15,23 @@ use alacritty_terminal::{
 use brackhorn_ui::glyph::Hinter;
 
 use crate::{
-    PADDING,
+    PAD_X, PAD_Y,
     colors::{Palette, mix},
+    text::Link,
 };
+use alacritty_terminal::term::search::Match;
+
+/// A line is this much of the letters' own size, so there's room between lines.
+const LEADING: f32 = 1.6;
+
+/// What's marked in the text.
+#[derive(Default)]
+pub struct Marks<'a> {
+    pub links: &'a [Link],
+    pub found: &'a [Match],
+    /// The one of `found` that up and down are at.
+    pub at: Option<&'a Match>,
+}
 
 static REGULAR: &[u8] = include_bytes!("../../../assets/fonts/JetBrainsMono-Regular.ttf");
 static BOLD: &[u8] = include_bytes!("../../../assets/fonts/JetBrainsMono-Bold.ttf");
@@ -68,8 +82,8 @@ impl Renderer {
         let f = self.regular.as_scaled(PxScale::from(px));
         // Snap cells to whole device pixels so the grid stays crisp.
         self.cell_w = f.h_advance(self.regular.glyph_id('M')).round();
-        self.cell_h = (f.ascent() - f.descent() + f.line_gap()).round().max(1.0);
-        self.ascent = f.ascent().round();
+        self.cell_h = (self.size * LEADING * scale).round().max(1.0);
+        self.ascent = ((self.cell_h - (f.ascent() - f.descent())) / 2.0 + f.ascent()).round();
         self.cache.clear();
     }
 
@@ -122,14 +136,15 @@ impl Renderer {
     }
 
     #[allow(clippy::too_many_arguments)]
-    pub fn draw<T: alacritty_terminal::event::EventListener>(&mut self, buf: &mut [u8], pw: u32, ph: u32, scale: f32, term: &Term<T>, palette: &Palette, focused: bool) {
+    /// Draws one part with its corner at `corner`, in pixels.
+    pub fn draw<T: alacritty_terminal::event::EventListener>(&mut self, buf: &mut [u8], pw: u32, ph: u32, corner: (i32, i32), scale: f32, term: &Term<T>, palette: &Palette, focused: bool, marks: &Marks) {
         if (scale - self.scale).abs() > f32::EPSILON {
             self.set_scale(scale);
         }
-        fill(buf, palette.background);
         let content = term.renderable_content();
         let colors = content.colors;
-        let pad = (PADDING as f32 * scale) as i32;
+        let (left, top) = (corner.0 + (PAD_X as f32 * scale) as i32, corner.1 + (PAD_Y as f32 * scale) as i32);
+        let ascent = self.ascent as i32;
         let (cw, ch) = (self.cell_w as i32, self.cell_h as i32);
         let offset = content.display_offset as i32;
         let selection = content.selection;
@@ -151,8 +166,8 @@ impl Renderer {
             let cell = &indexed.cell;
             let line = indexed.point.line.0 + offset;
             let col = indexed.point.column.0 as i32;
-            let x = pad + col * cw;
-            let y = pad + line * ch;
+            let x = left + col * cw;
+            let y = top + line * ch;
             if cell.flags.contains(Flags::WIDE_CHAR_SPACER) {
                 continue;
             }
@@ -166,15 +181,25 @@ impl Renderer {
                 fg = mix(fg, bg, 0.4);
             }
             let selected = selection.is_some_and(|s| s.contains(indexed.point));
+            let link = cell.hyperlink().is_some() || marks.links.iter().any(|l| l.at.contains(&indexed.point));
+            if link {
+                fg = palette.cursor;
+            }
+            if marks.at.is_some_and(|m| m.contains(&indexed.point)) {
+                (bg, fg) = (palette.selection, palette.on_selection);
+            } else if marks.found.iter().any(|m| m.contains(&indexed.point)) {
+                bg = mix(palette.background, palette.selection, 0.35);
+            }
             if selected {
                 bg = palette.selection;
+                fg = palette.on_selection;
             }
             let width = if cell.flags.contains(Flags::WIDE_CHAR) { cw * 2 } else { cw };
             if bg != palette.background || selected {
                 rect(buf, pw, ph, x, y, width, ch, bg);
             }
-            if cell.flags.contains(Flags::UNDERLINE) || cell.flags.contains(Flags::DOUBLE_UNDERLINE) {
-                rect(buf, pw, ph, x, y + ch - (2.0 * scale) as i32, width, scale.ceil() as i32, fg);
+            if link || cell.flags.contains(Flags::UNDERLINE) || cell.flags.contains(Flags::DOUBLE_UNDERLINE) {
+                rect(buf, pw, ph, x, y + ascent + (2.0 * scale) as i32, width, scale.ceil() as i32, fg);
             }
             if cell.flags.contains(Flags::STRIKEOUT) {
                 rect(buf, pw, ph, x, y + ch / 2, width, scale.ceil() as i32, fg);
@@ -187,14 +212,16 @@ impl Renderer {
         // Cursor.
         let cline = cursor.point.line.0 + offset;
         if cline >= 0 && cursor.shape != CursorShape::Hidden {
-            let x = pad + cursor.point.column.0 as i32 * cw;
-            let y = pad + cline * ch;
-            let thick = (2.0 * scale).round() as i32;
-            if !focused {
+            let x = left + cursor.point.column.0 as i32 * cw;
+            let y = top + cline * ch;
+            let thick = (1.5 * scale).round().max(1.0) as i32;
+            if !focused && cursor.shape == CursorShape::Beam {
+                rect(buf, pw, ph, x, y + ch / 8, thick, ch * 3 / 4, mix(palette.foreground, palette.background, 0.5));
+            } else if !focused {
                 outline(buf, pw, ph, x, y, cw, ch, thick / 2 + 1, palette.cursor);
             } else {
                 match cursor.shape {
-                    CursorShape::Beam => rect(buf, pw, ph, x, y, thick, ch, palette.cursor),
+                    CursorShape::Beam => rect(buf, pw, ph, x, y + ch / 8, thick, ch * 3 / 4, palette.foreground),
                     CursorShape::Underline => rect(buf, pw, ph, x, y + ch - thick, cw, thick, palette.cursor),
                     CursorShape::HollowBlock => outline(buf, pw, ph, x, y, cw, ch, thick / 2 + 1, palette.cursor),
                     _ => {
@@ -211,7 +238,7 @@ impl Renderer {
         }
 
         for (x, y, c, bold, color) in glyphs {
-            if block_element(buf, pw, ph, x, y, cw, ch, c, color) {
+            if block_element(buf, pw, ph, x, y, cw, ch, c, color) || box_line(buf, pw, ph, x, y, cw, ch, c, color) {
                 continue;
             }
             let glyph = if self.glyph(c, bold).is_some() {
@@ -245,7 +272,7 @@ fn named(n: NamedColor, colors: &Colors, palette: &Palette, bold: bool) -> Rgb {
     }
 }
 
-fn fill(buf: &mut [u8], c: Rgb) {
+pub fn fill(buf: &mut [u8], c: Rgb) {
     let px = [c.b, c.g, c.r, 0xff];
     for chunk in buf.chunks_exact_mut(4) {
         chunk.copy_from_slice(&px);
@@ -253,7 +280,7 @@ fn fill(buf: &mut [u8], c: Rgb) {
 }
 
 #[allow(clippy::too_many_arguments)]
-fn rect(buf: &mut [u8], pw: u32, ph: u32, x: i32, y: i32, w: i32, h: i32, c: Rgb) {
+pub fn rect(buf: &mut [u8], pw: u32, ph: u32, x: i32, y: i32, w: i32, h: i32, c: Rgb) {
     let (x0, y0) = (x.max(0), y.max(0));
     let (x1, y1) = ((x + w).min(pw as i32), (y + h).min(ph as i32));
     let px = [c.b, c.g, c.r, 0xff];
@@ -308,6 +335,53 @@ fn block_element(buf: &mut [u8], pw: u32, ph: u32, x: i32, y: i32, w: i32, h: i3
             if set & LL != 0 { fill(0, 4, 4, 8); }
             if set & LR != 0 { fill(4, 4, 8, 8); }
         }
+    }
+    true
+}
+
+/// Draws the lines tables and frames are made of from the cell grid, so they meet from line to line. The rarer mixed ones come from the font.
+#[allow(clippy::too_many_arguments)]
+fn box_line(buf: &mut [u8], pw: u32, ph: u32, x: i32, y: i32, w: i32, h: i32, c: char, color: Rgb) -> bool {
+    const L: u8 = 1;
+    const R: u8 = 2;
+    const U: u8 = 4;
+    const D: u8 = 8;
+    const ARMS: [u8; 11] = [L | R, U | D, R | D, L | D, R | U, L | U, U | D | R, U | D | L, L | R | D, L | R | U, L | R | U | D];
+    let find = |set: &str| set.chars().position(|s| s == c);
+    let thin = (h / 16).max(1);
+    let (arms, thick, twice) = if let Some(i) = find("─│┌┐└┘├┤┬┴┼╭╮╰╯") {
+        (ARMS.get(i).copied().unwrap_or_else(|| ARMS[i - 9]), thin, false)
+    } else if let Some(i) = find("━┃┏┓┗┛┣┫┳┻╋") {
+        (ARMS[i], thin * 2 + 1, false)
+    } else if let Some(i) = find("═║╔╗╚╝╠╣╦╩╬") {
+        (ARMS[i], thin, true)
+    } else {
+        return false;
+    };
+    let (cx, cy) = (x + (w - thick) / 2, y + (h - thick) / 2);
+    if let Some(i) = find("╭╮╰╯") {
+        // A quarter of a circle, then straight to the edge above or below.
+        let r = w as f32 / 2.0;
+        let (mx, my) = (cx as f32 + thick as f32 / 2.0, cy as f32 + thick as f32 / 2.0);
+        let (ox, oy) = (if i % 2 == 0 { mx + r } else { mx - r }, if i < 2 { my + r } else { my - r });
+        for yy in y..y + h {
+            for xx in x..x + w {
+                let (dx, dy) = (xx as f32 + 0.5 - ox, yy as f32 + 0.5 - oy);
+                if (dx < 0.0) != (i % 2 == 0) || (dy < 0.0) != (i < 2) { continue; }
+                let a = (thick as f32 / 2.0 + 0.5 - (dx.hypot(dy) - r).abs()).clamp(0.0, 1.0);
+                if a > 0.0 { shade(buf, pw, ph, xx, yy, 1, 1, color, (a * 256.0) as u32); }
+            }
+        }
+        let bend = oy.round() as i32;
+        if i < 2 { rect(buf, pw, ph, cx, bend, thick, y + h - bend, color); } else { rect(buf, pw, ph, cx, y, thick, bend - y, color); }
+        return true;
+    }
+    let apart = if twice { thin + 1 } else { 0 };
+    for off in if twice { vec![-apart, apart] } else { vec![0] } {
+        let (x0, x1) = (if arms & L != 0 { x } else { cx - apart }, if arms & R != 0 { x + w } else { cx + thick + apart });
+        let (y0, y1) = (if arms & U != 0 { y } else { cy - apart }, if arms & D != 0 { y + h } else { cy + thick + apart });
+        if arms & (L | R) != 0 { rect(buf, pw, ph, x0, cy + off, x1 - x0, thick, color); }
+        if arms & (U | D) != 0 { rect(buf, pw, ph, cx + off, y0, thick, y1 - y0, color); }
     }
     true
 }
@@ -371,11 +445,12 @@ mod tests {
             parser.advance(&mut term, "\x1b[38;2;215;119;87m ▐▛███▜▌\r\n▝▜█████▛▘\r\n  ▘▘ ▝▝\r\n".as_bytes());
 
             let (cw, ch) = (renderer.cell_w as u32, renderer.cell_h as u32);
-            let pad = crate::PADDING * scale;
-            let (pw, ph) = (pad * 2 + cw * 20, pad * 2 + ch * 5);
+            let (left, top) = (crate::PAD_X * scale, crate::PAD_Y * scale);
+            let (pw, ph) = (left * 2 + cw * 20, top * 2 + ch * 5);
             let mut buf = vec![0u8; (pw * ph * 4) as usize];
             let palette = Palette::load();
-            renderer.draw(&mut buf, pw, ph, scale as f32, &term, &palette, true);
+            fill(&mut buf, palette.background);
+            renderer.draw(&mut buf, pw, ph, (0, 0), scale as f32, &term, &palette, true, &Marks::default());
 
             if let Some(dir) = std::env::var_os("BRACKHORN_TERMINAL_TEST_DUMP") {
                 let mut ppm = format!("P6\n{pw} {ph}\n255\n").into_bytes();
@@ -387,8 +462,8 @@ mod tests {
 
             // Columns 3..=5 of rows 0..=1 are all full blocks.
             let mut wrong = 0;
-            for y in pad..pad + ch * 2 {
-                for x in pad + cw * 3..pad + cw * 6 {
+            for y in top..top + ch * 2 {
+                for x in left + cw * 3..left + cw * 6 {
                     let i = ((y * pw + x) * 4) as usize;
                     if buf[i..i + 3] != [87, 119, 215] {
                         wrong += 1;
@@ -396,6 +471,27 @@ mod tests {
                 }
             }
             assert_eq!(wrong, 0, "{wrong} seam pixels at scale {scale}");
+        }
+    }
+
+    /// A frame drawn with lines has no gaps from one line to the next, square or round.
+    #[test]
+    fn frames_meet() {
+        for (scale, frame) in [(1u32, "┌─┐\r\n│ │\r\n└─┘"), (2, "╭─╮\r\n│ │\r\n╰─╯"), (1, "┏━┓\r\n┃ ┃\r\n┗━┛")] {
+            let mut renderer = Renderer::new(crate::FONT_SIZE);
+            renderer.set_scale(scale as f32);
+            let mut term = Term::new(Config::default(), &GridSize { cols: 20, lines: 5 }, VoidListener);
+            let mut parser: Processor = Processor::new();
+            parser.advance(&mut term, format!("\x1b[38;2;255;255;255m{frame}").as_bytes());
+            let (cw, ch) = (renderer.cell_w as u32, renderer.cell_h as u32);
+            let (left, top) = (crate::PAD_X * scale, crate::PAD_Y * scale);
+            let (pw, ph) = (left * 2 + cw * 20, top * 2 + ch * 5);
+            let mut buf = vec![0u8; (pw * ph * 4) as usize];
+            renderer.draw(&mut buf, pw, ph, (0, 0), scale as f32, &term, &Palette::load(), true, &Marks::default());
+            for y in top + ch / 2 + cw..top + ch * 2 + ch / 2 - cw {
+                let lit = (left..left + cw).any(|x| buf[((y * pw + x) * 4) as usize] > 200);
+                assert!(lit, "a gap at {y} of {frame:?}");
+            }
         }
     }
 }
