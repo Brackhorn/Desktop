@@ -181,13 +181,17 @@ pub struct Comfort {
     pub screen_off_minutes: u32,
     /// The PC goes to sleep after this long without anybody; 0 is never.
     pub sleep_minutes: u32,
+    /// Waking up shows the lock screen.
+    pub lock_after_sleep: bool,
+    /// The screen locks when it goes off by itself.
+    pub lock_when_away: bool,
     /// What a tap on the PC's power button does.
     pub power_button: PowerButton,
 }
 
 impl Default for Comfort {
     fn default() -> Self {
-        Self { night_light: false, screen_off_minutes: 15, sleep_minutes: 0, power_button: PowerButton::Sleep }
+        Self { night_light: false, screen_off_minutes: 15, sleep_minutes: 0, lock_after_sleep: true, lock_when_away: false, power_button: PowerButton::Sleep }
     }
 }
 

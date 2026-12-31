@@ -138,6 +138,7 @@ impl Brackhorn {
         if self.backend.screens_off() {
             info!("nobody here for {} minutes: the screens are off", self.config.comfort.screen_off_minutes);
             self.comfort.off = true;
+            if self.config.comfort.lock_when_away && crate::session::is_session() { self.lock_screen(); }
         }
         sleepy
     }

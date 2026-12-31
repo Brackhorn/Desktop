@@ -38,6 +38,7 @@ pub fn words(name: &str) -> &'static str {
         "keyboard" => "M4 9h24v14H4zM8 13v.1M12 13v.1M16 13v.1M20 13v.1M24 13v.1M10 18h12",
         "phone" => "M10 4h12v24H10zM15 24h2",
         "mic" => "M12 8a4 4 0 0 1 8 0v7a4 4 0 0 1-8 0zM8 15a8 8 0 0 0 16 0M16 23v5",
+        "cube" => "M16 5l10 5.500v11L16 27 6 21.500v-11zM6 10.500l10 5.500 10-5.500M16 16v11",
         "open" => "M13 7H7v18h18v-6M18 6h8v8M26 6L15 17",
         _ => "o16 16 10",
     }

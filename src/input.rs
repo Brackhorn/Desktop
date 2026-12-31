@@ -790,7 +790,7 @@ impl Brackhorn {
     }
 
     pub fn go_to_sleep(&mut self) {
-        self.lock_screen();
+        if self.config.comfort.lock_after_sleep { self.lock_screen(); }
         crate::session::spawn("systemctl suspend");
     }
 
