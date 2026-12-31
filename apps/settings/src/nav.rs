@@ -34,7 +34,7 @@ pub const SECTIONS: [Section; 21] = [
     s("devices", "Your devices", "flag", true, "link tailscale phone laptop files"),
     s("server", "Home server", "server", true, "jellyfin movies backup voice studio services"),
     s("lights", "Lights and fans", "fan", true, "rgb cooler speed temperature"),
-    s("ai", "AI", "ai", true, "models assistant"),
+    s("ai", "AI", "ai", true, "models assistant helper control undo pilot ithil command center"),
     s("help", "Help and logs", "help", true, "problem report bug support"),
 ];
 
