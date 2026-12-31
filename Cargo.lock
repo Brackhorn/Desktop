@@ -1634,6 +1634,8 @@ name = "brackhorn-app"
 version = "0.1.0"
 dependencies = [
  "brackhorn-ui",
+ "chrono",
+ "serde_json",
  "smithay-client-toolkit",
  "toml",
 ]
@@ -1837,8 +1839,9 @@ dependencies = [
 name = "brackhorn-viewer"
 version = "0.1.0"
 dependencies = [
- "image",
  "brackhorn-app",
+ "chrono",
+ "image",
  "resvg",
  "tiny-skia 0.12.0",
 ]

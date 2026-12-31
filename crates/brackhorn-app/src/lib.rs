@@ -10,10 +10,12 @@ use std::{
     time::Duration,
 };
 
+pub mod desk;
 mod editor;
 pub mod find;
 mod scale;
 pub mod tabs;
+pub mod trash;
 pub use editor::Editor;
 pub use scale::{FractionalScaleData, FractionalScaleHandler, SurfaceScale};
 pub use brackhorn_ui::{
@@ -85,6 +87,8 @@ struct ControlsLayer {
     visible: bool,
 }
 
+use smithay_client_toolkit::reexports::protocols::wp::idle_inhibit::zv1::client as idle;
+
 /// User data for protocol objects that send no events we care about.
 pub struct NoEvents;
 
@@ -127,6 +131,14 @@ pub enum Pointer {
     Leave,
 }
 
+/// What's copied: each kind it can be pasted as, and its bytes.
+pub type Copied = Vec<(String, Arc<Vec<u8>>)>;
+
+fn as_text(text: String) -> Copied {
+    let bytes = Arc::new(text.into_bytes());
+    ["text/plain;charset=utf-8", "text/plain", "UTF8_STRING"].map(|kind| (kind.to_string(), bytes.clone())).to_vec()
+}
+
 /// A job a background thread sends back to run on the UI thread.
 pub type Job<A> = Box<dyn FnOnce(&mut A, &mut Ctx<A>) + Send>;
 
@@ -135,7 +147,8 @@ pub struct Ctx<A: 'static> {
     redraw: bool,
     close: bool,
     title: Option<String>,
-    copy: Option<String>,
+    copy: Option<Copied>,
+    awake: Option<bool>,
     paste: bool,
     resize: Option<(u32, u32)>,
     fullscreen: Option<bool>,
@@ -170,7 +183,7 @@ impl<A: 'static> Ctx<A> {
         self.title = Some(title.into());
     }
     pub fn copy_text(&mut self, text: impl Into<String>) {
-        self.copy = Some(text.into());
+        self.copy = Some(as_text(text.into()));
     }
     /// Replaces the picture layer's contents with premultiplied RGBA pixels.
     pub fn set_picture(&mut self, rgba: Vec<u8>, width: u32, height: u32) {
@@ -181,6 +194,12 @@ impl<A: 'static> Ctx<A> {
     pub fn place_picture(&mut self, placement: Option<Placement>) {
         self.placement = Some(placement);
     }
+
+    /// Puts something other than text on the clipboard: the kinds it can be pasted as, and their bytes.
+    pub fn copy_data(&mut self, copied: Copied) { self.copy = Some(copied); }
+
+    /// The screen stays on while something plays.
+    pub fn keep_awake(&mut self, on: bool) { self.awake = Some(on); }
 
     pub fn set_fullscreen(&mut self, on: bool) {
         self.fullscreen = Some(on);
@@ -265,7 +284,9 @@ struct Host<A: App> {
     use_abgr: bool,
     data_devices: DataDeviceManagerState,
     data_device: Option<DataDevice>,
-    copy_source: Option<(CopyPasteSource, String)>,
+    copy_source: Option<(CopyPasteSource, Copied)>,
+    idle: Option<idle::zwp_idle_inhibit_manager_v1::ZwpIdleInhibitManagerV1>,
+    awake: Option<idle::zwp_idle_inhibitor_v1::ZwpIdleInhibitorV1>,
     pool: SlotPool,
     window: Window,
     loop_handle: LoopHandle<'static, Host<A>>,
@@ -313,6 +334,7 @@ impl<A: App> Host<A> {
             close: false,
             title: None,
             copy: None,
+            awake: None,
             paste: false,
             resize: None,
             fullscreen: None,
@@ -375,11 +397,15 @@ impl<A: App> Host<A> {
         if let Some(text) = ctx.copy
             && let Some(device) = &self.data_device
         {
-            let source = self
-                .data_devices
-                .create_copy_paste_source(qh, ["text/plain;charset=utf-8", "text/plain", "UTF8_STRING"]);
+            let source = self.data_devices.create_copy_paste_source(qh, text.iter().map(|(kind, _)| kind.clone()));
             source.set_selection(device, self.last_serial);
             self.copy_source = Some((source, text));
+        }
+        if let Some(on) = ctx.awake && on != self.awake.is_some() {
+            match self.awake.take() {
+                Some(was) => was.destroy(),
+                None => self.awake = self.idle.as_ref().map(|m| m.create_inhibitor(self.window.wl_surface(), qh, NoEvents)),
+            }
         }
         if ctx.paste {
             self.read_clipboard();
@@ -718,6 +744,8 @@ pub fn run<A: App>(app: A) {
         data_devices,
         data_device: None,
         copy_source: None,
+        idle: globals.bind::<idle::zwp_idle_inhibit_manager_v1::ZwpIdleInhibitManagerV1, Host<A>, NoEvents>(&qh, 1..=1, NoEvents).ok(),
+        awake: None,
         window,
         loop_handle: event_loop.handle(),
         sender,
@@ -968,11 +996,14 @@ impl<A: App> DataOfferHandler for Host<A> {
 
 impl<A: App> DataSourceHandler for Host<A> {
     fn accept_mime(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &WlDataSource, _: Option<String>) {}
-    fn send_request(&mut self, _: &Connection, _: &QueueHandle<Self>, source: &WlDataSource, _: String, pipe: WritePipe) {
-        if let Some((s, text)) = &self.copy_source
+    fn send_request(&mut self, _: &Connection, _: &QueueHandle<Self>, source: &WlDataSource, kind: String, pipe: WritePipe) {
+        if let Some((s, copied)) = &self.copy_source
             && s.inner() == source
+            && let Some((_, bytes)) = copied.iter().find(|(k, _)| *k == kind)
         {
-            let _ = File::from(OwnedFd::from(pipe)).write_all(text.as_bytes());
+            // (a picture is more than the pipe holds, and who pastes it may be this window: not on the window's own thread)
+            let bytes = bytes.clone();
+            std::thread::spawn(move || { let _ = File::from(OwnedFd::from(pipe)).write_all(&bytes); });
         }
     }
     fn cancelled(&mut self, _: &Connection, _: &QueueHandle<Self>, source: &WlDataSource) {

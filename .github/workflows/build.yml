@@ -21,7 +21,7 @@ jobs:
           # (a mirror that stops answering is asked again, not waited for)
           printf 'Acquire::Retries "4";\nAcquire::http::Timeout "20";\nAcquire::https::Timeout "20";\n' | sudo tee /etc/apt/apt.conf.d/99-again >/dev/null
           sudo apt-get update -qq
-          sudo apt-get install -yqq libgbm-dev libegl-dev libgles-dev libseat-dev libudev-dev libinput-dev libxkbcommon-dev libxkbcommon-x11-0 libwayland-dev libdrm-dev libpixman-1-dev libfontconfig-dev libdbus-1-dev libavformat-dev libavcodec-dev libavutil-dev libswscale-dev libavfilter-dev libavdevice-dev libswresample-dev pkg-config clang xvfb xwayland x11-apps imagemagick xdotool libgl1-mesa-dri fonts-inter fonts-noto-core fonts-noto-cjk fonts-noto-color-emoji tesseract-ocr ffmpeg grim wf-recorder pulseaudio pulseaudio-utils python3-dbus python3-gi >/dev/null
+          sudo apt-get install -yqq libgbm-dev libegl-dev libgles-dev libseat-dev libudev-dev libinput-dev libxkbcommon-dev libxkbcommon-x11-0 libwayland-dev libdrm-dev libpixman-1-dev libfontconfig-dev libdbus-1-dev libavformat-dev libavcodec-dev libavutil-dev libswscale-dev libavfilter-dev libavdevice-dev libswresample-dev pkg-config clang xvfb xwayland x11-apps imagemagick xdotool wl-clipboard libgl1-mesa-dri fonts-inter fonts-noto-core fonts-noto-cjk fonts-noto-color-emoji tesseract-ocr ffmpeg grim wf-recorder pulseaudio pulseaudio-utils python3-dbus python3-gi >/dev/null
           rustup update stable >/dev/null 2>&1
       - name: Build
         run: |
@@ -82,6 +82,10 @@ jobs:
           dbus-run-session timeout 120 brackhorn --nested > shots/notepad-desk.txt 2>&1 & desk=$!; sleep 11
           PATH=$PWD/st:$PATH python3 .github/notepad-try.py $(ls rt/brackhorn-*.settings | head -1) shots > shots/notepad-said.txt 2>&1; cat shots/notepad-said.txt; pkill -x brackhorn; wait $desk
           grep -q '^ALL RIGHT' shots/notepad-said.txt || { bad="$bad notepad"; echo "::error title=Notepad::$(grep -v "^{.*'done'" shots/notepad-said.txt | tail -20 | tr '\n' '|') $(tail -5 shots/notepad.txt | tr '\n' ' ')"; }
+          # Photos: changing one, and the rest of its toolbar.
+          dbus-run-session timeout 150 brackhorn --nested > shots/photos-desk.txt 2>&1 & desk=$!; sleep 11
+          python3 .github/photos-try.py $(ls rt/brackhorn-*.settings | head -1) shots > shots/photos-said.txt 2>&1; cat shots/photos-said.txt; pkill -x brackhorn; wait $desk
+          grep -q '^ALL RIGHT' shots/photos-said.txt || { bad="$bad photos"; echo "::error title=Photos::$(grep -v "^{.*'done'" shots/photos-said.txt | tail -24 | tr '\n' '|') $(tail -5 shots/photos.txt | tr '\n' ' ')"; }
           # Other PCs at the side, and signing in to one. (the helper that finds them is a stand-in here)
           mkdir -p st/nimbus; printf '%s' '{"devices":[{"id":"a","name":"chris-pc","online":true,"home":"chris.local","shares":[{"name":"Games"},{"name":"home"}]},{"id":"b","name":"Living room","online":false,"wake":true,"home":"living.local","shares":[{"name":"Movies"}]}],"servers":[{"host":"nas.local","name":"Home server"}]}' > st/nimbus/files-devices.json
           printf '#!/bin/sh\n[ "$1" = net-open ] && echo "{\\"ok\\": false, \\"need\\": \\"password\\", \\"user\\": \\"robin\\", \\"error\\": \\"Sign in to open it\\"}"\n' > st/helper; chmod +x st/helper
