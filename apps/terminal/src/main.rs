@@ -68,7 +68,7 @@ use smithay_client_toolkit::{
     subcompositor::SubcompositorState,
 };
 
-use brackhorn_app::{AppPalette, Canvas, Editor, Fonts, find::FindHit, tabs::{TabHit, Tabs, TitleStrip}};
+use brackhorn_app::{AppPalette, Canvas, Editor, Fonts, find::FindHit, tabs::{Shown, TabHit, Tabs, TitleStrip}};
 
 use crate::{
     colors::{Palette, mix},
@@ -393,7 +393,7 @@ impl App {
         self.window.xdg_surface().set_window_geometry(0, 0, self.width as i32, self.height as i32);
         if let Some(strip) = self.strip.as_mut() {
             let names: Vec<String> = self.tabs.iter().map(|t| t.name.clone()).collect();
-            let tabs = Tabs { names: &names, on: self.tab, hover: self.tab_hover, icon: Some(prompt) };
+            let tabs = Shown::Tabs(Tabs { names: &names, on: self.tab, hover: self.tab_hover, icon: Some(prompt) });
             strip.draw(&tabs, &self.fonts, &self.look, self.width as f32, self.scale.factor(), false, &self.compositor);
         }
         let surface = self.window.wl_surface();

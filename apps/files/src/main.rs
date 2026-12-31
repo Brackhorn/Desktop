@@ -23,7 +23,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-use brackhorn_app::tabs::{TabHit, Tabs, TitleStrip};
+use brackhorn_app::tabs::{Shown, TabHit, Tabs, TitleStrip};
 use brackhorn_ui::{
     canvas::{Canvas, Fonts, Symbol},
     palette::AppPalette,
@@ -1131,7 +1131,7 @@ impl App {
         self.window.sized(self.width, self.height);
         let names = self.tab_names();
         if let Some(strip) = self.strip.as_mut() {
-            let tabs = Tabs { names: &names, on: self.tab, hover: self.tab_hover, icon: Some(|c, x, y, size, _| ui::small_folder(c, x, y, size)) };
+            let tabs = Shown::Tabs(Tabs { names: &names, on: self.tab, hover: self.tab_hover, icon: Some(|c, x, y, size, _| ui::small_folder(c, x, y, size)) });
             strip.draw(&tabs, &self.fonts, &self.palette, self.width as f32, self.scale.factor(), self.use_abgr, &self.compositor);
         }
         let surface = self.window.wl_surface();

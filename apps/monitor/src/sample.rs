@@ -606,6 +606,8 @@ fn fixture_devices(s: &mut Sample) {
                 mem: f(&g, "mem") as u64,
                 swap: f(&g, "swap") as u64,
                 shared: f(&g, "shared") as u64,
+                disk: f(&g, "disk") as u64,
+                children: g.get("kids").and_then(|x| x.as_array()).map(|k| k.iter().map(|c| Kid { pid: f(c, "pid") as i32, name: st(c, "name"), cpu: f(c, "cpu") as f32, mem: f(c, "mem") as u64, disk: f(c, "disk") as u64, gpu: f(c, "gpu") as f32, ..Kid::default() }).collect()).unwrap_or_default(),
                 gpu: f(&g, "gpu") as f32,
                 vram: f(&g, "vram") as u64,
                 uses,

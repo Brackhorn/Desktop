@@ -59,7 +59,7 @@ struct Recorder {
 
 fn now() -> String { chrono::Local::now().format("%b %-d %-I.%M %p").to_string() }
 fn clock(s: f64) -> String { let s = s as u64; if s >= 3600 { format!("{}:{:02}:{:02}", s / 3600, s / 60 % 60, s % 60) } else { format!("{:02}:{:02}", s / 60, s % 60) } }
-fn weight(b: u64) -> String { let mb = b as f64 / 1e6; if mb >= 1000.0 { format!("{:.1} GB", mb / 1000.0) } else if mb >= 10.0 { format!("{mb:.0} MB") } else { format!("{mb:.1} MB") } }
+fn weight(b: u64) -> String { let mb = b as f64 / 1e6; if mb < 0.95 { format!("{:.0} KB", b as f64 / 1e3) } else if mb >= 1000.0 { format!("{:.1} GB", mb / 1000.0) } else if mb >= 10.0 { format!("{mb:.0} MB") } else { format!("{mb:.1} MB") } }
 
 fn said(n: &Now) -> String {
     let name = if n.title.is_empty() { "The screen" } else { &n.title };

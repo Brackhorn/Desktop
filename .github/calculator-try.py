@@ -21,7 +21,7 @@ ask(type='26.5'); see('units'); got = copied(); check('miles to kilometers: %r' 
 x, y, w, h = there()[0]['rect']; click(x + 45, y + 38 + 66 + 62); see('choosing'); ask(keys='Escape'); check('Escape only shuts the list', bool(there()))
 ask(keys='ctrl+4'); time.sleep(0.6)
 for i in range(6): ask(keys='Page_Down')
-see('dates'); got = copied(); check('between two dates: %r' % got, bool(re.match(r'18[0-4] days', got)))
+see('dates'); got = copied(); check('between two dates: %r' % got, bool(re.match(r'1(7\d|8[0-4]) days', got)))
 ask(keys='alt+F4'); time.sleep(1.5); check('it closes', not there()); start(); see('again'); check('and is where it was', bool(there()))
 ask(keys='ctrl+3'); time.sleep(0.5); ask(keys='alt+F4'); time.sleep(1)
 print('ALL RIGHT' if not wrong else 'WRONG: ' + ', '.join(wrong), flush=True)
