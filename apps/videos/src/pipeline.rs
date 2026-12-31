@@ -78,6 +78,8 @@ pub struct Request {
     pub fps: f64,
     pub preview: bool,
     pub audio: bool,
+    /// 1 is as it was filmed.
+    pub speed: f64,
     pub volume: Arc<AtomicU32>,
 }
 impl Request {
@@ -118,7 +120,7 @@ pub fn start(request: Request, wake: impl Fn() -> bool + Send + 'static) -> Play
         }
         if r.plays_audio() {
             let audio_worker=worker.clone();
-            let audio_request=Request {decoder:r.decoder.clone(),path:r.path.clone(),start:r.start,size:r.size,fps:r.fps,preview:r.preview,audio:r.audio,volume:r.volume.clone()};
+            let audio_request=Request {decoder:r.decoder.clone(),path:r.path.clone(),start:r.start,size:r.size,fps:r.fps,preview:r.preview,audio:r.audio,speed:r.speed,volume:r.volume.clone()};
             spawn(move ||audio(&audio_request,&audio_worker));
         }
         let mut first_pts=None;
@@ -140,14 +142,14 @@ pub fn start(request: Request, wake: impl Fn() -> bool + Send + 'static) -> Play
             };
             s.decoded += 1;
             let start_pts=*first_pts.get_or_insert(pts);
-            let offset=(pts-start_pts).max(0.0);
+            let offset=(pts-start_pts).max(0.0)/r.speed;
             if let Some(clock) = s.clock {
                 let due = clock + Duration::from_secs_f64(offset);
                 while !s.stop && Instant::now() < due {
                     s = worker.1.wait_timeout(s, due.saturating_duration_since(Instant::now())).unwrap().0;
                 }
                 if s.stop { return; }
-                if Instant::now().saturating_duration_since(clock).as_secs_f64() > offset + 2.0 / r.fps {
+                if Instant::now().saturating_duration_since(clock).as_secs_f64() > offset + 2.0 / (r.fps * r.speed).max(1.0) {
                     s.dropped += 1;
                     continue;
                 }
@@ -178,7 +180,7 @@ fn audio(r: &Request, shared: &Shared) {
         shared.1.notify_all();
     };
     let decoder = Command::new("ffmpeg").args(["-v", "error", "-nostdin", "-threads", "2", "-ss", &format!("{:.6}", r.start), "-i"])
-        .arg(&r.path).args(["-map", "0:a:0", "-f", "s16le", "-ac", "2", "-ar", "48000", "-"])
+        .arg(&r.path).args(["-map", "0:a:0", "-af", &format!("atempo={:.3}", r.speed), "-f", "s16le", "-ac", "2", "-ar", "48000", "-"])
         .stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn();
     let Ok(mut decoder) = decoder else { ready(); return };
     let mut pcm = decoder.stdout.take().unwrap();
@@ -256,7 +258,7 @@ mod tests {
     #[test]
     fn preview_never_requests_audio() {
         let mut request = Request { decoder:super::super::decoder::Cache::default(), path: PathBuf::new(), start: 3.0, size: (2, 2), fps: 60.0,
-            preview: true, audio: true, volume: Arc::new(AtomicU32::new(1000)) };
+            preview: true, audio: true, speed: 1.0, volume: Arc::new(AtomicU32::new(1000)) };
         assert!(!request.plays_audio());
         request.preview = false;
         assert!(request.plays_audio());

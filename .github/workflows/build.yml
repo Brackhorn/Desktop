@@ -86,6 +86,9 @@ jobs:
           dbus-run-session timeout 150 brackhorn --nested > shots/photos-desk.txt 2>&1 & desk=$!; sleep 11
           python3 .github/photos-try.py $(ls rt/brackhorn-*.settings | head -1) shots > shots/photos-said.txt 2>&1; cat shots/photos-said.txt; pkill -x brackhorn; wait $desk
           grep -q '^ALL RIGHT' shots/photos-said.txt || { bad="$bad photos"; echo "::error title=Photos::$(grep -v "^{.*'done'" shots/photos-said.txt | tail -24 | tr '\n' '|') $(tail -5 shots/photos.txt | tr '\n' ' ')"; }
+          # Videos.
+          dbus-run-session timeout 150 sh -c 'brackhorn --nested > shots/videos-desk.txt 2>&1 & sleep 11; python3 .github/videos-try.py $(ls rt/brackhorn-*.settings | head -1) shots; pkill -x brackhorn' > shots/videos-said.txt 2>&1; cat shots/videos-said.txt
+          grep -q '^ALL RIGHT' shots/videos-said.txt || { bad="$bad videos"; echo "::error title=Videos::$(grep -v "^{.*'done'" shots/videos-said.txt | tail -24 | tr '\n' '|') $(tail -5 shots/videos.txt | tr '\n' ' ')"; }
           # Other PCs at the side, and signing in to one. (the helper that finds them is a stand-in here)
           mkdir -p st/nimbus; printf '%s' '{"devices":[{"id":"a","name":"chris-pc","online":true,"home":"chris.local","shares":[{"name":"Games"},{"name":"home"}]},{"id":"b","name":"Living room","online":false,"wake":true,"home":"living.local","shares":[{"name":"Movies"}]}],"servers":[{"host":"nas.local","name":"Home server"}]}' > st/nimbus/files-devices.json
           printf '#!/bin/sh\n[ "$1" = net-open ] && echo "{\\"ok\\": false, \\"need\\": \\"password\\", \\"user\\": \\"robin\\", \\"error\\": \\"Sign in to open it\\"}"\n' > st/helper; chmod +x st/helper

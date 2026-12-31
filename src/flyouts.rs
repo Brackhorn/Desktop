@@ -187,6 +187,14 @@ fn song(c: &zbus::blocking::Connection) -> Option<Song> {
     best
 }
 
+/// The media keys: for what plays now, or what played last.
+pub fn media(what: &'static str) {
+    std::thread::spawn(move || {
+        let Ok(c) = zbus::blocking::Connection::session() else { return };
+        if let Some(s) = song(&c) { let _ = c.call_method(Some(s.bus.as_str()), "/org/mpris/MediaPlayer2", Some("org.mpris.MediaPlayer2.Player"), what, &()); }
+    });
+}
+
 /// Everything about sound that can take a moment, away from the desktop's own thread.
 fn worker(rx: mpsc::Receiver<Do>, tx: channel::Sender<News>) {
     let bus = zbus::blocking::Connection::session().ok();

@@ -1828,11 +1828,12 @@ dependencies = [
 name = "brackhorn-videos"
 version = "0.1.0"
 dependencies = [
- "cc",
  "brackhorn-app",
+ "cc",
  "pkg-config",
  "serde_json",
  "tiny-skia 0.12.0",
+ "zbus",
 ]
 
 [[package]]

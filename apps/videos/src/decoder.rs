@@ -9,18 +9,20 @@ use std::{
 
 #[derive(Clone, Default)]
 pub struct Cache(pub Arc<Mutex<Option<Decoder>>>);
-pub struct Decoder(*mut c_void);
+pub struct Decoder { it: *mut c_void, path: CString, card: bool, at: f64 }
 // FFmpeg contexts are never accessed concurrently: Cache serializes all calls.
 unsafe impl Send for Decoder {}
 type Cancel = unsafe extern "C" fn(*mut c_void) -> c_int;
 unsafe extern "C" {
     fn brackhorn_decoder_open(
         path: *const c_char,
+        card: c_int,
         cancel: Cancel,
         data: *mut c_void,
         error: *mut c_char,
         len: usize,
     ) -> *mut c_void;
+    fn brackhorn_decoder_card(decoder: *mut c_void) -> c_int;
     fn brackhorn_decoder_close(decoder: *mut c_void);
     fn brackhorn_decoder_seek(
         decoder: *mut c_void,
@@ -61,10 +63,15 @@ impl Decoder {
     pub fn open(path: &Path, state: &Shared) -> Result<Self, String> {
         let path =
             CString::new(path.as_os_str().as_bytes()).map_err(|_| "Invalid video filename")?;
+        Self::with(path, std::env::var_os("BRACKHORN_VIDEOS_NO_CARD").is_none(), state)
+    }
+
+    fn with(path: CString, card: bool, state: &Shared) -> Result<Self, String> {
         let mut message = [0 as c_char; 256];
         let pointer = unsafe {
             brackhorn_decoder_open(
                 path.as_ptr(),
+                c_int::from(card),
                 cancelled,
                 state as *const Shared as *mut c_void,
                 message.as_mut_ptr(),
@@ -74,14 +81,18 @@ impl Decoder {
         if pointer.is_null() {
             Err(error(&message))
         } else {
-            Ok(Self(pointer))
+            Ok(Self { it: pointer, path, card, at: 0.0 })
         }
     }
+    /// Whether the graphics card does the work.
+    pub fn on_card(&self) -> bool { unsafe { brackhorn_decoder_card(self.it) != 0 } }
+
     pub fn seek(&mut self, seconds: f64, state: &Shared) -> Result<(), String> {
+        self.at = seconds;
         let mut message = [0 as c_char; 256];
         let result = unsafe {
             brackhorn_decoder_seek(
-                self.0,
+                self.it,
                 seconds,
                 cancelled,
                 state as *const Shared as *mut c_void,
@@ -110,7 +121,7 @@ impl Decoder {
         let mut message = [0 as c_char; 256];
         let result = unsafe {
             brackhorn_decoder_next(
-                self.0,
+                self.it,
                 pixels.as_mut_ptr(),
                 size.0 as i32,
                 size.1 as i32,
@@ -124,14 +135,21 @@ impl Decoder {
         pixels.truncate(length);
         match result {
             0 => Ok(None),
-            n if n > 0 => Ok(Some((pixels, pts))),
+            n if n > 0 => { self.at = pts; Ok(Some((pixels, pts))) }
+            // The card gave up on it: from here on without the card.
+            _ if self.card && !state.0.lock().map_or(true, |s| s.stop) => {
+                let at = self.at;
+                *self = Self::with(self.path.clone(), false, state)?;
+                self.seek(at, state)?;
+                self.next(size, state)
+            }
             _ => Err(error(&message)),
         }
     }
 }
 impl Drop for Decoder {
     fn drop(&mut self) {
-        unsafe { brackhorn_decoder_close(self.0) }
+        unsafe { brackhorn_decoder_close(self.it) }
     }
 }
 

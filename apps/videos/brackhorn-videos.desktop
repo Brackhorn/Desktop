@@ -2,9 +2,9 @@
 Type=Application
 Name=Videos
 Comment=Play video files
-Exec=brackhorn-videos %f
+Exec=brackhorn-videos %F
 Icon=video-x-generic
 Terminal=false
 Categories=AudioVideo;Video;Player;
 Keywords=Videos;Movies;Player;Media;
-MimeType=video/mp4;video/x-matroska;video/webm;video/quicktime;video/x-msvideo;video/mpeg;video/ogg;
+MimeType=video/mp4;video/x-matroska;video/webm;video/quicktime;video/x-msvideo;video/mpeg;video/ogg;application/vnd.apple.mpegurl;

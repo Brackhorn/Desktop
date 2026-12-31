@@ -89,6 +89,8 @@ pub enum Action {
     ToggleHdr,
     CycleVrr,
     Volume(i32),
+    /// What plays: "PlayPause", "Next" and so on.
+    Media(&'static str),
     /// Built-in panel brightness step, in percent.
     Brightness(i32),
     Mute,
@@ -567,6 +569,7 @@ impl Brackhorn {
                 self.show_volume_osd();
             }
             Action::Brightness(delta) => self.step_brightness(delta),
+            Action::Media(what) => crate::flyouts::media(what),
             Action::Mute => {
                 self.toggle_mute();
                 self.show_volume_osd();
@@ -1853,6 +1856,10 @@ fn always(mods: &ModifiersState, raw: Keysym) -> Option<Action> {
         K::XF86_AudioRaiseVolume => return Some(Action::Volume(5)),
         K::XF86_AudioLowerVolume => return Some(Action::Volume(-5)),
         K::XF86_AudioMute => return Some(Action::Mute),
+        K::XF86_AudioPlay | K::XF86_AudioPause => return Some(Action::Media("PlayPause")),
+        K::XF86_AudioStop => return Some(Action::Media("Stop")),
+        K::XF86_AudioNext => return Some(Action::Media("Next")),
+        K::XF86_AudioPrev => return Some(Action::Media("Previous")),
         K::XF86_MonBrightnessUp => return Some(Action::Brightness(5)),
         K::XF86_MonBrightnessDown => return Some(Action::Brightness(-5)),
         _ => {}
