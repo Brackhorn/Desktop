@@ -795,7 +795,7 @@ mod toolbar_tests {
                 scroll: 0.0, sort: SortBy::Name, side: &[], hover: None,
                 edit: Some(&edit), can_back: false, can_forward: false,
                 file_actions: true, can_paste: false, path_selected: false,
-                menu: None, status: "",
+                menu: None, status: "", room: "", band: None,
             };
             let (x, y, w, h) = view.item_rect(0);
             assert_eq!(view.hit(x + w / 2.0, y + h / 2.0), Some(Hit::Item(0)));
