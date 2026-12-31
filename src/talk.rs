@@ -155,8 +155,9 @@ impl Brackhorn {
         let gone = matches!(h.child.try_wait(), Ok(Some(_)));
         let done = h.spoke.is_some_and(|t| t.elapsed() > PAUSE) || h.heard.lock().unwrap().len() >= MOST;
         let nothing = h.spoke.is_none() && h.since.elapsed() > NOTHING;
+        let empty = h.heard.lock().unwrap().is_empty();
         self.queue_redraw_all();
-        if gone && h.heard.lock().unwrap().is_empty() { self.talk_stops(); self.talk_says("The microphone couldn't be opened."); return false }
+        if gone && empty { self.talk_stops(); self.talk_says("The microphone couldn't be opened."); return false }
         if nothing { self.talk_stops(); self.talk_says("Nothing was heard. Is the microphone on?"); return false }
         if done || gone { self.talk_done(); return false }
         true
