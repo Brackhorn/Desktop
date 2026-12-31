@@ -76,8 +76,8 @@ jobs:
           printf '[Desktop Entry]\nType=Application\nName=Red Road\nExec=true\nIcon=firefox\n' > home/Desktop/game.desktop; chmod +x home/Desktop/game.desktop
           BRACKHORN_DESK=1 dbus-run-session timeout 60 brackhorn --nested > shots/icons.txt 2>&1 & desk=$!; sleep 13; xdotool windowfocus $(xdotool search --onlyvisible --name . | tail -1); sleep 0.5
           see icons; drag 300 100 20 330; see icons-box; xdotool mouseup 1; sleep 0.5; xdotool mousemove 70 190 click 3; sleep 1; see icons-menu; xdotool key Escape; sleep 0.5
-          drag 70 190 400 320; see icons-drag; xdotool mouseup 1; sleep 1; xdotool mousemove 600 400 click 3; sleep 1; see icons-moved; cat home/.config/brackhorn/desktop-icons
-          grep -q "Truck" home/.config/brackhorn/desktop-icons || { bad="$bad icons"; echo "::error title=Icons::$(tail -5 shots/icons.txt | tr '\n' '|')"; }; pkill -x brackhorn; wait $desk
+          drag 70 190 400 320; see icons-drag; xdotool mouseup 1; sleep 1; xdotool mousemove 600 400 click 3; sleep 1; see icons-moved; C=${XDG_CONFIG_HOME:-$HOME/.config}/brackhorn/desktop-icons; cat $C
+          grep -q "Truck" $C || { bad="$bad icons"; echo "::error title=Icons::$(tail -5 shots/icons.txt | tr '\n' '|')"; }; pkill -x brackhorn; wait $desk
           shot files-properties BRACKHORN_DEV_SPAWN="brackhorn-files --properties '$PWD/assets/wallpaper.jpg'"; shot files-rename BRACKHORN_DEV_SPAWN="brackhorn-files --rename '$HOME/Notes 1.txt' '$HOME/Notes 2.txt' '$HOME/Notes 10.txt'"
           [ -z "$bad" ]
       - uses: actions/upload-artifact@v4
