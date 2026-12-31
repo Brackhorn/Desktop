@@ -121,6 +121,8 @@ fn main() {
 
     let config = config::Config::load();
     ui::set_animations(config.appearance.animations);
+    config::set_contrast(config.access.contrast);
+    brackhorn_ui::set_text_scale(config.access.text as f32 / 100.0);
     config::set_hours_24(config.time.hours_24);
     config::set_monday(config.time.monday);
     ui::set_less_motion(config.appearance.less_motion);

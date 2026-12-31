@@ -172,6 +172,16 @@ impl Palette {
 
     /// Windows 10 colours: neutral greys for every surface and one rich accent
     /// for selection, buttons and highlights.
+    /// With `on`: lines that can't be missed, and no gray text.
+    pub(crate) fn stronger(mut self, on: bool) -> Self {
+        if on {
+            self.outline = self.on_surface;
+            self.outline_variant = self.on_surface.with_alpha(0.75);
+            self.on_surface_variant = self.on_surface;
+        }
+        self
+    }
+
     pub(crate) fn windows(accent: Color, dark: bool) -> Self {
         let white = hex(0xFFFFFF);
         let black = hex(0x000000);
@@ -421,7 +431,7 @@ impl Theme {
         let accent = appearance.accent.as_deref().and_then(parse_hex)
             .map(|rgb| Color::from_u8(rgb.red, rgb.green, rgb.blue))
             .unwrap_or_else(|| vivid(Color::from_u8(seed.red, seed.green, seed.blue)));
-        let palette = Palette::windows(accent, appearance.dark);
+        let palette = Palette::windows(accent, appearance.dark).stronger(crate::config::contrast());
         let seed = Color::from_u8(seed.red, seed.green, seed.blue);
         info!(seed = seed.hex(), primary = palette.primary.hex(), "generated palette");
 
@@ -446,7 +456,7 @@ impl Theme {
             .and_then(parse_hex)
             .map(|rgb| Color::from_u8(rgb.red, rgb.green, rgb.blue))
             .unwrap_or_else(|| vivid(self.seed));
-        let palette = Palette::windows(accent, appearance.dark);
+        let palette = Palette::windows(accent, appearance.dark).stronger(crate::config::contrast());
         let theme = Theme {
             palette,
             seed: self.seed,
@@ -507,9 +517,10 @@ impl Theme {
             ])
             .collect();
         let json = format!(
-            "{{\n  \"seed\": \"{}\",\n  \"dark\": {},\n{}\n}}\n",
+            "{{\n  \"seed\": \"{}\",\n  \"dark\": {},\n  \"text\": {},\n{}\n}}\n",
             self.seed.hex(),
             self.dark,
+            brackhorn_ui::text_scale(),
             roles
                 .iter()
                 .map(|(name, color)| format!("  \"{name}\": \"{}\"", color.css_hex()))

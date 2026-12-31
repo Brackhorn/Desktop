@@ -120,6 +120,61 @@ pub enum Under {
 
 fn types_a_letter(key: u32, state: KeyState, shortcut: bool) -> bool { state == KeyState::Pressed && !shortcut && (24..=58).contains(&key) }
 
+/// One key at a time: Shift, Ctrl or Alt, tapped and let go, stays down until the next key was pressed. (Super opens the menu when it's tapped.)
+#[derive(Default)]
+pub struct OneKey {
+    /// Down for the system, though nobody holds them.
+    pub waiting: Vec<u32>,
+    /// Pressed just now, and nothing since.
+    tapped: Option<u32>,
+    /// Taken back by this press: its own letting go says nothing new.
+    taken: Option<u32>,
+}
+
+impl OneKey {
+    /// Whether the key goes on to the desktop, and which ones are let go after it.
+    fn key(&mut self, code: u32, down: bool) -> (bool, Vec<u32>) {
+        // (evdev's numbers and 8: Ctrl, Shift, Alt, left and right)
+        let holds = [37, 105, 50, 62, 64, 108].contains(&code);
+        match (holds, down) {
+            (true, true) => {
+                // A second tap takes it back.
+                if let Some(i) = self.waiting.iter().position(|k| *k == code) { self.waiting.remove(i); self.taken = Some(code); return (false, vec![code]); }
+                self.tapped = Some(code);
+                (true, Vec::new())
+            }
+            (true, false) => {
+                if self.taken.take() == Some(code) { return (false, Vec::new()); }
+                if self.tapped.take() == Some(code) { self.waiting.push(code); return (false, Vec::new()); }
+                (true, Vec::new())
+            }
+            (false, true) => { self.tapped = None; (true, Vec::new()) }
+            (false, false) => (true, std::mem::take(&mut self.waiting)),
+        }
+    }
+}
+
+#[cfg(test)]
+mod one_key_tests {
+    use super::OneKey;
+
+    #[test]
+    fn a_tapped_shift_counts_for_one_letter() {
+        let mut k = OneKey::default();
+        assert_eq!(k.key(50, true), (true, vec![]));
+        assert_eq!(k.key(50, false), (false, vec![]), "still down");
+        assert_eq!(k.key(38, true), (true, vec![]));
+        assert_eq!(k.key(38, false), (true, vec![50]), "let go after the letter");
+        // Held the usual way it's the usual thing.
+        assert_eq!((k.key(50, true), k.key(38, true), k.key(38, false), k.key(50, false)), ((true, vec![]), (true, vec![]), (true, vec![]), (true, vec![])));
+        // Two wait together, and a second tap takes one back.
+        for c in [37, 64] { k.key(c, true); k.key(c, false); }
+        assert_eq!(k.key(64, true), (false, vec![64]));
+        assert_eq!(k.key(64, false), (false, vec![]));
+        assert_eq!(k.waiting, [37]);
+    }
+}
+
 impl Brackhorn {
     pub fn process_input_event<I: InputBackend>(&mut self, event: InputEvent<I>) {
         if !matches!(&event, InputEvent::DeviceAdded { .. } | InputEvent::DeviceRemoved { .. }) { self.somebody_here(); }
@@ -241,6 +296,18 @@ impl Brackhorn {
 
     /// Shared by backend events and the isolated nested keyboard regression.
     pub(crate) fn dispatch_keyboard(&mut self, keycode: Keycode, key_state: KeyState, time: InputTime) {
+        if !self.config.access.one_key { return self.key_goes_on(keycode, key_state, time); }
+        let (goes_on, let_go) = self.one_key.key(keycode.raw(), key_state == KeyState::Pressed);
+        if goes_on { self.key_goes_on(keycode, key_state, time); }
+        for k in let_go { self.key_goes_on(k.into(), KeyState::Released, time); }
+    }
+
+    /// Shift, Ctrl and Alt that were tapped and still waited for a key are let go.
+    pub fn let_go_of_keys(&mut self) {
+        for k in std::mem::take(&mut self.one_key.waiting) { self.key_goes_on(k.into(), KeyState::Released, InputTime::now()); }
+    }
+
+    fn key_goes_on(&mut self, keycode: Keycode, key_state: KeyState, time: InputTime) {
         let serial = SERIAL_COUNTER.next_serial();
         let inhibited = self
             .keyboard
@@ -579,7 +646,7 @@ impl Brackhorn {
             Action::Fly(what) => self.fly_toggle(what),
             Action::Overview => self.overview_toggle(),
             Action::Keyboard => self.osk_toggle(),
-            Action::Magnify(by) => self.magnifier_zoom(by),
+            Action::Magnify(by) => if self.config.access.zoom { self.magnifier_zoom(by) },
             Action::StopRecording => self.stop_recording(),
             Action::SaveReplay => self.save_replay(),
             Action::Screenshot => {

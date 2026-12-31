@@ -54,6 +54,7 @@ impl AppPalette {
         let json = std::fs::read_to_string(colors_path())
             .ok()
             .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok());
+        if let Some(t) = json.as_ref().and_then(|j| j.get("text")).and_then(|t| t.as_f64()) { crate::set_text_scale(t as f32); }
         let get = |k: &str, fallback: u32| {
             json.as_ref()
                 .and_then(|j| j.get(k))

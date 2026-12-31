@@ -278,6 +278,7 @@ pub struct Brackhorn {
     pub suppressed_keys: Vec<u32>,
     /// True while only the Super key is held, so a tap opens the launcher.
     pub super_tap: bool,
+    pub one_key: crate::input::OneKey,
     pub pointer_hidden_until_motion: bool,
 
     pub xwm: Option<X11Wm>,
@@ -471,6 +472,7 @@ impl Brackhorn {
             auth_results: None,
             suppressed_keys: Vec::new(),
             super_tap: false,
+            one_key: Default::default(),
             pointer_hidden_until_motion: false,
             xwm: None,
             xdisplay: None,

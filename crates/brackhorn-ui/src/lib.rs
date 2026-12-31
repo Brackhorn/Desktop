@@ -5,6 +5,11 @@ pub mod controls;
 pub mod glyph;
 pub mod palette;
 
+/// How big text is drawn, in thousandths of what a page asks for (Settings, Accessibility, Bigger text).
+static TEXT_SCALE: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(1000);
+pub fn set_text_scale(to: f32) { TEXT_SCALE.store((to.clamp(1.0, 1.3) * 1000.0).round() as u32, std::sync::atomic::Ordering::Relaxed); }
+pub fn text_scale() -> f32 { TEXT_SCALE.load(std::sync::atomic::Ordering::Relaxed) as f32 / 1000.0 }
+
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Color {
     pub r: f32,

@@ -8,7 +8,7 @@ use tiny_skia::{
     self, BlendMode, FillRule, LineCap, Paint, PathBuilder, Pixmap, PixmapPaint, Rect, Stroke, Transform,
 };
 
-use crate::{Color, glyph::{Hinter, Mask}};
+use crate::{Color, glyph::{Hinter, Mask}, text_scale};
 
 /// The UI typefaces, regular and medium weight.
 pub struct Fonts {
@@ -743,7 +743,7 @@ impl Canvas {
     }
 
     pub fn text_width(fonts: &Fonts, text: &str, size: f32, weight: Weight) -> f32 {
-        fonts.layout(text, size, weight == Weight::Medium).1
+        fonts.layout(text, size * text_scale(), weight == Weight::Medium).1
     }
 
     /// Truncates `text` with an ellipsis so it fits `max_width`.
@@ -786,7 +786,7 @@ impl Canvas {
             Weight::Regular => &fonts.regular,
             Weight::Medium => &fonts.medium,
         };
-        let px = size * self.scale;
+        let px = size * text_scale() * self.scale;
         let scaled = font.as_scaled(PxScale::from(px));
         let width_logical = Self::text_width(fonts, text, size, weight);
         let start_x = match align {

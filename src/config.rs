@@ -11,6 +11,7 @@ pub struct Config {
     pub appearance: Appearance,
     pub input: Input,
     pub time: Time,
+    pub access: Access,
     pub apps: Apps,
     pub comfort: Comfort,
     pub recorder: Recorder,
@@ -37,6 +38,7 @@ impl Default for Config {
             appearance: Appearance::default(),
             input: Input::default(),
             time: Time::default(),
+            access: Access::default(),
             apps: Apps::default(),
             comfort: Comfort::default(),
             recorder: Recorder::default(),
@@ -162,6 +164,28 @@ impl Input {
         (layout, variant, Some(options))
     }
 }
+
+/// Easier to see and to type.
+#[derive(Debug, Clone, Deserialize, Serialize)]
+#[serde(default)]
+pub struct Access {
+    /// How big text is, in percent (100 to 130).
+    pub text: u32,
+    /// Super and plus zooms in.
+    pub zoom: bool,
+    /// Clear lines around everything, and text at its strongest.
+    pub contrast: bool,
+    /// Shift, Ctrl and Alt count for the next key when they're tapped.
+    pub one_key: bool,
+}
+
+impl Default for Access {
+    fn default() -> Self { Self { text: 100, zoom: true, contrast: false, one_key: false } }
+}
+
+static CONTRAST: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+pub fn set_contrast(on: bool) { CONTRAST.store(on, std::sync::atomic::Ordering::Relaxed); }
+pub fn contrast() -> bool { CONTRAST.load(std::sync::atomic::Ordering::Relaxed) }
 
 /// How times are written, and what day a week starts on.
 #[derive(Debug, Clone, Default, Deserialize, Serialize)]

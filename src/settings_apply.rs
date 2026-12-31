@@ -189,6 +189,15 @@ impl Brackhorn {
                 }
                 self.config.input.more_layouts = list;
             }
+            "text-size" => {
+                self.config.access.text = (number!() / 5.0).round().clamp(20.0, 26.0) as u32 * 5;
+                brackhorn_ui::set_text_scale(self.config.access.text as f32 / 100.0);
+                self.retheme(false);
+            }
+            "contrast" => { self.config.access.contrast = on!(); crate::config::set_contrast(self.config.access.contrast); self.retheme(false); }
+            "zoom" => { self.config.access.zoom = on!(); if !self.config.access.zoom { self.magnifier_off(); } }
+            "one-key" => { self.config.access.one_key = on!(); self.let_go_of_keys(); }
+            "screen-keyboard" => { save = false; if on!() { self.osk_show() } else { self.osk_hide() } }
             "hours-24" => { self.config.time.hours_24 = on!(); crate::config::set_hours_24(self.config.time.hours_24); }
             "week-monday" => { self.config.time.monday = on!(); crate::config::set_monday(self.config.time.monday); }
             "replay" => { self.config.recorder.replay = on!(); self.tend_replay(); }
@@ -226,6 +235,7 @@ impl Brackhorn {
         json!({
             "look": { "is": if a.by_the_sun { "sun" } else if a.dark { "dark" } else { "light" }, "accent": a.accent, "wallpaper": a.wallpaper, "see_through": a.see_through.min(60),
                 "movement": if !a.animations { "none" } else if a.less_motion { "less" } else { "normal" } },
+            "access": { "text": self.config.access.text, "zoom": self.config.access.zoom, "contrast": self.config.access.contrast, "one_key": self.config.access.one_key, "keyboard": self.osk_on() },
             "time": { "hours_24": self.config.time.hours_24, "monday": self.config.time.monday },
             "bar": { "edge": self.config.bar.edge, "hide": self.config.bar.hide },
             "replay": { "on": self.config.recorder.replay, "seconds": self.config.recorder.replay_seconds, "runs": self.recording.replays() },
