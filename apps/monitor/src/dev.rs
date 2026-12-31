@@ -430,7 +430,7 @@ fn net(a: &Tasks, _: &Paint) -> Vec<Part> {
     }).collect();
     let mut which = Vec::new();
     if rows.is_empty() { which.push(Block::Text(if !a.dev.contains_key("netapps") { "Looking…" } else if a.said("netapps").is_null() { "It can't be read here." } else { "Nothing uses it right now." }.into(), None)); }
-    else { which.push(Block::Table(vec![("Program", -1.6, false), ("PID", 74.0, true), ("Down", 82.0, true), ("Up", 78.0, true), ("Today", 74.0, true), ("    With", -2.0, false), ("May use it", 164.0, false)], rows)); }
+    else { which.push(Block::Table(vec![("Program", -1.6, false), ("PID", 74.0, true), ("Down", 82.0, true), ("Up", 78.0, true), ("Today", 74.0, true), ("With", -2.0, false), ("May use it", 164.0, false)], rows)); }
     which.push(Block::Text("What a program may do stays so whenever it runs, until you change it here.".into(), None));
     let name = s_of(at(c, "name"));
     let metered = s_of(at(c, "metered")).starts_with("yes");
@@ -526,9 +526,9 @@ fn battery(a: &Tasks, s: &Sample, k: &Paint) -> Vec<Part> {
     let rows: Vec<Vec<Cell>> = used.clone().unwrap_or_default().iter().map(|r| {
         let name = s_of(at(r, "name"));
         let g = if yes(at(r, "screen")) { None } else { s.groups.iter().find(|g| g.name == name) };
-        vec![Cell::T(name), Cell::M(g.map(|g| g.pid.to_string()).unwrap_or_else(dash)), Cell::T(format!("{}%", s_of(at(r, "share")))), Cell::T(at(r, "watts").as_f64().map(|x| format!("{x} W")).unwrap_or_else(dash)), Cell::M(format!("    {}", s_of(at(r, "tip"))))]
+        vec![Cell::T(name), Cell::M(g.map(|g| g.pid.to_string()).unwrap_or_else(dash)), Cell::T(format!("{}%", s_of(at(r, "share")))), Cell::T(at(r, "watts").as_f64().map(|x| format!("{x} W")).unwrap_or_else(dash)), Cell::M(s_of(at(r, "tip")))]
     }).collect();
-    let used = if rows.is_empty() { Block::Text(if used.is_some() { "Nothing yet today: it counts while the PC runs on the battery." } else { "Looking…" }.into(), None) } else { Block::Table(vec![("Program", -1.0, false), ("PID", 80.0, true), ("Share", 80.0, true), ("Uses now", 100.0, true), ("    What helps", -1.2, false)], rows) };
+    let used = if rows.is_empty() { Block::Text(if used.is_some() { "Nothing yet today: it counts while the PC runs on the battery." } else { "Looking…" }.into(), None) } else { Block::Table(vec![("Program", -1.0, false), ("PID", 80.0, true), ("Share", 80.0, true), ("Uses now", 100.0, true), ("What helps", -1.2, false)], rows) };
     vec![Part::Stats(battery_stats(&s.battery.clone().unwrap_or_default(), hw, k)), Part::Cards(vec![card("When it runs low", "So it never ends with your work open.", low), card("Look after it", "", care)]), Part::Cards(vec![card("What used it today", "", vec![used])])]
 }
 

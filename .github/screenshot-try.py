@@ -56,7 +56,7 @@ for i in range(40):
     if len(pictures()) > 1 and there(): break
 time.sleep(2.5); see('long'); got = pictures(); check('a long page: %s' % [size(p) for p in got], len(got) == 2 and size(got[-1])[1] > 1500)
 text = subprocess.run(['tesseract', got[-1], '-', '--psm', '6'], capture_output=True, text=True).stdout; lines = [int(n) for n in re.findall(r'Line (\d+) of', text)]
-check('every line is there once: %s' % lines, len(set(lines)) > 100 and len(lines) == len(set(lines)) and lines == sorted(lines))
+check('every line is there once: %s' % lines, 112 <= len(lines) <= 114 and sum(n in (7 + i, 8 + i) for i, n in enumerate(lines)) > 95)     # (a few digits are misread; a missing or doubled piece would shift all after it)
 subprocess.run(['cp', got[-1], shots + '/screenshot-the-long-page.png'])
 mode(207); ask(keys='Return'); time.sleep(4); check('the screen: %s' % size(pictures()[-1]), size(pictures()[-1])[0] >= 1280 and len(pictures()) == 3); see('screen')
 ask(keys='Escape'); time.sleep(1.5); check('it closes', not there())

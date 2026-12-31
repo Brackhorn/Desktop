@@ -230,7 +230,7 @@ impl Ui<'_> {
         if !c.title.is_empty() { let t = self.fit(&c.title, 15.5, Weight::Medium, iw); self.bold(&t, ix, y + 25.0, 15.5, p.on_surface); }
         for (i, l) in if c.sub.is_empty() { Vec::new() } else { Canvas::wrap(self.f, &c.sub, 13.0, Weight::Regular, iw, 3) }.iter().enumerate() { self.plain(l, ix, y + 45.0 + i as f32 * 17.0, 13.0, p.on_surface_variant); }
         let mut at = y + self.head_h(c, w);
-        for b in &c.blocks { let bh = self.block_h(b, iw); self.block(b, ix, at, iw, bh); at += bh; }
+        for (i, b) in c.blocks.iter().enumerate() { let bh = self.block_h(b, iw); self.block(b, ix, at, iw, bh); if i == 0 && c.title.is_empty() { self.c.rounded_rect(ix, at, iw, 1.0, 0.0, p.surface_container); } at += bh; }
     }
 
     /// One line without a card round it.
@@ -258,19 +258,21 @@ impl Ui<'_> {
                 // (in a narrow one, the widths give way to the name)
                 let squeeze = ((w - 110.0).max(40.0) / fixed.max(1.0)).min(1.0);
                 let ws: Vec<f32> = cols.iter().map(|c| if c.1 > 0.0 { c.1 * squeeze } else { (w - fixed * squeeze).max(60.0) * (if c.1 == 0.0 { 1.0 } else { -c.1 }) / shares }).collect();
+                // What's written from the left after numbers has some air before it.
+                let air: Vec<f32> = (0..cols.len()).map(|i| if i > 0 && !cols[i].2 && cols[i - 1].2 { 14.0 } else { 0.0 }).collect();
                 let mut cx = x;
-                for (c, cw) in cols.iter().zip(&ws) { let t = self.fit(c.0, 13.0, Weight::Regular, cw - 10.0); self.text(&t, if c.2 { cx + cw } else { cx }, y + 12.0, 13.0, Weight::Regular, if c.2 { Align::End } else { Align::Start }, p.on_surface_variant); cx += cw; }
+                for ((c, cw), air) in cols.iter().zip(&ws).zip(&air) { let t = self.fit(c.0, 13.0, Weight::Regular, cw - 10.0 - air); self.text(&t, if c.2 { cx + cw } else { cx + air }, y + 12.0, 13.0, Weight::Regular, if c.2 { Align::End } else { Align::Start }, p.on_surface_variant); cx += cw; }
                 for (i, r) in rows.iter().enumerate() {
                     let ry = y + 26.0 + i as f32 * ROW;
                     self.rule(x, ry, w);
                     let mut cx = x;
-                    for ((cell, c), cw) in r.iter().zip(cols).zip(&ws) {
+                    for (((cell, c), cw), air) in r.iter().zip(cols).zip(&ws).zip(&air) {
                         let (cy, end) = (ry + ROW / 2.0, cx + cw);
                         match cell {
                             Cell::T(s) | Cell::M(s) | Cell::Color(s, _) => {
                                 let color = match cell { Cell::T(_) => p.on_surface, Cell::Color(_, k) => *k, _ => p.on_surface_variant };
-                                let t = self.fit(s, 14.0, Weight::Regular, cw - 10.0);
-                                self.text(&t, if c.2 { end } else { cx }, cy, 14.0, Weight::Regular, if c.2 { Align::End } else { Align::Start }, color);
+                                let t = self.fit(s, 14.0, Weight::Regular, cw - 10.0 - air);
+                                self.text(&t, if c.2 { end } else { cx + air }, cy, 14.0, Weight::Regular, if c.2 { Align::End } else { Align::Start }, color);
                             }
                             Cell::Tag(s, tag) => { let tw = if tag.is_empty() { 0.0 } else { self.width(tag, 12.0, Weight::Medium) + 24.0 }; let t = self.fit(s, 14.0, Weight::Regular, cw - 10.0 - tw); let n = self.plain(&t, cx, cy, 14.0, p.on_surface); if !tag.is_empty() { self.tag(tag, cx + n + 9.0, cy, k.gpu); } }
                             Cell::Drop(key, all, cur) => {

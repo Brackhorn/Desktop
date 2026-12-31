@@ -516,7 +516,7 @@ fn list(u: &mut Ui, a: &Tasks, r: Rect) -> Out {
         }
     }
     let after = five(u, a, x, x + w);
-    let sub = match a.page { Page::History => { let since = a.lists.get("history").map(|v| vn(v, "since") as i64).unwrap_or(0); if since > 0 { format!("Since {}", when(since).to_lowercase()) } else { String::new() } } _ => String::new() };
+    let sub = match a.page { Page::History => { let since = a.lists.get("history").map(|v| vn(v, "since") as i64).unwrap_or(0); if since > 0 { format!("Since {}", when(since).replace("Today", "today").replace("Yesterday", "yesterday")) } else { String::new() } } _ => String::new() };
     if after + u.width(&sub, 14.5, Weight::Regular) < x + w { u.text(&sub, x + w, 36.0, 14.5, Weight::Regular, Align::End, p.on_surface_variant); }
     heads(u, a, name, &cols, x, w, bottom, &[]);
     out
