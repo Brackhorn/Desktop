@@ -717,6 +717,8 @@ impl Brackhorn {
     }
 
     pub fn launch_app(&mut self, app: &crate::ui::apps::App) {
+        let id = app.id.clone();
+        std::thread::spawn(move || crate::session::note_opened(&id));
         if app.id.eq_ignore_ascii_case("steam") {
             self.unminimize_steam();
         }

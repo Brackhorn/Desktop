@@ -64,6 +64,30 @@ pub fn end_when_told(stop: smithay::reexports::calloop::LoopSignal) {
     }
 }
 
+/// When each app was last opened from the desktop, for the Store's "Used yesterday": a small record beside colors.json, nothing more than that.
+pub fn note_opened(id: &str) {
+    static ONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _one = ONE.lock().unwrap_or_else(|e| e.into_inner());
+    let Some(dir) = std::env::var_os("XDG_STATE_HOME").map(std::path::PathBuf::from).or_else(|| std::env::var_os("HOME").map(|h| std::path::PathBuf::from(h).join(".local/state"))) else { return };
+    let file = dir.join("brackhorn/opened.json");
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+    let text = opened_with(&std::fs::read_to_string(&file).unwrap_or_default(), id, now);
+    let part = file.with_extension("json.part");
+    if std::fs::create_dir_all(file.parent().unwrap_or(&dir)).is_ok() && std::fs::write(&part, text).is_ok() {
+        let _ = std::fs::rename(&part, &file);
+    }
+}
+
+fn opened_with(old: &str, id: &str, now: u64) -> String {
+    let mut all: std::collections::BTreeMap<String, u64> = serde_json::from_str(old).unwrap_or_default();
+    all.insert(id.to_string(), now);
+    while all.len() > 400 {
+        let Some(k) = all.iter().min_by_key(|(_, t)| **t).map(|(k, _)| k.clone()) else { break };
+        all.remove(&k);
+    }
+    serde_json::to_string(&all).unwrap_or_default()
+}
+
 /// Runs `cmd` through the shell, detached into its own process group.
 pub fn spawn(cmd: &str) {
     let cmd = cmd.to_string();
@@ -209,5 +233,17 @@ pub fn run_autostart(commands: &[String]) {
     for cmd in commands {
         info!(cmd, "autostart");
         spawn(cmd);
+    }
+}
+
+#[cfg(test)]
+mod opened_tests {
+    use super::*;
+
+    #[test]
+    fn an_app_opened_again_has_the_newer_time() {
+        let a = opened_with("", "org.a.B", 5);
+        assert_eq!(opened_with(&a, "org.a.B", 9), r#"{"org.a.B":9}"#);
+        assert_eq!(opened_with("not json", "x", 1), r#"{"x":1}"#);
     }
 }
