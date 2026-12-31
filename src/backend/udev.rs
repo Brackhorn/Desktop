@@ -299,6 +299,7 @@ pub fn run(config: Config) -> Result<(), Box<dyn std::error::Error>> {
     handle.insert_source(LibinputInputBackend::new(libinput.clone()), |mut event, _, state| {
         if let InputEvent::DeviceAdded { device } = &mut event {
             configure_device(device, &state.config.input);
+            if device.has_capability(DeviceCapability::Touch) && state.seat.get_touch().is_none() { state.seat.add_touch(); }
             if let Backend::Udev(u) = &mut state.backend {
                 u.devices.push(device.clone());
                 if device.has_capability(DeviceCapability::Keyboard) {

@@ -102,6 +102,10 @@ pub enum Hit {
     Fly,
     /// Among all the windows shown at once (`overview`).
     Overview,
+    /// The on-screen keyboard's button.
+    Keyboard,
+    /// Something of the desktop's own that takes presses itself (the keyboard, the magnifier).
+    Aside,
 }
 
 /// What a context menu entry does.
@@ -255,6 +259,8 @@ pub struct Ui {
     pub switcher: Option<Switcher>,
     /// Every window is shown at once (`overview`).
     pub overview: bool,
+    /// A finger was on the screen: the on-screen keyboard has its place on the bar.
+    pub touched: bool,
     pub power_menu: Option<Instant>,
     pub osd: Option<Osd>,
     pub notifications: Vec<Notification>,
@@ -346,6 +352,7 @@ impl Ui {
             launcher: Launcher::default(),
             switcher: None,
             overview: false,
+            touched: false,
             power_menu: None,
             osd: None,
             notifications: Vec::new(),

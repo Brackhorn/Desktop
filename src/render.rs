@@ -231,6 +231,7 @@ pub fn output_elements(state: &mut Brackhorn, output: &Output) -> SceneResult {
     let mut scene = output_elements_inner(state, output, false);
     overlay.append(&mut scene.elements);
     scene.elements = overlay;
+    state.magnify(output, &mut scene);
     scene
 }
 
@@ -242,6 +243,7 @@ pub fn output_elements_for_capture(state: &mut Brackhorn, output: &Output) -> Sc
 fn output_elements_inner(state: &mut Brackhorn, output: &Output, capture: bool) -> SceneResult {
     let fly = state.fly_elements(output);
     let overview = state.overview_at();
+    let osk = state.osk_elements(output);
     let mut out: Vec<BrackhornElement> = Vec::new();
     let mut animating = false;
     let Some(output_geo) = state.workspaces[state.active_ws].output_geometry(output) else {
@@ -351,6 +353,7 @@ fn output_elements_inner(state: &mut Brackhorn, output: &Output, capture: bool) 
 
     // The login screen: just the greeter over the wallpaper.
     if let Some(greeter) = state.greeter.take() {
+        out.extend(osk);
         let hover = state.ui.greeter_hit(&greeter, output_geo, pointer_pos);
         state.ui.greeter_elements(renderer, &greeter, &output_name, output_geo, scale.x, hover, &mut out);
         state.greeter = Some(greeter);
@@ -363,6 +366,7 @@ fn output_elements_inner(state: &mut Brackhorn, output: &Output, capture: bool) 
 
     // A locked session shows only the lock surface.
     if state.locked {
+        out.extend(osk);
         if let Some(lock) = ost.lock_surface.borrow().as_ref() {
             out.extend(
                 render_elements_from_surface_tree::<_, WaylandSurfaceRenderElement<GlesRenderer>>(
@@ -395,6 +399,7 @@ fn output_elements_inner(state: &mut Brackhorn, output: &Output, capture: bool) 
     };
 
     if let Some(window) = fullscreen {
+        out.extend(osk);
         state.ui.switcher_element(renderer, &output_name, output_geo, scale.x, &mut out);
         // Do not composite stale flyouts/dialogue layers over a fullscreen
         // transition. KDE hides shell popups while the fullscreen surface is
@@ -414,6 +419,7 @@ fn output_elements_inner(state: &mut Brackhorn, output: &Output, capture: bool) 
     animating |= state.ui.launcher.animating();
     animating |= state.ui.animations_running();
     out.extend(fly);
+    out.extend(osk);
     layer_elements(renderer, output, Layer::Overlay, scale, &mut out);
     out.extend(state.ui.snap_elements(renderer, output_geo, scale.x));
 

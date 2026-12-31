@@ -101,10 +101,12 @@ pub enum Action {
     Lock,
     Fly(crate::flyouts::Fly),
     Overview,
+    Keyboard,
+    Magnify(i32),
 }
 
 /// What lies under the pointer.
-enum Under {
+pub enum Under {
     Surface(PointerFocusTarget, Point<f64, Logical>),
     Titlebar(Window, Point<f64, Logical>),
     Resize(Window, ResizeEdge),
@@ -119,13 +121,17 @@ impl Brackhorn {
         if self.screenshot_active() && !matches!(&event,
             InputEvent::Keyboard { .. } | InputEvent::PointerMotion { .. }
             | InputEvent::PointerMotionAbsolute { .. } | InputEvent::PointerButton { .. }
-            | InputEvent::PointerAxis { .. }) { return; }
+            | InputEvent::PointerAxis { .. } | InputEvent::TouchDown { .. } | InputEvent::TouchMotion { .. } | InputEvent::TouchUp { .. }) { return; }
         match event {
             InputEvent::Keyboard { event } => self.on_key::<I>(event),
             InputEvent::PointerMotion { event } => self.on_pointer_move::<I>(event),
             InputEvent::PointerMotionAbsolute { event } => self.on_pointer_move_absolute::<I>(event),
             InputEvent::PointerButton { event } => self.on_pointer_button::<I>(event),
             InputEvent::PointerAxis { event } => self.on_pointer_axis::<I>(event),
+            InputEvent::TouchDown { event } => self.on_touch_down::<I>(event),
+            InputEvent::TouchMotion { event } => self.on_touch_motion::<I>(event),
+            InputEvent::TouchUp { event } => self.finger_up(event.slot(), event.time()),
+            InputEvent::TouchCancel { .. } => self.touch_stopped(),
             InputEvent::GestureSwipeBegin { event } => {
                 let pointer = self.pointer.clone();
                 pointer.gesture_swipe_begin(
@@ -221,6 +227,8 @@ impl Brackhorn {
     // ---- keyboard ---------------------------------------------------------
 
     fn on_key<I: InputBackend>(&mut self, event: I::KeyboardKeyEvent) {
+        // Letters on a real keyboard: the one on the screen isn't needed any more.
+        if self.osk_on() && (24..=58).contains(&event.key_code().raw()) { self.osk_hide(); }
         self.dispatch_keyboard(event.key_code(), event.state(), event.time());
     }
 
@@ -562,6 +570,8 @@ impl Brackhorn {
             }
             Action::Fly(what) => self.fly_toggle(what),
             Action::Overview => self.overview_toggle(),
+            Action::Keyboard => self.osk_toggle(),
+            Action::Magnify(by) => self.magnifier_zoom(by),
             Action::StopRecording => self.stop_recording(),
             Action::Screenshot => {
                 let output = self.output_under(self.pointer.current_location());
@@ -800,7 +810,7 @@ impl Brackhorn {
 
     // ---- pointer ----------------------------------------------------------
 
-    fn under(&mut self, pos: Point<f64, Logical>) -> Under {
+    pub fn under(&mut self, pos: Point<f64, Logical>) -> Under {
         let Some(output) = self.output_under(pos) else {
             return Under::Nothing;
         };
@@ -818,6 +828,7 @@ impl Brackhorn {
         }
 
         if self.fly_has(pos) { return Under::Ui(Hit::Fly); }
+        if self.magnifier_has(pos) || self.osk_rect().is_some_and(|r| r.contains(pos)) { return Under::Ui(Hit::Aside); }
         let info = self.ui_info(&output);
         if let Some(hit) = self.ui.hit_test(out_geo, pos, &info) {
             return Under::Ui(hit);
@@ -1026,6 +1037,7 @@ impl Brackhorn {
         self.ai_person_moved(selection_pos);
         self.fly_moved(selection_pos);
         self.overview_moved(selection_pos);
+        self.magnifier_moved(selection_pos);
 
         let under = self.focus_under(pos);
         let mut locked = false;
@@ -1113,11 +1125,17 @@ impl Brackhorn {
             return;
         };
         let pos = event.position_transformed(geo.size) + geo.loc.to_f64();
+        self.pointer_to(pos, event.time());
+    }
+
+    /// The pointer is here now.
+    pub fn pointer_to(&mut self, pos: Point<f64, Logical>, time: InputTime) {
         self.pointer_hidden_until_motion = false;
-        if self.screenshot_motion(pos, event.time()) { return; }
+        if self.screenshot_motion(pos, time) { return; }
         self.ai_person_moved(pos);
         self.fly_moved(pos);
         self.overview_moved(pos);
+        self.magnifier_moved(pos);
         let serial = SERIAL_COUNTER.next_serial();
         let under = self.focus_under(pos);
         let pointer = self.pointer.clone();
@@ -1127,7 +1145,7 @@ impl Brackhorn {
             &MotionEvent {
                 location: pos,
                 serial,
-                time: event.time(),
+                time,
             },
         );
         pointer.frame(self);
@@ -1153,8 +1171,17 @@ impl Brackhorn {
     }
 
     fn on_pointer_button<I: InputBackend>(&mut self, event: I::PointerButtonEvent) {
-        if self.ai_pressed(event.state()) { return; }
-        self.dispatch_pointer_button(event.button_code(), event.state(), event.time());
+        self.any_button(event.button_code(), event.state(), event.time());
+    }
+
+    /// A button of the mouse, or a finger that does what one would.
+    pub fn any_button(&mut self, button: u32, state: ButtonState, time: InputTime) {
+        if self.ai_pressed(state) || self.magnifier_button(state) { return; }
+        if button == BTN_LEFT {
+            if state == ButtonState::Released && self.osk_up(None) { return; }
+            if state == ButtonState::Pressed && self.osk_down(None, self.pointer.current_location()) { return; }
+        } else if self.osk_rect().is_some_and(|r| r.contains(self.pointer.current_location())) { return; }
+        self.dispatch_pointer_button(button, state, time);
     }
 
     pub(crate) fn dispatch_pointer_button(&mut self, button: u32, state: ButtonState, time: smithay::backend::input::InputTime) {
@@ -1299,7 +1326,7 @@ impl Brackhorn {
         pointer.frame(self);
     }
 
-    fn window_for_target(&self, target: &PointerFocusTarget) -> Option<Window> {
+    pub fn window_for_target(&self, target: &PointerFocusTarget) -> Option<Window> {
         match target {
             PointerFocusTarget::X11Surface(x11) => self
                 .space()
@@ -1420,6 +1447,7 @@ impl Brackhorn {
             Hit::LauncherButton | Hit::Search => self.do_action(Action::ToggleLauncher),
             Hit::TaskView => self.overview_toggle(),
             Hit::Overview => self.overview_pressed(),
+            Hit::Keyboard => self.osk_toggle(),
             Hit::Workspace(i) => {
                 self.ui.close_all();
                 self.switch_workspace(i);

@@ -255,6 +255,9 @@ pub struct Brackhorn {
     pub ai: crate::ai::AiControl,
     pub fly: crate::flyouts::Flyouts,
     pub overview: crate::overview::Overview,
+    pub osk: crate::osk::Osk,
+    pub touches: crate::touch::Touches,
+    pub magnifier: crate::magnifier::Magnifier,
     pub comfort: crate::comfort::Comfort,
     pub cursor: CursorManager,
     pub dnd_icon: Option<WlSurface>,
@@ -455,6 +458,9 @@ impl Brackhorn {
             ai: Default::default(),
             fly: Default::default(),
             overview: Default::default(),
+            osk: Default::default(),
+            touches: Default::default(),
+            magnifier: Default::default(),
             comfort: Default::default(),
             cursor,
             dnd_icon: None,
@@ -540,6 +546,12 @@ impl Brackhorn {
     /// The area windows may occupy: the output minus the bar and any
     /// exclusive layer-shell zones.
     pub fn work_area(&self, output: &Output) -> Rectangle<i32, Logical> {
+        let mut area = self.whole_area(output);
+        area.size.h = (area.size.h - self.osk_room(output)).max(1);
+        area
+    }
+
+    fn whole_area(&self, output: &Output) -> Rectangle<i32, Logical> {
         let geo = self.output_geometry(output).unwrap_or_default();
         let map = layer_map_for_output(output);
         let zone = map.non_exclusive_zone();

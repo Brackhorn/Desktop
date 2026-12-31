@@ -389,7 +389,7 @@ impl Ui {
             (size, self.edge, (scale * 1000.0) as i64, &self.taskbar_pins),
             (tasks, &self.clock_text, self.battery, format!("{:?}", self.hover)),
             (self.launcher.is_open(), &self.launcher.query),
-            (self.volume.map(|(v, m)| ((v * 100.0) as i32, m)), self.switcher.is_some() || self.overview),
+            (self.volume.map(|(v, m)| ((v * 100.0) as i32, m)), self.switcher.is_some() || self.overview || self.touched),
             (self.network, self.tray_generation),
         ))
     }
@@ -444,7 +444,7 @@ impl Ui {
         };
         rx -= clock_w;
         hits.push((r(rx, clock_w), Hit::Clock));
-        for hit in [Hit::Volume, Hit::Network, Hit::Bluetooth] {
+        for hit in [Hit::Volume, Hit::Network, Hit::Bluetooth].into_iter().chain(self.touched.then_some(Hit::Keyboard)) {
             rx -= TRAY_SLOT;
             hits.push((r(rx, TRAY_SLOT), hit));
         }
@@ -664,6 +664,13 @@ impl Ui {
                         c.rounded_rect(x, y, w, h, 0.0, hover_bg);
                     }
                     c.symbol(Symbol::Bluetooth, x + w / 2.0, cy, 18.0, p.on_surface);
+                }
+                Hit::Keyboard => {
+                    if hovered(hit) { c.rounded_rect(x, y, w, h, 0.0, hover_bg); }
+                    let (kx, ky) = (x + w / 2.0 - 10.0, cy - 7.0);
+                    c.rounded_rect_outline(kx, ky, 20.0, 14.0, 3.0, 1.5, p.on_surface);
+                    for i in 0..4 { c.rounded_rect(kx + 3.5 + i as f32 * 3.7, ky + 4.0, 1.9, 1.9, 0.0, p.on_surface); }
+                    c.rounded_rect(kx + 5.5, ky + 8.6, 9.0, 1.7, 0.0, p.on_surface);
                 }
                 Hit::Tray(index) => {
                     if hovered(hit) {

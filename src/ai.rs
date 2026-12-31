@@ -271,7 +271,7 @@ impl Brackhorn {
         self.dispatch_keyboard(code.into(), if down { KeyState::Pressed } else { KeyState::Released }, InputTime::now());
     }
 
-    fn ai_tap(&mut self, held: &[u32], (code, shift, altgr): (u32, bool, bool)) {
+    pub fn ai_tap(&mut self, held: &[u32], (code, shift, altgr): (u32, bool, bool)) {
         // (the numbers of keys the kernel uses, which are 8 less than the keyboard's own)
         let mut with: Vec<u32> = held.iter().map(|k| k + 8).collect();
         if shift && !with.contains(&50) { with.push(50); }
@@ -288,7 +288,7 @@ impl Brackhorn {
         self.ai_tap(if terminal { &[29, 42] } else { &[29] }, v);
     }
 
-    fn ai_types(&mut self, text: &str) -> Result<Value, String> {
+    pub fn ai_types(&mut self, text: &str) -> Result<Value, String> {
         if text.chars().count() > 4000 { return Err("That's more than 4,000 characters; type it in parts.".into()) }
         let sym = |c: char| match c { '\n' => Keysym::Return, '\t' => Keysym::Tab, c => Keysym::from_char(c) };
         let mut wanted: Vec<Keysym> = text.chars().map(sym).collect();
@@ -368,6 +368,8 @@ impl Brackhorn {
         let card = Point::from(((area.loc.x + area.size.w) as f64 - CARD.0 as f64 - 18.0, (area.loc.y + area.size.h) as f64 - CARD.1 as f64 - 18.0));
         Some((Rectangle::new(area.loc - geo.loc, area.size), b, at, card))
     }
+
+    pub fn ai_has(&self, pos: Point<f64, Logical>) -> bool { !self.ai.acting && (self.ai.shown() || self.ai.ask.is_some()) && self.ai_hit(pos).is_some() }
 
     fn ai_hit(&self, pos: Point<f64, Logical>) -> Option<On> {
         if self.locked { return None }

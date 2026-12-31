@@ -11,4 +11,6 @@ Also used:
 
 - [Smithay](https://github.com/Smithay/smithay), the toolkit under the window manager (MIT)
 - Inter and JetBrains Mono, the fonts in `assets/fonts`, under the SIL Open Font License (their licenses are beside them)
+- The words the on-screen keyboard suggests (`assets/words`): the most used ones from [FrequencyWords](https://github.com/hermitdave/FrequencyWords)
+  by Hermit Dave (OpenSubtitles 2018), under CC BY-SA 4.0
 - The other Rust crates in `Cargo.lock`, each under its own license

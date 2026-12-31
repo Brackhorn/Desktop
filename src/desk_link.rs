@@ -139,6 +139,15 @@ impl Brackhorn {
             Ok(v) => v,
             Err(_) => { say(&mut app, r#"{"is":"error","error":"that wasn't understood"}"#); return; }
         };
+        // A finger, for trying touch where there's no touchscreen; never on a real one.
+        if !crate::session::is_session() && let Some(is) = asked["touch"].as_str() {
+            use smithay::backend::input::{InputTime, TouchSlot};
+            if self.seat.get_touch().is_none() { self.seat.add_touch(); }
+            let slot = TouchSlot::from(asked["finger"].as_u64().map(|n| n as u32));
+            let pos = (asked["x"].as_f64().unwrap_or(0.0), asked["y"].as_f64().unwrap_or(0.0)).into();
+            match is { "down" => self.finger_down(slot, pos, InputTime::now()), "move" => self.finger_moved(slot, pos, InputTime::now()), _ => self.finger_up(slot, InputTime::now()) }
+            return;
+        }
         if self.ai_asked(&asked, &app).is_some() { return; }
         if asked["watch"].as_bool() == Some(true) {
             self.desk_link.apps.push(app);

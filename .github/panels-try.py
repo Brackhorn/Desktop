@@ -29,3 +29,15 @@ click(352, 778); time.sleep(0.6); see('windows')
 ask(keys='Right'); ask(keys='Enter'); see('windows-chosen')
 ask(keys='super+Tab'); see('windows-again'); ask(keys='Escape')
 for p in more: p.terminate()
+time.sleep(1.5)
+
+# The on-screen keyboard with fingers, two at once among them, and the magnifier. (no answer comes to a finger)
+def finger(is_, x=0, y=0, n=0):
+    s = socket.socket(socket.AF_UNIX); s.connect(sys.argv[1]); s.sendall(json.dumps(dict(touch=is_, x=x, y=y, finger=n)).encode() + b'\n'); time.sleep(0.12); s.close()
+def tap(x, y, held=0.0): finger('down', x, y); time.sleep(held); finger('up')
+ask(keys='ctrl+a'); ask(keys='BackSpace'); ask(keys='ctrl+super+o'); see('keyboard-empty')
+def key(row, part): return 12 + 1256 * part, 535 + 61.5 * row
+finger('down', *key(2, 0.315), 1); finger('down', *key(1, 0.082), 2); finger('up', n=1); finger('up', n=2)
+tap(*key(2, 0.637)); tap(*key(0, 0.79)); see('keyboard-camp')
+tap(590, 483); time.sleep(0.5); tap(*key(0, 0.04), held=0.7); see('keyboard-word')
+click(500, 200); ask(keys='super+equal'); see('magnifier'); ask(keys='super+equal'); ask(keys='super+minus')

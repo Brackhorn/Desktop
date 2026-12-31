@@ -387,6 +387,12 @@ impl Brackhorn {
         }
     }
 
+    /// Puts words where the person is typing that no key of theirs has. What was copied before is what's copied after.
+    pub fn paste_text(&mut self, text: &str) {
+        let clip = Arc::new(Clip { forms: vec![("text/plain;charset=utf-8".into(), text.as_bytes().to_vec())], what: What::Text(String::new()), pinned: false });
+        self.fly_paste(clip, self.fly.clips.first().cloned());
+    }
+
     fn set_copied(&mut self, clip: Arc<Clip>) {
         let mut mimes: Vec<String> = clip.forms.iter().map(|f| f.0.clone()).collect();
         if mimes.iter().any(|m| m.starts_with("text/plain") || m == "UTF8_STRING") { for m in ["text/plain;charset=utf-8", "text/plain", "UTF8_STRING", "STRING", "TEXT"] { if !mimes.iter().any(|x| x == m) { mimes.push(m.into()); } } }
