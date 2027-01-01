@@ -26,6 +26,11 @@ pub struct Notification {
     pub icon: String,
     pub created: Instant,
     pub until: Option<Instant>,
+    pub at: chrono::DateTime<chrono::Local>,
+    /// Its buttons: what the program calls each, and its words. ("default" is a click on the whole thing)
+    pub actions: Vec<(String, String)>,
+    /// Only said, not for keeping (a level that moves, for one).
+    pub passing: bool,
 }
 
 pub enum NotifyEvent {
@@ -41,7 +46,7 @@ struct Server {
 #[interface(name = "org.freedesktop.Notifications")]
 impl Server {
     fn get_capabilities(&self) -> Vec<String> {
-        vec!["body".into(), "icon-static".into()]
+        ["body", "icon-static", "actions", "persistence"].map(String::from).to_vec()
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -52,7 +57,7 @@ impl Server {
         app_icon: String,
         summary: String,
         body: String,
-        _actions: Vec<String>,
+        actions: Vec<String>,
         hints: HashMap<String, OwnedValue>,
         expire_timeout: i32,
     ) -> u32 {
@@ -90,6 +95,9 @@ impl Server {
             icon,
             created: now,
             until,
+            at: chrono::Local::now(),
+            actions: actions.chunks_exact(2).map(|a| (a[0].clone(), a[1].clone())).collect(),
+            passing: hints.get("transient").and_then(|v| bool::try_from(v).ok()).unwrap_or(false),
         }));
         id
     }
@@ -174,11 +182,12 @@ impl NotifyServer {
         let _ = zbus::block_on(Server::notification_closed(&emitter, id, reason));
     }
 
-    pub fn invoked(&self, id: u32) {
+    /// Somebody pressed it, or one of its buttons.
+    pub fn invoked(&self, id: u32, what: &str) {
         let Ok(iface) = self.conn.object_server().interface::<_, Server>(PATH) else {
             return;
         };
         let emitter = iface.signal_emitter().clone();
-        let _ = zbus::block_on(Server::action_invoked(&emitter, id, "default"));
+        let _ = zbus::block_on(Server::action_invoked(&emitter, id, what));
     }
 }

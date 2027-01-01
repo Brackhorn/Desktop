@@ -266,6 +266,8 @@ impl Default for Recorder {
 pub struct Comfort {
     /// Warmer colors from sunset to sunrise.
     pub night_light: bool,
+    /// Notifications don't pop up: they wait on the bell.
+    pub quiet: bool,
     /// The screens go off after this long without anybody; 0 is never.
     pub screen_off_minutes: u32,
     /// The PC goes to sleep after this long without anybody; 0 is never.
@@ -280,7 +282,7 @@ pub struct Comfort {
 
 impl Default for Comfort {
     fn default() -> Self {
-        Self { night_light: false, screen_off_minutes: 15, sleep_minutes: 0, lock_after_sleep: true, lock_when_away: false, power_button: PowerButton::Sleep }
+        Self { night_light: false, quiet: false, screen_off_minutes: 15, sleep_minutes: 0, lock_after_sleep: true, lock_when_away: false, power_button: PowerButton::Sleep }
     }
 }
 

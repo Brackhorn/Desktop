@@ -111,7 +111,7 @@ impl Brackhorn {
         }).collect();
         let mut view = self.personal_view();
         let desk = json!({
-            "screens": screens, "night_light": self.config.comfort.night_light, "screen_off": self.config.comfort.screen_off_minutes,
+            "screens": screens, "night_light": self.config.comfort.night_light, "quiet": self.config.comfort.quiet, "screen_off": self.config.comfort.screen_off_minutes,
             "sleep_after": self.config.comfort.sleep_minutes, "power_button": self.config.comfort.power_button, "lock_after_sleep": self.config.comfort.lock_after_sleep, "lock_when_away": self.config.comfort.lock_when_away,
             "keys_for": self.desk_link.keys_for.as_ref().filter(|_| self.desk_link.wants_keys()).map(|k| &k.0), "keys_said": self.desk_link.keys_said,
             "trial": self.desk_link.trial.as_ref().map(|t| json!({ "screen": t.screen, "number": t.number, "seconds": t.until.saturating_duration_since(Instant::now()).as_secs_f64().ceil() })),
@@ -197,6 +197,7 @@ impl Brackhorn {
                 if on()? { info!(screen = trial.screen, "the new resolution is kept"); self.config.save(); } else { self.mode_back(trial); }
             }
             "night-light" => { self.config.comfort.night_light = on()?; self.config.save(); self.tend_night_light(); }
+            "quiet" => { self.config.comfort.quiet = on()?; self.config.save(); }
             "screen-off" => { self.config.comfort.screen_off_minutes = number()?.clamp(0.0, 600.0) as u32; self.config.save(); }
             "sleep-after" => { self.config.comfort.sleep_minutes = number()?.clamp(0.0, 1440.0) as u32; self.config.save(); }
             "lock-after-sleep" => { self.config.comfort.lock_after_sleep = on()?; self.config.save(); }

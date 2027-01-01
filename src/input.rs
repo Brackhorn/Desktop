@@ -1312,7 +1312,7 @@ impl Brackhorn {
         if state == ButtonState::Pressed && !pointer.is_grabbed() && !self.locked {
             let under = self.under(pos);
             // A press anywhere else closes the panel that's open; on what opened it, that does.
-            if self.fly_open() && !matches!(under, Under::Ui(Hit::Fly | Hit::Clock | Hit::Volume)) { self.fly_close(); }
+            if self.fly_open() && !matches!(under, Under::Ui(Hit::Fly | Hit::Clock | Hit::Volume | Hit::Network | Hit::Bluetooth | Hit::Status | Hit::Bell)) { self.fly_close(); }
             if self.overview_on() && !matches!(under, Under::Ui(Hit::Overview | Hit::TaskView)) { self.overview_close(); }
             match under {
                 Under::Ui(hit) => {
@@ -1613,9 +1613,10 @@ impl Brackhorn {
                 }
             }
             Hit::Notification(id) => {
+                self.ui.notes.retain(|n| n.id != id);
                 self.ui.notifications.retain(|n| n.id != id);
                 if let Some(server) = &self.notify_server {
-                    server.invoked(id);
+                    server.invoked(id, "default");
                     server.closed(id, 2);
                 }
                 self.ui.mark_dirty();
@@ -1634,14 +1635,10 @@ impl Brackhorn {
                 }
                 self.apply_setting(set);
             }
-            Hit::Network => {
-                self.ui.close_all();
-                self.open_single_instance("brackhorn-network");
-            }
-            Hit::Bluetooth => {
-                self.ui.close_all();
-                self.open_single_instance("brackhorn-bluetooth");
-            }
+            Hit::Network => self.fly_toggle(crate::flyouts::Fly::Wifi { asks: None, scroll: 0 }),
+            Hit::Bluetooth => self.fly_toggle(crate::flyouts::Fly::Bluetooth),
+            Hit::Status => self.fly_toggle(crate::flyouts::Fly::Battery),
+            Hit::Bell => { self.ui.notes_seen = true; self.ui.mark_dirty(); self.fly_toggle(crate::flyouts::Fly::Bell { scroll: 0 }); }
             Hit::Tray(index) => {
                 self.ui.close_all();
                 if let Some(item) = self.ui.tray_items.get(index).cloned() {
@@ -1655,7 +1652,7 @@ impl Brackhorn {
                     }
                 }
             }
-            Hit::Status | Hit::BarEmpty | Hit::LauncherSearch => {
+            Hit::BarEmpty | Hit::LauncherSearch => {
                 self.ui.close_all();
             }
         }

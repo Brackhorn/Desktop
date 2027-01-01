@@ -14,10 +14,11 @@ const fn s(id: &'static str, name: &'static str, icon: &'static str, ours: bool,
     Section { id, name, icon, ours, words }
 }
 
-pub const SECTIONS: [Section; 21] = [
+pub const SECTIONS: [Section; 22] = [
     s("system", "System", "pc", false, "about name computer memory processor storage power battery restart"),
     s("display", "Display", "sun", false, "screen monitor resolution refresh rate hz scale size hdr vrr brightness night light cooler"),
     s("sound", "Sound", "sound", false, "audio volume speakers headphones microphone mic output input"),
+    s("notices", "Notifications", "bell", false, "quiet do not disturb pop up messages"),
     s("network", "Network", "net", false, "wifi wi-fi internet ethernet cable vpn"),
     s("bluetooth", "Bluetooth", "bt", false, "pair headphones controller wireless"),
     s("printers", "Printers", "print", false, "print scan paper"),

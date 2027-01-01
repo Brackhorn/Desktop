@@ -132,7 +132,7 @@ impl Settings {
     fn blocks(&self) -> Vec<Block> {
         let s = &SECTIONS[self.section];
         match s.id {
-            "personalization" | "input" | "display" if self.desk.is_none() => if self.lost {
+            "personalization" | "input" | "display" | "notices" if self.desk.is_none() => if self.lost {
                 vec![Block::Card(vec![row("The desktop doesn't answer", "Settings asks it again every few seconds. Signing out and in helps if this stays.").icon("pc")])]
             } else { vec![] },
             "personalization" => self.desk.as_ref().map(|d| personal::blocks(d, &self.papers)).unwrap_or_default(),
@@ -142,6 +142,7 @@ impl Settings {
                 Some(desk) => self.display.blocks(desk, self.tools.cooler),
                 None => vec![],
             },
+            "notices" => self.desk.as_ref().map(|d| vec![Block::Card(vec![row("Quiet", "Nothing pops up. What programs say still lands on the bell on the bar.").icon("moon").switch("quiet", d["quiet"] == true)])]).unwrap_or_default(),
             "updates" => self.updates.blocks(clock()),
             "server" => self.server.blocks(clock()),
             _ => vec![Block::Card(vec![row(s.name, "This page is still in the Settings from before.").icon(s.icon).button("open-before", "Open it there").off_unless(self.tools.before, "This page isn't here yet.")])],
@@ -408,6 +409,7 @@ impl Settings {
                 if open != self.input.shortcuts { self.down = 0.0; self.focus = Focus::Page(0); }
                 Ok(())
             }
+            "quiet" => { if let Did::Switched(on) = did { self.ask("quiet", "", json!(on), ctx); } Ok(()) }
             "open-before" => start(BEFORE, &["--page", page_before(SECTIONS[self.section].id)]),
             _ => {
                 if let Some(desk) = self.desk.clone()

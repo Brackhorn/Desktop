@@ -36,6 +36,8 @@ pub struct Device {
     pub address: String,
     pub paired: bool,
     pub connected: bool,
+    /// Percent, from the ones that say.
+    pub battery: Option<u8>,
 }
 #[derive(Debug)]
 pub enum Command {
@@ -106,6 +108,7 @@ pub fn decode(objects: Objects) -> Snapshot {
                 address,
                 paired: flag(p, "Paired"),
                 connected: flag(p, "Connected"),
+                battery: interfaces.get("org.bluez.Battery1").and_then(|b| b.get("Percentage")).and_then(|v| u8::try_from(v).ok()),
             });
         }
     }
@@ -122,7 +125,7 @@ pub fn decode(objects: Objects) -> Snapshot {
 fn proxy<'a>(c: &'a Connection, path: &'a str, iface: &'a str) -> zbus::Result<Proxy<'a>> {
     Proxy::new(c, "org.bluez", path, iface)
 }
-fn snapshot(c: &Connection) -> zbus::Result<Snapshot> {
+pub fn snapshot(c: &Connection) -> zbus::Result<Snapshot> {
     let objects: Objects =
         proxy(c, "/", "org.freedesktop.DBus.ObjectManager")?.call("GetManagedObjects", &())?;
     Ok(decode(objects))

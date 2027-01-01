@@ -22,6 +22,8 @@ use smithay::{
     wayland::selection::data_device::{request_data_device_client_selection, set_data_device_selection},
 };
 
+mod links;
+
 use crate::{render::BrackhornElement, state::Brackhorn, theme::Palette, config::Edge};
 
 /// Something copied: every form of it another program may ask for.
@@ -32,10 +34,10 @@ enum What { Text(String), Link(String), Picture(Option<Arc<tiny::Pixmap>>), File
 use resvg::tiny_skia as tiny;
 
 #[derive(Debug, Clone, PartialEq)]
-pub enum Fly { Calendar { month: i32 }, Sound { outputs: bool }, Clips { at: usize }, Emoji { find: String, group: usize, at: usize, scroll: usize } }
+pub enum Fly { Calendar { month: i32 }, Sound { outputs: bool }, Clips { at: usize }, Emoji { find: String, group: usize, at: usize, scroll: usize }, Wifi { asks: Option<String>, scroll: usize }, Bluetooth, Battery, Bell { scroll: usize } }
 
 #[derive(Debug, Clone, PartialEq)]
-enum Spot { Month(i32), Clock, Mute, Volume, App(u64), AppMute(u64), Outputs, Output(String), SoundSettings, Song(&'static str), Clip(usize), Pin(usize), Clear, Group(usize), Emoji(usize), Nothing }
+enum Spot { Link(links::Tap), Month(i32), Clock, Mute, Volume, App(u64), AppMute(u64), Outputs, Output(String), SoundSettings, Song(&'static str), Clip(usize), Pin(usize), Clear, Group(usize), Emoji(usize), Nothing }
 
 #[derive(Debug, Clone, PartialEq)]
 struct Playing { id: u64, name: String, icon: String, volume: f32, muted: bool }
@@ -46,7 +48,7 @@ struct Song { bus: String, title: String, by: String, playing: bool, at: f32, ar
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct SoundNow { apps: Vec<Playing>, outputs: Vec<(String, String)>, output: String, song: Option<Song> }
 
-pub enum News { Sound(SoundNow), Copied(Vec<(String, Vec<u8>)>), Art(String, Option<tiny::Pixmap>) }
+pub enum News { Sound(SoundNow), Copied(Vec<(String, Vec<u8>)>), Art(String, Option<tiny::Pixmap>), Link(links::Said) }
 
 enum Do { Look, Volume(u64, f32), Mute(u64), Output(String), Song(String, &'static str) }
 
@@ -67,6 +69,7 @@ pub struct Flyouts {
     news: Option<channel::Sender<News>>,
     clips: Vec<Arc<Clip>>,
     lately: Vec<char>,
+    links: links::Links,
 }
 
 const MOST: usize = 40;
@@ -257,6 +260,7 @@ pub fn install(state: &mut Brackhorn) {
     let (work, todo) = mpsc::channel();
     let tell = tx.clone();
     let _ = std::thread::Builder::new().name("brackhorn-flyouts".into()).spawn(move || worker(todo, tell));
+    links::install(state, tx.clone());
     state.fly.news = Some(tx);
     state.fly.work = Some(work);
     state.fly.lately = kept("emoji.json").as_array().into_iter().flatten().filter_map(|c| c.as_str()?.chars().next()).collect();
@@ -314,7 +318,8 @@ impl Brackhorn {
         self.fly.output = output.name();
         self.fly.near = near;
         let sound = matches!(what, Fly::Sound { .. });
-        self.fly.open = Some(what);
+        self.fly.open = Some(what.clone());
+        self.links_open(&what);
         if sound {
             self.fly_do(Do::Look);
             // What plays changes by itself while it's looked at.
@@ -332,6 +337,7 @@ impl Brackhorn {
         self.fly.shown = None;
         self.fly.hover = None;
         self.fly.drag = None;
+        self.links_close();
         self.queue_redraw_all();
     }
 
@@ -340,6 +346,7 @@ impl Brackhorn {
     fn fly_news(&mut self, news: News) {
         match news {
             News::Sound(s) => { if self.fly.drag.is_some() { return } if s == self.fly.sound { return } self.fly.sound = s; }
+            News::Link(said) => self.links_news(said),
             News::Art(url, p) => self.fly.art = Some((url, p.map(Arc::new))),
             News::Copied(forms) => {
                 let Some(what) = pictured(&forms) else { return };
@@ -426,6 +433,11 @@ impl Brackhorn {
         let (right, low) = (area.loc.x + area.size.w - w - 12.0, area.loc.y + area.size.h - h - 12.0);
         let loc = match open {
             Fly::Calendar { .. } | Fly::Sound { .. } => match self.ui.edge { Edge::Top => (right, area.loc.y + 12.0), Edge::Left => (area.loc.x + 12.0, low), _ => (right, low) },
+            // Above its own sign on the bar, as far as the screen goes.
+            Fly::Wifi { .. } | Fly::Bluetooth | Fly::Battery | Fly::Bell { .. } => {
+                let (x, y) = ((self.fly.near.x - w / 2.0).clamp(area.loc.x + 12.0, right.max(area.loc.x + 12.0)), (self.fly.near.y - h / 2.0).clamp(area.loc.y + 12.0, low.max(area.loc.y + 12.0)));
+                match self.ui.edge { Edge::Top => (x, area.loc.y + 12.0), Edge::Left => (area.loc.x + 12.0, y), Edge::Right => (right, y), Edge::Bottom => (x, low) }
+            }
             _ => ((self.fly.near.x - w / 2.0).clamp(area.loc.x + 12.0, right.max(area.loc.x + 12.0)), (self.fly.near.y - h / 2.0).clamp(area.loc.y + 12.0, low.max(area.loc.y + 12.0))),
         };
         Some(Rectangle::new(loc.into(), Size::from((w, h))))
@@ -460,6 +472,7 @@ impl Brackhorn {
         let v = (((pos.x - r.loc.x) as f32 - TRACK.0) / TRACK.1).clamp(0.0, 1.0);
         match self.fly.drag.clone() {
             Some(Spot::Volume) => self.set_volume(v, true),
+            Some(Spot::Link(links::Tap::Bright)) => self.links_slide(v),
             Some(Spot::App(id)) => {
                 if let Some(a) = self.fly.sound.apps.iter_mut().find(|a| a.id == id) { a.volume = v; }
                 self.fly_do(Do::Volume(id, v));
@@ -469,7 +482,10 @@ impl Brackhorn {
         self.queue_redraw_all();
     }
 
-    pub fn fly_released(&mut self) { self.fly.drag = None; }
+    pub fn fly_released(&mut self) {
+        // (kept once, where the hand let go)
+        if self.fly.drag.take() == Some(Spot::Link(links::Tap::Bright)) { self.config.save(); }
+    }
 
     pub fn fly_click(&mut self) {
         let pos = self.pointer.current_location();
@@ -478,12 +494,13 @@ impl Brackhorn {
             Spot::Month(by) => if let Some(Fly::Calendar { month }) = &mut self.fly.open { *month = if by == 0 { 0 } else { (*month + by).clamp(-1200, 1200) }; },
             Spot::Clock => { self.fly_close(); crate::session::spawn("hearth-time || brackhorn-settings time"); }
             Spot::Mute => if let Some((v, m)) = self.ui.volume { self.ui.volume = Some((v, !m)); if let Some(a) = self.audio.as_mut() { a.send(crate::audio::AudioCmd::ToggleMute); } self.ui.mark_dirty(); },
-            Spot::Volume | Spot::App(_) => { self.fly.drag = Some(spot); self.fly_slide(pos); }
+            Spot::Volume | Spot::App(_) | Spot::Link(links::Tap::Bright) => { self.fly.drag = Some(spot); self.fly_slide(pos); }
             Spot::AppMute(id) => { if let Some(a) = self.fly.sound.apps.iter_mut().find(|a| a.id == id) { a.muted = !a.muted; } self.fly_do(Do::Mute(id)); }
             Spot::Outputs => if let Some(Fly::Sound { outputs }) = &mut self.fly.open { *outputs = !*outputs; },
             Spot::Output(name) => { self.fly_do(Do::Output(name)); if let Some(Fly::Sound { outputs }) = &mut self.fly.open { *outputs = false; } }
             Spot::SoundSettings => { self.fly_close(); crate::session::spawn("brackhorn-settings sound"); }
             Spot::Song(what) => if let Some(s) = &self.fly.sound.song { self.fly_do(Do::Song(s.bus.clone(), what)); },
+            Spot::Link(tap) => self.links_tap(tap),
             Spot::Clip(i) => self.fly_take_clip(i),
             Spot::Pin(i) => self.fly_pin(i),
             Spot::Clear => { self.fly.clips.retain(|c| c.pinned); if let Some(Fly::Clips { at }) = &mut self.fly.open { *at = 0; } }
@@ -528,6 +545,7 @@ impl Brackhorn {
                 let rows = found(find, *group, &self.fly.lately).len().div_ceil(COLUMNS);
                 *scroll = (*scroll as i32 + steps.signum()).clamp(0, rows.saturating_sub(ROWS) as i32) as usize;
             }
+            Some(Fly::Wifi { .. } | Fly::Bell { .. }) => self.links_scroll(steps),
             _ => return,
         }
         self.queue_redraw_all();
@@ -537,6 +555,7 @@ impl Brackhorn {
     pub fn fly_key(&mut self, sym: Keysym, plain: bool, down: bool) -> bool {
         if self.fly.open.is_none() || self.locked || self.auth.is_some() { return false }
         if !down || !plain { return false }
+        if sym != Keysym::Escape && self.links_key_down(sym) { self.queue_redraw_all(); return true }
         let by = match sym { Keysym::Left => -1, Keysym::Right => 1, Keysym::Up => -(COLUMNS as i32), Keysym::Down => COLUMNS as i32, _ => 0 };
         let done = match (&mut self.fly.open, sym) {
             (_, Keysym::Escape) => { self.fly_close(); true }
@@ -570,7 +589,8 @@ impl Brackhorn {
         if self.fly_output().as_ref() != Some(output) { return Vec::new() }
         let scale = output.current_scale().fractional_scale();
         let now = Local::now();
-        let key = format!("{scale} {open:?} {:?} {} {:?} {:?} {} {} {:?} {}", self.fly.hover, now.format("%F %H:%M"), self.ui.volume, self.fly.sound, self.fly.art.as_ref().map_or("", |a| &a.0), self.fly.clips.len(), self.fly.clips.iter().map(|c| (Arc::as_ptr(c) as usize, c.pinned)).collect::<Vec<_>>(), self.ui.palette.primary.hex());
+        let ours = if matches!(open, Fly::Wifi { .. } | Fly::Bluetooth | Fly::Battery | Fly::Bell { .. }) { self.links_key() } else { String::new() };
+        let key = format!("{ours} {scale} {open:?} {:?} {} {:?} {:?} {} {} {:?} {}", self.fly.hover, now.format("%F %H:%M"), self.ui.volume, self.fly.sound, self.fly.art.as_ref().map_or("", |a| &a.0), self.fly.clips.len(), self.fly.clips.iter().map(|c| (Arc::as_ptr(c) as usize, c.pinned)).collect::<Vec<_>>(), self.ui.palette.primary.hex());
         if self.fly.shown.as_ref().is_none_or(|s| s.key != key) {
             // (their pictures are looked for before anything is drawn)
             if matches!(open, Fly::Sound { .. }) {
@@ -584,6 +604,7 @@ impl Brackhorn {
                 Fly::Sound { outputs } => self.draw_sound(*outputs, scale as f32, &f, &p),
                 Fly::Clips { at } => self.draw_clips(*at, scale as f32, &f, &p),
                 Fly::Emoji { find, group, at, scroll } => self.draw_emoji(find, *group, *at, *scroll, scale as f32, &f, &p),
+                other => self.draw_links(other, scale as f32, &f, &p),
             };
             let (pw, ph) = pen.c.physical_size();
             let buffer = MemoryRenderBuffer::from_slice(pen.c.pixmap.data(), Fourcc::Abgr8888, (pw, ph), 1, Transform::Normal, None);

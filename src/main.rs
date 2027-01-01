@@ -210,7 +210,7 @@ pub fn startup(state: &mut Brackhorn) {
         });
     }
 
-    if session::is_session() {
+    if session::is_session() || std::env::var_os("BRACKHORN_TEST_NOTIFY").is_some() {
         let (tx, rx) = channel::channel::<NotifyEvent>();
         state.notify_server = NotifyServer::start(tx);
         let _ = state.loop_handle.insert_source(rx, |event, _, state| {
@@ -218,12 +218,14 @@ pub fn startup(state: &mut Brackhorn) {
                 match event {
                     NotifyEvent::Show(mut n) => {
                         n.lines = state.ui.toast_lines(&n.body);
-                        state.flash_now();
                         state.ui.notifications.retain(|x| x.id != n.id);
-                        state.ui.notifications.insert(0, n);
+                        if !n.passing { state.ui.keep_note(n.clone()); }
+                        // (quiet: it's on the bell, and nothing pops up)
+                        if !state.config.comfort.quiet { state.flash_now(); state.ui.notifications.insert(0, n); }
                     }
                     NotifyEvent::Close(id) => {
                         state.ui.notifications.retain(|x| x.id != id);
+                        state.ui.notes.retain(|x| x.id != id);
                         if let Some(server) = &state.notify_server {
                             server.closed(id, 3);
                         }

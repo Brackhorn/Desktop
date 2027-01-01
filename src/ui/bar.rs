@@ -390,7 +390,7 @@ impl Ui {
             (tasks, &self.clock_text, self.battery, format!("{:?}", self.hover)),
             (self.launcher.is_open(), &self.launcher.query),
             (self.volume.map(|(v, m)| ((v * 100.0) as i32, m)), self.switcher.is_some() || self.overview || self.touched),
-            (self.network, self.tray_generation),
+            (self.network, self.tray_generation, self.notes.is_empty(), self.notes_seen),
         ))
     }
 
@@ -442,6 +442,8 @@ impl Ui {
             Canvas::text_width(&self.fonts, &self.clock_date(), 12.0, Weight::Regular)
                 .max(Canvas::text_width(&self.fonts, &self.clock_time(), 12.0, Weight::Regular)).ceil() + 20.0
         };
+        rx -= TRAY_SLOT;
+        hits.push((r(rx, TRAY_SLOT), Hit::Bell));
         rx -= clock_w;
         hits.push((r(rx, clock_w), Hit::Clock));
         for hit in [Hit::Volume, Hit::Network, Hit::Bluetooth].into_iter().chain(self.touched.then_some(Hit::Keyboard)) {
@@ -626,6 +628,7 @@ impl Ui {
                     }
                 }
                 Hit::Status => {
+                    if hovered(hit) { c.rounded_rect(x, y, w, h, 0.0, hover_bg); }
                     if let Some((level, charging)) = self.battery {
                         // Icon and percentage centred as one group in the slot.
                         let label = format!("{level}%");
@@ -664,6 +667,11 @@ impl Ui {
                         c.rounded_rect(x, y, w, h, 0.0, hover_bg);
                     }
                     c.symbol(Symbol::Bluetooth, x + w / 2.0, cy, 18.0, p.on_surface);
+                }
+                Hit::Bell => {
+                    if hovered(hit) { c.rounded_rect(x, y, w, h, 0.0, hover_bg); }
+                    c.symbol(Symbol::Bell, x + w / 2.0, cy, 18.0, p.on_surface);
+                    if !self.notes.is_empty() && !self.notes_seen { c.circle(x + w / 2.0 + 6.0, cy - 6.0, 4.0, p.primary); }
                 }
                 Hit::Keyboard => {
                     if hovered(hit) { c.rounded_rect(x, y, w, h, 0.0, hover_bg); }

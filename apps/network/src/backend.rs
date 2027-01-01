@@ -186,7 +186,7 @@ impl Backend {
                 device.as_str(),
                 "org.freedesktop.NetworkManager.Device.Wireless",
             )?;
-            s.last_scan = s.last_scan.max(wireless.get_property::<i64>("LastScan")?);
+            s.last_scan = s.last_scan.max(wireless.get_property::<i64>("LastScan").unwrap_or(-1));
             let active: OwnedObjectPath = wireless.get_property("ActiveAccessPoint")?;
             let state: u32 = self
                 .proxy(device.as_str(), "org.freedesktop.NetworkManager.Device")?

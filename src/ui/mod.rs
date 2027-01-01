@@ -71,6 +71,8 @@ pub enum Hit {
     Volume,
     Network,
     Bluetooth,
+    /// What programs said lately.
+    Bell,
     /// A tray app, by its place in `tray_items`.
     Tray(usize),
     Clock,
@@ -133,6 +135,16 @@ pub struct ContextMenu {
 }
 
 impl Ui {
+    pub fn battery_now(&self) -> Option<(u8, bool)> { self.battery }
+
+    /// Kept for the bell: an app's newer word about the same thing takes the older one's place.
+    pub fn keep_note(&mut self, n: Notification) {
+        self.notes.retain(|x| x.id != n.id);
+        self.notes.insert(0, n);
+        self.notes.truncate(60);
+        self.notes_seen = false;
+    }
+
     pub fn open_tray_menu(&mut self, menu: crate::tray::TrayMenu) {
         let crate::tray::TrayMenu { bus, path, title, items, anchor } = menu;
         let items = items.into_iter().map(|item| {
@@ -264,6 +276,9 @@ pub struct Ui {
     pub power_menu: Option<Instant>,
     pub osd: Option<Osd>,
     pub notifications: Vec<Notification>,
+    /// What came lately, the newest first, until it's read or cleared.
+    pub notes: Vec<Notification>,
+    pub notes_seen: bool,
     /// Where Settings was last dragged to (kept while the session runs).
     pub settings_offset: (i32, i32),
     /// Close animations: when the panel was dismissed.
@@ -357,6 +372,8 @@ impl Ui {
             power_menu: None,
             osd: None,
             notifications: Vec::new(),
+            notes: Vec::new(),
+            notes_seen: true,
             settings_offset: (0, 0),
             volume_anim: Tween::default(),
             volume: None,
@@ -973,6 +990,8 @@ mod battery_tests {
 /// The laptop's own battery level and whether it is on a charger. Device batteries
 /// (pens, mice: scope "Device") and absent ones are skipped.
 fn read_battery() -> Option<(u8, bool)> {
+    // (a PC without one, for the tests)
+    if let Some(level) = std::env::var("BRACKHORN_TEST_BATTERY").ok().and_then(|v| v.parse().ok()) { return Some((level, false)); }
     let read = |path: &std::path::Path, name: &str| {
         std::fs::read_to_string(path.join(name)).map(|s| s.trim().to_string()).unwrap_or_default()
     };

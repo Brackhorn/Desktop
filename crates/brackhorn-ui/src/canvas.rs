@@ -942,6 +942,9 @@ pub enum Symbol {
     Monitor,
     Brightness,
     Gamepad,
+    Airplane,
+    /// The night: a moon that leaves what it's drawn on whole.
+    Moon,
 }
 
 impl Canvas {
@@ -1527,6 +1530,24 @@ impl Canvas {
                     let (a, b) = (p(8.0, row), p(16.0, row));
                     self.line(a.0, a.1, b.0, b.1, 1.4 * u, color);
                 }
+            }
+            Symbol::Airplane => {
+                let shape = [(12.0, 2.5), (13.4, 4.5), (13.4, 9.5), (21.0, 14.2), (21.0, 16.0), (13.4, 13.8), (13.4, 18.6), (15.6, 20.2), (15.6, 21.6), (12.0, 20.6), (8.4, 21.6), (8.4, 20.2), (10.6, 18.6), (10.6, 13.8), (3.0, 16.0), (3.0, 14.2), (10.6, 9.5), (10.6, 4.5)];
+                self.polygon(&shape.map(|(x, y)| p(x, y)), color, 0.6 * u, color);
+            }
+            Symbol::Moon => {
+                let mut pb = PathBuilder::new();
+                let a = p(20.0, 14.0);
+                pb.move_to(a.0, a.1);
+                for [b, c, d] in [
+                    [(18.8, 14.6), (17.4, 15.0), (16.0, 15.0)], [(12.1, 15.0), (9.0, 11.9), (9.0, 8.0)], [(9.0, 6.6), (9.4, 5.2), (10.0, 4.0)],
+                    [(6.5, 4.9), (4.0, 8.1), (4.0, 12.0)], [(4.0, 16.4), (7.6, 20.0), (12.0, 20.0)], [(15.9, 20.0), (19.1, 17.5), (20.0, 14.0)],
+                ] {
+                    let (b, c, d) = (p(b.0, b.1), p(c.0, c.1), p(d.0, d.1));
+                    pb.cubic_to(b.0, b.1, c.0, c.1, d.0, d.1);
+                }
+                pb.close();
+                if let Some(path) = pb.finish() { self.fill_path(&path, color); }
             }
             Symbol::Gamepad => {
                 let (x, y) = p(2.0, 6.5);
