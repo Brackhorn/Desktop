@@ -6,7 +6,7 @@ pub mod apps;
 pub mod default_apps;
 pub mod greeter;
 mod bar;
-pub use bar::{BarItem, thickness, without};
+pub use bar::{BarItem, Slide, bar_rect, thickness, without};
 pub use brackhorn_ui::canvas;
 pub mod icons;
 pub(crate) mod game_icons;
@@ -115,6 +115,8 @@ pub enum Hit {
     Overview,
     /// The on-screen keyboard's button.
     Keyboard,
+    /// The arrow in front of the little icons there's no room for.
+    TrayMore,
     /// How busy the PC is.
     Meters,
     /// The bar's very end, which shows the desktop.
@@ -314,6 +316,7 @@ pub struct TaskInfo {
     pub minimized: bool,
     /// On the screen that's asked about.
     pub here: bool,
+    pub urgent: bool,
 }
 
 /// Compositor state the UI needs to draw, gathered once per frame.
@@ -431,6 +434,12 @@ pub struct Ui {
     /// The side of the screen the bar is on, and whether it's away until it's wanted.
     pub edge: Edge,
     pub bar_hide: bool,
+    pub badges: crate::badges::Badges,
+    /// An app's icon that's held, and where the others stand.
+    pub slide: Option<Slide>,
+    order: Vec<String>,
+    /// When each app was last looked at: what it said before that is read.
+    looked: HashMap<String, chrono::DateTime<chrono::Local>>,
     /// The bar as it's set.
     pub bar_is: crate::config::Bar,
     /// How busy the processor is and how much memory is in use, as they're said on the bar.
@@ -525,6 +534,10 @@ impl Ui {
             volume_drag: false,
             edge: config.bar.edge,
             bar_hide: config.bar.hide,
+            badges: Default::default(),
+            slide: None,
+            order: Vec::new(),
+            looked: HashMap::new(),
             bar_is: { set_bar_size(config.bar.size); config.bar.clone() },
             meters: Default::default(),
             meters_before: (0, 0),

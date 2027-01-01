@@ -364,6 +364,8 @@ impl XdgActivationHandler for Brackhorn {
 
     fn request_activation(&mut self, _token: XdgActivationToken, data: XdgActivationTokenData, surface: smithay::reexports::wayland_server::protocol::wl_surface::WlSurface) {
         if data.timestamp.elapsed().as_secs() >= 10 {
+            // (too long ago to jump in front of somebody: its icon says so instead)
+            if let Some((_, w)) = self.window_for_surface(&surface).filter(|(_, w)| self.focused_window().as_ref() != Some(w)) { wstate(&w).urgent.set(true); self.ui.mark_dirty(); self.queue_redraw_all(); }
             return;
         }
         if let Some((ws, window)) = self.window_for_surface(&surface) {

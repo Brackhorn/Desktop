@@ -1,4 +1,5 @@
 """A music player that isn't one: it says what's playing, for the picture of the sound panel."""
+import sys
 import dbus, dbus.mainloop.glib, dbus.service
 from gi.repository import GLib
 
@@ -19,6 +20,6 @@ class Song(dbus.service.Object):
     def PlayPause(self): self.now['PlaybackStatus'] = 'Paused' if self.now['PlaybackStatus'] == 'Playing' else 'Playing'
 
 bus = dbus.SessionBus()
-name = dbus.service.BusName('org.mpris.MediaPlayer2.song', bus)
+name = dbus.service.BusName('org.mpris.MediaPlayer2.' + (sys.argv[1] if len(sys.argv) > 1 else 'song'), bus)
 Song(bus, '/org/mpris/MediaPlayer2')
 GLib.MainLoop().run()

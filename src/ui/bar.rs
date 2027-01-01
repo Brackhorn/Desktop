@@ -257,6 +257,14 @@ mod tests {
     }
 
     #[test]
+    fn an_icon_goes_where_its_put_and_the_others_keep_their_order() {
+        let keys = || ["a", "b", "c", "d"].map(String::from).to_vec();
+        assert_eq!(placed(keys(), "a", "c"), ["b", "c", "a", "d"]);
+        assert_eq!(placed(keys(), "d", "b"), ["a", "d", "b", "c"]);
+        assert_eq!(placed(keys(), "x", "b"), keys());
+    }
+
+    #[test]
     fn names_are_shown_only_where_they_fit() {
         assert_eq!(widths(&[true, true, false], 48.0, 800.0), [172.0, 172.0, 48.0]);
         assert_eq!(widths(&[true, true, false], 48.0, 300.0), [126.0, 126.0, 48.0]);
@@ -331,6 +339,28 @@ pub struct BarItem {
     pub pinned: bool,
 }
 
+/// An icon that's being held, maybe to put it in another place.
+#[derive(Debug, Clone)]
+pub struct Slide {
+    pub hit: Hit,
+    key: String,
+    /// Along the bar: where it was taken, and where it is.
+    from: f64,
+    at: f64,
+    pub moved: bool,
+    /// The screen whose bar it's on.
+    screen: Rectangle<i32, Logical>,
+}
+
+/// `keys` with `key` where `to` is now.
+fn placed(mut keys: Vec<String>, key: &str, to: &str) -> Vec<String> {
+    keys.dedup();
+    let (Some(a), Some(b)) = (keys.iter().position(|k| k == key), keys.iter().position(|k| k == to)) else { return keys };
+    let k = keys.remove(a);
+    keys.insert(b, k);
+    keys
+}
+
 /// How wide each button of the apps is, in `room`, for these that want their name shown or not.
 fn widths(wants: &[bool], icon: f32, room: f32) -> Vec<f32> {
     let named = wants.iter().filter(|w| **w).count() as f32;
@@ -377,7 +407,65 @@ impl Ui {
             }
             if self.bar_is.together { items.push(self.make_item(info, &idx, app_of[i], false)); } else { for &j in &idx { items.push(self.make_item(info, &[j], app_of[j], false)); } }
         }
+        // Where they were put by hand; what came later stands at the end.
+        if !self.order.is_empty() { items.sort_by_key(|i| { let k = self.key_of(i); self.order.iter().position(|o| *o == k).unwrap_or(usize::MAX) }); }
         items
+    }
+
+    fn key_of(&self, item: &BarItem) -> String { item.app.map_or_else(|| item.app_id.clone(), |a| self.apps[a].id.clone()) }
+
+    /// An icon is pressed; what that means shows when it's let go.
+    pub fn slide_begin(&mut self, hit: Hit, screen: Rectangle<i32, Logical>, at: Point<f64, Logical>, info: &UiInfo) {
+        let Some(item) = self.bar_items(info).into_iter().find(|i| i.hit == hit) else { return };
+        let along = if upright(self.edge) { at.y - screen.loc.y as f64 } else { at.x - screen.loc.x as f64 };
+        self.slide = Some(Slide { hit, key: self.key_of(&item), from: along, at: along, moved: false, screen });
+    }
+
+    /// The pointer moved while an icon is held: the others make room for it. True when something changed.
+    pub fn slide_to(&mut self, at: Point<f64, Logical>, info: &UiInfo) -> bool {
+        let up = upright(self.edge);
+        let Some(s) = self.slide.as_mut() else { return false };
+        s.at = if up { at.y - s.screen.loc.y as f64 } else { at.x - s.screen.loc.x as f64 };
+        if !s.moved && (s.at - s.from).abs() < 9.0 { return false; }
+        s.moved = true;
+        let (key, along, bar) = (s.key.clone(), s.at as i32, bar_rect(s.screen, self.edge));
+        let items = self.bar_items(info);
+        let over = self.bar_hits((bar.size.w, bar.size.h), info).into_iter().find(|(r, h)| matches!(h, Hit::Task(_) | Hit::Pinned(_)) && if up { (r.loc.y..r.loc.y + r.size.h).contains(&along) } else { (r.loc.x..r.loc.x + r.size.w).contains(&along) });
+        if let Some(to) = over.and_then(|(_, h)| items.iter().find(|i| i.hit == h)).map(|i| self.key_of(i)).filter(|k| *k != key) {
+            self.order = placed(items.iter().map(|i| self.key_of(i)).collect(), &key, &to);
+        }
+        self.dirty = true;
+        true
+    }
+
+    /// It's let go. The pinned ones stand as they do now from here on.
+    pub fn slide_end(&mut self) -> Option<Slide> {
+        let s = self.slide.take()?;
+        if s.moved {
+            let order = self.order.clone();
+            self.taskbar_pins.sort_by_key(|p| order.iter().position(|o| o == p).unwrap_or(usize::MAX));
+        }
+        self.dirty = true;
+        Some(s)
+    }
+
+    /// The little icons as they're drawn, each with its place among the programs; only once they've been looked for (`tray_icons`).
+    pub fn tray_seen(&self, px: u32) -> Vec<(usize, Pixmap)> {
+        self.tray_icon_cache.iter().find(|(k, _)| k.0 == self.tray_generation && k.1 == px).map(|(_, v)| v.iter().enumerate().filter_map(|(i, p)| Some((i, p.clone()?))).collect()).unwrap_or_default()
+    }
+
+    /// What's on an app's icon: a number, how far it is, or that it wants to be looked at.
+    fn badge(&self, item: &BarItem, info: &UiInfo) -> (Option<String>, Option<f32>) {
+        if !self.bar_is.numbers { return (None, None); }
+        let key = self.key_of(item);
+        let ids = [item.app_id.to_lowercase(), key.to_lowercase()];
+        let b = self.badges.of(&ids);
+        let name = item.app.map(|a| self.apps[a].name.as_str()).unwrap_or_default();
+        let since = self.looked.get(&key);
+        let unread = if self.notes_seen || item.focused { 0 } else { self.notes.iter().filter(|n| !n.app_name.is_empty() && (n.app_name.eq_ignore_ascii_case(name) || ids.contains(&n.app_name.to_lowercase())) && since.is_none_or(|t| n.at > *t)).count() as i64 };
+        let n = b.and_then(|b| b.count).unwrap_or(unread);
+        let urgent = !item.focused && (b.is_some_and(|b| b.urgent) || info.tasks.iter().any(|t| t.urgent && item.windows.contains(&t.id)));
+        (if n > 0 { Some(if n > 99 { "99+".into() } else { n.to_string() }) } else if urgent { Some("!".into()) } else { None }, b.and_then(|b| b.progress).filter(|_| !item.windows.is_empty()))
     }
 
     fn make_item(&self, info: &UiInfo, idx: &[usize], app: Option<usize>, pinned: bool) -> BarItem {
@@ -406,14 +494,15 @@ impl Ui {
         let tasks: Vec<_> = info
             .tasks
             .iter()
-            .map(|t| (t.id, t.app_id.clone(), t.focused, t.minimized, t.here, (self.bar_is.names != Names::Never).then(|| t.title.clone())))
+            .map(|t| (t.id, t.app_id.clone(), t.focused, t.minimized, (t.here, t.urgent), (self.bar_is.names != Names::Never).then(|| t.title.clone())))
             .collect();
         hash_of(&(
             (size, self.edge, (scale * 1000.0) as i64, &self.taskbar_pins),
             (tasks, &self.clock_text, self.battery, format!("{:?}", self.hover)),
             (self.launcher.is_open(), &self.launcher.query),
             (self.volume.map(|(v, m)| ((v * 100.0) as i32, m)), self.switcher.is_some() || self.overview || self.touched),
-            (&self.bar_is, &self.meters),
+            (&self.bar_is, &self.meters, &self.order, self.slide.as_ref().filter(|s| s.moved).map(|s| (&s.key, s.at as i64))),
+            self.bar_items(info).iter().map(|i| { let b = self.badge(i, info); (b.0, b.1.map(|p| (p * 200.0) as i32)) }).collect::<Vec<_>>(),
             (self.network, self.tray_generation, self.notes.is_empty(), self.notes_seen),
         ))
     }
@@ -472,9 +561,11 @@ impl Ui {
         // An app with no usable icon would only be an empty button.
         let shown: Vec<usize> = self.tray_icons((TRAY_ICON * 2.0) as u32).iter().enumerate()
             .filter_map(|(index, icon)| icon.is_some().then_some(index)).collect();
-        for index in shown {
-            rx -= TRAY_SLOT;
-            hits.push((r(rx, TRAY_SLOT), Hit::Tray(index)));
+        if shown.len() > 2 { rx -= TRAY_SLOT; hits.push((r(rx, TRAY_SLOT), Hit::TrayMore)); } else {
+            for index in shown {
+                rx -= TRAY_SLOT;
+                hits.push((r(rx, TRAY_SLOT), Hit::Tray(index)));
+            }
         }
         if self.battery.is_some() {
             // A little breathing room between the battery and the tray icons.
@@ -530,7 +621,7 @@ impl Ui {
     /// version the app or icon theme provides. Apps without one fall back to their own
     /// icon (the image it sent, its themed icon, or one named after it) redrawn as a
     /// glyph in the same colour, so every tray icon matches Steam's.
-    fn tray_icons(&mut self, px: u32) -> Vec<Option<Pixmap>> {
+    pub(crate) fn tray_icons(&mut self, px: u32) -> Vec<Option<Pixmap>> {
         // Icons are loaded at twice the size so trimming their padding and scaling them to
         // a common size stays sharp.
         let color = self.palette.on_surface;
@@ -578,8 +669,17 @@ impl Ui {
 
     fn draw_bar(&mut self, size: (i32, i32), scale: f32, info: &UiInfo) -> Canvas {
         let up = upright(self.edge);
-        let hits = self.bar_hits(size, info);
+        let mut hits = self.bar_hits(size, info);
         let items = self.bar_items(info);
+        // (what an app said is read once its window is used)
+        if let Some(i) = items.iter().find(|i| i.focused) {
+            let key = self.key_of(i);
+            self.badges.looked(&[i.app_id.to_lowercase(), key.to_lowercase()]);
+            self.looked.insert(key, chrono::Local::now());
+        }
+        // The one that's held goes over the others.
+        let held = self.slide.as_ref().filter(|s| s.moved).and_then(|s| Some((items.iter().find(|i| self.key_of(i) == s.key)?.hit.clone(), s.at as f32)));
+        if let Some((h, _)) = &held && let Some(i) = hits.iter().position(|x| x.1 == *h) { let it = hits.remove(i); hits.push(it); }
         let tray_icons = self.tray_icons((TRAY_ICON * scale).ceil() as u32);
         let p = self.palette.clone();
         let fonts = self.fonts.clone();
@@ -591,8 +691,10 @@ impl Ui {
         let (cell, pic) = (self.cell(), self.picture());
 
         for (rect, hit) in &hits {
-            let (x, w) = (rect.loc.x as f32, rect.size.w as f32);
-            let (y, h) = (rect.loc.y as f32, rect.size.h as f32);
+            let (mut x, w) = (rect.loc.x as f32, rect.size.w as f32);
+            let (mut y, h) = (rect.loc.y as f32, rect.size.h as f32);
+            let lifted = held.as_ref().filter(|a| a.0 == *hit).map(|a| a.1);
+            if let Some(at) = lifted { if up { y = (at - h / 2.0).clamp(0.0, all_h - h); } else { x = (at - w / 2.0).clamp(0.0, all_w - w); } }
             let cy = y + h / 2.0;
             match hit {
                 Hit::LauncherButton => {
@@ -632,8 +734,11 @@ impl Ui {
                     let Some(item) = items.iter().find(|i| &i.hit == hit) else {
                         continue;
                     };
-                    let running = !item.windows.is_empty();
-                    if item.focused {
+                    let (number, far) = self.badge(item, info);
+                    let running = !item.windows.is_empty() && lifted.is_none();
+                    if lifted.is_some() {
+                        c.rounded_rect(x + 1.0, y + 1.0, w - 2.0, h - 2.0, 9.0, p.surface_container_highest);
+                    } else if item.focused {
                         c.rounded_rect(x, y, w, h, 0.0, p.on_surface.with_alpha(if hovered(hit) { 0.18 } else { 0.13 }));
                     } else if hovered(hit) {
                         c.rounded_rect(x, y, w, h, 0.0, hover_bg);
@@ -668,6 +773,17 @@ impl Ui {
                             c.rounded_rect(ix, iy, pic, pic, 6.0, p.tertiary_container);
                             c.text(&fonts, &letter, ix + pic / 2.0, cy - 1.0, 12.0, Weight::Medium, Align::Center, p.on_tertiary_container);
                         }
+                    }
+                    if let Some(at) = far {
+                        let (bx, by, bw) = (x + 5.0, y + h - 5.0, w - 10.0);
+                        c.rounded_rect(bx, by, bw, 4.0, 2.0, p.surface_container_highest.layer(p.on_surface, 0.2));
+                        c.rounded_rect(bx, by, (bw * at).max(4.0), 4.0, 2.0, brackhorn_ui::Color::from_u8(0x6f, 0xd4, 0x9a));
+                    }
+                    if let Some(n) = &number {
+                        let bw = (Canvas::text_width(&fonts, n, 10.5, Weight::Medium) + 8.0).max(16.0);
+                        let (bx, by) = ((ix + pic - 6.0).min(x + w - bw), (iy - 4.0).max(y + 1.0));
+                        c.rounded_rect(bx, by, bw, 16.0, 8.0, p.primary_container);
+                        c.text(&fonts, n, bx + bw / 2.0, by + 8.0, 10.5, Weight::Medium, Align::Center, p.on_primary_container);
                     }
                     if named {
                         // (one window says what it's about, more of them which app they are)
@@ -737,6 +853,12 @@ impl Ui {
                     if let Some(icon) = tray_icons.get(*index).and_then(Option::as_ref) {
                         c.image(icon, x + (w - TRAY_ICON) / 2.0, cy - TRAY_ICON / 2.0, TRAY_ICON, TRAY_ICON, 1.0);
                     }
+                }
+                Hit::TrayMore => {
+                    if hovered(hit) { c.rounded_rect(x, y, w, h, 0.0, hover_bg); }
+                    let (mx, d) = (x + w / 2.0, 4.5);
+                    c.line(mx - d, cy + d / 2.0, mx, cy - d / 2.0, 1.7, p.on_surface);
+                    c.line(mx, cy - d / 2.0, mx + d, cy + d / 2.0, 1.7, p.on_surface);
                 }
                 Hit::DeskEnd => {
                     if hovered(hit) { c.rounded_rect(x, y, w, h, 0.0, p.on_surface.with_alpha(0.25)); }

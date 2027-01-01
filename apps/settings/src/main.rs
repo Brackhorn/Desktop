@@ -862,7 +862,7 @@ mod tests {
         let d = s.desk.as_mut().unwrap().as_object_mut().unwrap();
         d.extend(more);
         d.insert("look".into(), json!({ "is": "dark", "accent": "#F7630C", "wallpaper": "/usr/share/brackhorn/wallpaper.jpg", "see_through": 20, "movement": "normal" }));
-        d.insert("bar".into(), json!({ "edge": "bottom", "hide": false, "middle": false, "size": "normal", "names": "never", "together": true, "every_screen": true, "end": true, "meters": true }));
+        d.insert("bar".into(), json!({ "edge": "bottom", "hide": false, "middle": false, "size": "normal", "names": "never", "together": true, "every_screen": true, "end": true, "meters": true, "pictures": true, "numbers": true }));
         s
     }
 

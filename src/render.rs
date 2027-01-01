@@ -77,6 +77,7 @@ impl Brackhorn {
                 title: window_title(w),
                 focused: focused.as_ref() == Some(w),
                 minimized: false,
+                urgent: wstate(w).urgent.get(),
                 here: here(self.output_for_window(w)),
             })
             .collect();
@@ -89,6 +90,7 @@ impl Brackhorn {
                     title: window_title(w),
                     focused: false,
                     minimized: true,
+                    urgent: wstate(w).urgent.get(),
                     here: one || wstate(w).minimized_loc.get().map_or_else(|| here(None), |at| geo.contains(at) || (here(None) && !self.outputs.iter().any(|o| self.output_geometry(o).is_some_and(|g| g.contains(at))))),
                 }),
         );

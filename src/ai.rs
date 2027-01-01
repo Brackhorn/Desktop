@@ -357,6 +357,8 @@ impl Brackhorn {
         let pointer = self.pointer.clone();
         pointer.motion(self, under, &MotionEvent { location: pos, serial: SERIAL_COUNTER.next_serial(), time: InputTime::now() });
         pointer.frame(self);
+        self.fly_moved(pos);
+        self.slide_moved(pos);
     }
 
     // ---- the person's side

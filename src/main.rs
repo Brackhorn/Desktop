@@ -3,6 +3,7 @@
 mod ai;
 mod anim;
 mod backlight;
+mod badges;
 mod audio;
 mod backend;
 mod color;
@@ -186,7 +187,7 @@ pub fn startup(state: &mut Brackhorn) {
         state.start_polkit_agent();
     }
 
-    if session::is_session() {
+    if session::is_session() || std::env::var_os("BRACKHORN_TEST_TRAY").is_some() {
         let (tx, rx) = channel::channel::<tray::TrayEvent>();
         state.tray_events = Some(tx.clone());
         state.tray = Some(tray::start(tx));
@@ -214,6 +215,11 @@ pub fn startup(state: &mut Brackhorn) {
     if session::is_session() || std::env::var_os("BRACKHORN_TEST_NOTIFY").is_some() {
         let (tx, rx) = channel::channel::<NotifyEvent>();
         state.notify_server = NotifyServer::start(tx);
+        let (say, hears) = channel::channel::<badges::News>();
+        badges::listen(say);
+        let _ = state.loop_handle.insert_source(hears, |event, _, state| {
+            if let channel::Event::Msg(news) = event && state.ui.badges.heard(news) { state.ui.mark_dirty(); state.queue_redraw_all(); }
+        });
         let _ = state.loop_handle.insert_source(rx, |event, _, state| {
             if let channel::Event::Msg(event) = event {
                 match event {

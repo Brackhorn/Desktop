@@ -76,7 +76,7 @@ jobs:
           mkdir -p "home/games/Red Road" home/games/Neverdeep home/games/logs; printf 'one\nno errors found\n' > home/games/logs/run1.txt; printf 'a\nerror 5: disk is busy\nerror 5: tried again\n' > home/games/logs/run2.txt
           printf 'The page with all of it:\nhttps://brackhorn.com\n' > home/games/notes.txt; printf "PS1='\\[\\e[32m\\]robin@brackhorn \\[\\e[34m\\]\\w\\[\\e[0m\\] \\$ '\nalias ls='ls --color=auto'\n" > home/.bashrc
           # The panels of the bar's small signs, with a PC that stands in for a laptop: its Wi-Fi, Bluetooth and battery are made up.
-          dbus-run-session timeout 130 python3 .github/links-try.py shots > shots/links-said.txt 2>&1; cat shots/links-said.txt
+          dbus-run-session timeout 200 python3 .github/links-try.py shots > shots/links-said.txt 2>&1; cat shots/links-said.txt
           grep -q '^ALL RIGHT' shots/links-said.txt || { bad="$bad links"; echo "::error title=The bar's panels::$(tail -14 shots/links-said.txt | tr '\n' '|') $(tail -3 shots/links.txt | tr '\n' ' ')"; }
           # The bar's right-click menus and its own settings.
           BRACKHORN_DEV_SPAWN=brackhorn-notepad dbus-run-session timeout 200 brackhorn --nested > shots/menus.txt 2>&1 & desk=$!; sleep 13

@@ -149,6 +149,12 @@ impl Brackhorn {
             return;
         }
         if !crate::session::is_session() && asked["bell"].as_bool() == Some(true) { return self.flash_now(); }
+        // One of our programs says how far it is with something (nothing: it's done).
+        if let Some(program) = asked["badge"].as_str() {
+            self.ui.badges.at(program, asked["progress"].as_f64().map(|p| p as f32));
+            self.ui.mark_dirty();
+            return self.queue_redraw_all();
+        }
         if self.ai_asked(&asked, &app).is_some() { return; }
         if asked["watch"].as_bool() == Some(true) {
             self.desk_link.apps.push(app);

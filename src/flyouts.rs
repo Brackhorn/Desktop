@@ -23,6 +23,7 @@ use smithay::{
 };
 
 mod links;
+mod peek;
 
 use crate::{render::BrackhornElement, state::Brackhorn, theme::Palette, config::Edge};
 
@@ -34,10 +35,10 @@ enum What { Text(String), Link(String), Picture(Option<Arc<tiny::Pixmap>>), File
 use resvg::tiny_skia as tiny;
 
 #[derive(Debug, Clone, PartialEq)]
-pub enum Fly { Calendar { month: i32 }, Sound { outputs: bool }, Clips { at: usize }, Emoji { find: String, group: usize, at: usize, scroll: usize }, Wifi { asks: Option<String>, scroll: usize }, Bluetooth, Battery, Bell { scroll: usize } }
+pub enum Fly { Calendar { month: i32 }, Sound { outputs: bool }, Clips { at: usize }, Emoji { find: String, group: usize, at: usize, scroll: usize }, Wifi { asks: Option<String>, scroll: usize }, Bluetooth, Battery, Bell { scroll: usize }, Peek { windows: Vec<usize>, app: String, name: String }, Tray }
 
 #[derive(Debug, Clone, PartialEq)]
-enum Spot { Link(links::Tap), Month(i32), Clock, Mute, Volume, App(u64), AppMute(u64), Outputs, Output(String), SoundSettings, Song(&'static str), Clip(usize), Pin(usize), Clear, Group(usize), Emoji(usize), Nothing }
+enum Spot { Peek(usize), PeekClose(usize), Tray(usize), Link(links::Tap), Month(i32), Clock, Mute, Volume, App(u64), AppMute(u64), Outputs, Output(String), SoundSettings, Song(&'static str), Clip(usize), Pin(usize), Clear, Group(usize), Emoji(usize), Nothing }
 
 #[derive(Debug, Clone, PartialEq)]
 pub struct Playing { pub id: u64, pub name: String, icon: String, volume: f32, pub muted: bool, pub pid: Option<i32> }
@@ -61,6 +62,8 @@ pub struct Flyouts {
     /// The middle of what it belongs to, for the ones that open where the work is.
     near: Point<f64, Logical>,
     hover: Option<Spot>,
+    /// How often the pointer came to rest somewhere: only the last one counts.
+    rests: u64,
     drag: Option<Spot>,
     shown: Option<Shown>,
     sound: SoundNow,
@@ -442,7 +445,7 @@ impl Brackhorn {
         let loc = match open {
             Fly::Calendar { .. } | Fly::Sound { .. } => match self.ui.edge { Edge::Top => (right, area.loc.y + 12.0), Edge::Left => (area.loc.x + 12.0, low), _ => (right, low) },
             // Above its own sign on the bar, as far as the screen goes.
-            Fly::Wifi { .. } | Fly::Bluetooth | Fly::Battery | Fly::Bell { .. } => {
+            Fly::Wifi { .. } | Fly::Bluetooth | Fly::Battery | Fly::Bell { .. } | Fly::Peek { .. } | Fly::Tray => {
                 let (x, y) = ((self.fly.near.x - w / 2.0).clamp(area.loc.x + 12.0, right.max(area.loc.x + 12.0)), (self.fly.near.y - h / 2.0).clamp(area.loc.y + 12.0, low.max(area.loc.y + 12.0)));
                 match self.ui.edge { Edge::Top => (x, area.loc.y + 12.0), Edge::Left => (area.loc.x + 12.0, y), Edge::Right => (right, y), Edge::Bottom => (x, low) }
             }
@@ -514,6 +517,9 @@ impl Brackhorn {
             Spot::Clear => { self.fly.clips.retain(|c| c.pinned); if let Some(Fly::Clips { at }) = &mut self.fly.open { *at = 0; } }
             Spot::Group(i) => if let Some(Fly::Emoji { find, group, at, scroll }) = &mut self.fly.open { find.clear(); (*group, *at, *scroll) = (i, 0, 0); },
             Spot::Emoji(i) => self.fly_take_emoji(i),
+            Spot::Peek(id) => self.peek_pressed(id, false),
+            Spot::PeekClose(id) => self.peek_pressed(id, true),
+            Spot::Tray(i) => { self.fly_close(); self.tray_pressed(i); }
             Spot::Nothing => {}
         }
         self.queue_redraw_all();
@@ -563,6 +569,8 @@ impl Brackhorn {
     pub fn fly_key(&mut self, sym: Keysym, plain: bool, down: bool) -> bool {
         if self.fly.open.is_none() || self.locked || self.auth.is_some() { return false }
         if !down || !plain { return false }
+        // (what only came up by itself doesn't take anybody's keys)
+        if matches!(self.fly.open, Some(Fly::Peek { .. })) { return false }
         if sym != Keysym::Escape && self.links_key_down(sym) { self.queue_redraw_all(); return true }
         let by = match sym { Keysym::Left => -1, Keysym::Right => 1, Keysym::Up => -(COLUMNS as i32), Keysym::Down => COLUMNS as i32, _ => 0 };
         let done = match (&mut self.fly.open, sym) {
@@ -597,7 +605,7 @@ impl Brackhorn {
         if self.fly_output().as_ref() != Some(output) { return Vec::new() }
         let scale = output.current_scale().fractional_scale();
         let now = Local::now();
-        let ours = if matches!(open, Fly::Wifi { .. } | Fly::Bluetooth | Fly::Battery | Fly::Bell { .. }) { self.links_key() } else { String::new() };
+        let ours = if matches!(open, Fly::Wifi { .. } | Fly::Bluetooth | Fly::Battery | Fly::Bell { .. }) { self.links_key() } else { self.peek_key() };
         let key = format!("{ours} {scale} {open:?} {:?} {} {:?} {:?} {} {} {:?} {}", self.fly.hover, now.format("%F %H:%M"), self.ui.volume, self.fly.sound, self.fly.art.as_ref().map_or("", |a| &a.0), self.fly.clips.len(), self.fly.clips.iter().map(|c| (Arc::as_ptr(c) as usize, c.pinned)).collect::<Vec<_>>(), self.ui.palette.primary.hex());
         if self.fly.shown.as_ref().is_none_or(|s| s.key != key) {
             // (their pictures are looked for before anything is drawn)
@@ -607,12 +615,16 @@ impl Brackhorn {
                 }
             }
             self.links_pictures(&open, scale as f32);
+            self.peek_pictures(scale as f32);
+            if open == Fly::Tray { self.ui.tray_icons((20.0 * scale as f32).ceil() as u32); }
             let (f, p) = (self.ui.fonts.clone(), self.ui.palette.clone());
             let pen = match &open {
                 Fly::Calendar { month } => self.draw_calendar(*month, now, scale as f32, &f, &p),
                 Fly::Sound { outputs } => self.draw_sound(*outputs, scale as f32, &f, &p),
                 Fly::Clips { at } => self.draw_clips(*at, scale as f32, &f, &p),
                 Fly::Emoji { find, group, at, scroll } => self.draw_emoji(find, *group, *at, *scroll, scale as f32, &f, &p),
+                Fly::Peek { windows, app, name } => self.draw_peek(windows, app, name, scale as f32, &f, &p),
+                Fly::Tray => self.draw_tray(scale as f32, &f, &p),
                 other => self.draw_links(other, scale as f32, &f, &p),
             };
             let (pw, ph) = pen.c.physical_size();
@@ -621,9 +633,13 @@ impl Brackhorn {
             self.fly.shown = Some(Shown { key, buffer, size: ((pw as f64 / scale) as f32, (ph as f64 / scale) as f32), spots });
         }
         let (Some(r), Some(geo)) = (self.fly_rect(), self.output_geometry(output)) else { return Vec::new() };
+        // (nothing to show yet, or not any more)
+        if matches!(open, Fly::Peek { .. }) && r.size.h < 30.0 { return Vec::new() }
+        let mut out = self.peek_elements(output, r);
         let Some(shown) = self.fly.shown.as_ref() else { return Vec::new() };
-        MemoryRenderBufferRenderElement::from_buffer(self.backend.renderer(), (r.loc - geo.loc.to_f64()).to_physical(scale), &shown.buffer, None, None, Some(r.size.to_i32_round()), Kind::Unspecified)
-            .map(|e| vec![BrackhornElement::Memory(e)]).unwrap_or_default()
+        out.extend(MemoryRenderBufferRenderElement::from_buffer(self.backend.renderer(), (r.loc - geo.loc.to_f64()).to_physical(scale), &shown.buffer, None, None, Some(r.size.to_i32_round()), Kind::Unspecified)
+            .map(BrackhornElement::Memory));
+        out
     }
 
     fn draw_calendar<'a>(&'a self, month: i32, now: chrono::DateTime<Local>, scale: f32, f: &'a Fonts, p: &'a Palette) -> Pen<'a> {
@@ -690,16 +706,7 @@ impl Brackhorn {
             d.c.rounded_rect(124.0, y + 54.0, ((w - 156.0) * g.at).max(4.0), 4.0, 2.0, p.primary);
             let middle = 124.0 + (w - 156.0) / 2.0;
             for (x, what) in [(middle - 50.0, "Previous"), (middle, "PlayPause"), (middle + 50.0, "Next")] {
-                if d.over(&Spot::Song(what)) { d.c.circle(x, y + 81.0, 16.0, text.with_alpha(0.12)); }
-                let cy = y + 81.0;
-                let tri = |d: &mut Pen, x: f32, way: f32| d.c.polygon(&[(x - 5.0 * way, cy - 6.0), (x + 5.0 * way, cy), (x - 5.0 * way, cy + 6.0)], text, 1.0, text);
-                match what {
-                    "PlayPause" if g.playing => { d.c.rounded_rect(x - 6.0, cy - 7.0, 4.0, 14.0, 1.0, text); d.c.rounded_rect(x + 2.0, cy - 7.0, 4.0, 14.0, 1.0, text); }
-                    "PlayPause" => d.c.polygon(&[(x - 5.0, cy - 8.0), (x + 8.0, cy), (x - 5.0, cy + 8.0)], text, 1.0, text),
-                    "Next" => { tri(&mut d, x - 1.0, 1.0); d.c.rounded_rect(x + 5.0, cy - 6.5, 2.0, 13.0, 0.0, text); }
-                    _ => { tri(&mut d, x + 1.0, -1.0); d.c.rounded_rect(x - 7.0, cy - 6.5, 2.0, 13.0, 0.0, text); }
-                }
-                d.spot((x - 18.0, y + 63.0, 36.0, 36.0), Spot::Song(what));
+                d.song_button(x, y + 81.0, what, g.playing);
             }
             y += song;
         }

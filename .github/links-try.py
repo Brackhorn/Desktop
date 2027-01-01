@@ -49,7 +49,7 @@ time.sleep(1.5)
 pp = bus.get_object('org.freedesktop.UPower.PowerProfiles', '/org/freedesktop/UPower/PowerProfiles')
 dbus.Interface(pp, M).AddProperties('org.freedesktop.UPower.PowerProfiles', {'ActiveProfile': 'balanced', 'Profiles': dbus.Array([{'Profile': dbus.String(n, variant_level=1)} for n in ('power-saver', 'balanced', 'performance')], signature='a{sv}')})
 
-env = dict(os.environ, BRACKHORN_TEST_NOTIFY='1', BRACKHORN_TEST_BATTERY='82')
+env = dict(os.environ, BRACKHORN_TEST_NOTIFY='1', BRACKHORN_TEST_TRAY='1', BRACKHORN_TEST_BATTERY='82')
 for old in glob.glob(os.environ['XDG_RUNTIME_DIR'] + '/brackhorn-*.settings'): os.remove(old)
 desk = subprocess.Popen(['brackhorn', '--nested'], env=env, stdout=open(shots + '/links.txt', 'w'), stderr=subprocess.STDOUT); time.sleep(12)
 line = glob.glob(os.environ['XDG_RUNTIME_DIR'] + '/brackhorn-*.settings')[0]
@@ -88,6 +88,24 @@ ask(keys='Escape')
 s = socket.socket(socket.AF_UNIX); s.connect(line); s.sendall(b'{"set":"quiet","value":true}\n'); time.sleep(0.5); s.close()
 subprocess.run(['notify-send', 'While it is quiet', 'This one only lands on the bell.'], env=env); time.sleep(0.7); see('quiet')
 click(*BELL); see('bell-quiet'); ask(keys='Escape')
+
+# What programs say about themselves, the little icons behind the arrow, and what comes up while the pointer rests on an app.
+inside = dict(env, WAYLAND_DISPLAY=os.path.basename(line)[len('brackhorn-'):-len('.settings')])
+apps = [subprocess.Popen([sys.executable, '.github/some-apps.py'], stdout=open(shots + '/some-apps.txt', 'w'), stderr=subprocess.STDOUT), subprocess.Popen([sys.executable, '.github/a-song.py', 'brackhorn-calculator'])]
+apps += [subprocess.Popen([a], env=inside, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) for a in ('brackhorn-files', 'brackhorn-files', 'brackhorn-notepad', 'brackhorn-calculator')]
+time.sleep(6); ask(point=[0.5, 0.5]); see('badges')
+def rest(x, y=778): ask(point=[x / 1280, y / 800])
+rest(401); time.sleep(1.5); see('peek')
+ask(point=[401 / 1280, 640 / 800]); see('peek-on-it')
+ask(point=[0.5, 0.3]); time.sleep(0.8); see('peek-gone')
+rest(545); time.sleep(2); see('peek-song'); ask(point=[0.5, 0.3]); time.sleep(0.8)
+ask(point=[401 / 1280, 778 / 800], to=[545 / 1280, 778 / 800]); see('slid')
+import tomllib
+kept = os.path.join(os.environ.get('XDG_CONFIG_HOME') or os.path.expanduser('~/.config'), 'brackhorn', 'config.toml')
+pins = tomllib.load(open(kept, 'rb')).get('taskbar') if os.path.exists(kept) else None
+check('an icon that was slid stays there', pins and pins.index('brackhorn-files') > 0, pins)
+click(1062, 778); see('arrow'); ask(keys='Escape')
+for a in apps: a.terminate()
 check('the desktop is still up', desk.poll() is None)
 log = open(shots + '/links.txt').read(); check('and nothing fell over', 'panicked' not in log, log[-400:])
 pressed.terminate(); desk.terminate()

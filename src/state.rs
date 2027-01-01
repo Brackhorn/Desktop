@@ -112,6 +112,8 @@ pub struct WindowState {
     pub placed: Cell<bool>,
     /// Above the others, whichever is used.
     pub on_top: Cell<bool>,
+    /// It asked to be looked at and wasn't yet.
+    pub urgent: Cell<bool>,
 }
 
 impl Default for WindowState {
@@ -127,6 +129,7 @@ impl Default for WindowState {
             resize_requested: Cell::new(None),
             placed: Cell::new(false),
             on_top: Cell::new(false),
+            urgent: Cell::new(false),
         }
     }
 }

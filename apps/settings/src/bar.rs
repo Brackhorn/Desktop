@@ -26,6 +26,8 @@ pub fn blocks(desk: &Value) -> Vec<Block> {
             row("On more screens", "The bar shows the apps that are on that screen").choice("bar-screens", words(&["Main screen", "Every screen"]), two(&b["every_screen"])),
         ]),
         Block::Card(vec![
+            row("Pictures of the windows", "When the mouse rests on an app").switch("bar-pictures", b["pictures"] == true),
+            row("Numbers and progress on the icons", "New messages, downloads and copying").switch("bar-numbers", b["numbers"] == true),
             row("Edge that shows the desktop", "At the end of the bar").switch("bar-end", b["end"] == true),
             row("CPU and memory", "Click it for Task Manager").switch("bar-meters", b["meters"] == true),
         ]),
@@ -42,6 +44,8 @@ pub fn did(id: &str, did: &Did) -> Ask {
         ("bar-together", Did::Chose(i)) => Ask::Set("bar-together", json!(*i == 0)),
         ("bar-screens", Did::Chose(i)) => Ask::Set("bar-screens", json!(*i == 1)),
         ("bar-hide", Did::Switched(on)) => Ask::Set("bar-hide", json!(on)),
+        ("bar-pictures", Did::Switched(on)) => Ask::Set("bar-pictures", json!(on)),
+        ("bar-numbers", Did::Switched(on)) => Ask::Set("bar-numbers", json!(on)),
         ("bar-end", Did::Switched(on)) => Ask::Set("bar-end", json!(on)),
         ("bar-meters", Did::Switched(on)) => Ask::Set("bar-meters", json!(on)),
         _ => Ask::Nothing,

@@ -484,6 +484,7 @@ impl Brackhorn {
         }
         match window {
             Some(window) => {
+                wstate(window).urgent.set(false);
                 if let Some(ws) = self.workspace_of(window) {
                     self.workspaces[ws].raise_element(window, true);
                 }

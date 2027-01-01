@@ -1014,6 +1014,7 @@ impl Brackhorn {
         if self.ui.hover != ui_hover {
             self.ui.hover = ui_hover;
             self.ui.menu_hover();
+            self.rest_on();
             self.ui.mark_dirty();
         }
         if self.ui.titlebar_hover != tb_hover {
@@ -1128,6 +1129,7 @@ impl Brackhorn {
         self.ai_person_moved(selection_pos);
         self.fly_moved(selection_pos);
         self.overview_moved(selection_pos);
+        self.slide_moved(selection_pos);
         self.magnifier_moved(selection_pos);
 
         let under = self.focus_under(pos);
@@ -1226,6 +1228,7 @@ impl Brackhorn {
         self.ai_person_moved(pos);
         self.fly_moved(pos);
         self.overview_moved(pos);
+        self.slide_moved(pos);
         self.magnifier_moved(pos);
         let serial = SERIAL_COUNTER.next_serial();
         let under = self.focus_under(pos);
@@ -1319,11 +1322,12 @@ impl Brackhorn {
         }
 
         if state == ButtonState::Released && std::mem::take(&mut self.bar_pulled) { self.config.save(); }
-        if state == ButtonState::Released { self.fly_released(); self.overview_released(); }
+        if state == ButtonState::Released { self.slide_released(); self.fly_released(); self.overview_released(); }
         if state == ButtonState::Pressed && !pointer.is_grabbed() && !self.locked {
+            self.rest_over();
             let under = self.under(pos);
             // A press anywhere else closes the panel that's open; on what opened it, that does.
-            if self.fly_open() && !matches!(under, Under::Ui(Hit::Fly | Hit::Clock | Hit::Volume | Hit::Network | Hit::Bluetooth | Hit::Status | Hit::Bell)) { self.fly_close(); }
+            if self.fly_open() && !matches!(under, Under::Ui(Hit::Fly | Hit::Clock | Hit::Volume | Hit::Network | Hit::Bluetooth | Hit::Status | Hit::Bell | Hit::TrayMore)) { self.fly_close(); }
             if self.overview_on() && !matches!(under, Under::Ui(Hit::Overview | Hit::TaskView)) { self.overview_close(); }
             match under {
                 Under::Ui(hit) => {
@@ -1512,6 +1516,7 @@ impl Brackhorn {
     }
 
     fn ui_click(&mut self, hit: Hit, button: u32) {
+        if button == BTN_RIGHT && hit == Hit::Fly && self.fly_right() { return; }
         if button == BTN_RIGHT && self.open_context_menu(&hit) {
             return;
         }
@@ -1524,14 +1529,12 @@ impl Brackhorn {
                 self.ui.context_menu = None;
                 self.ui.mark_dirty();
             }
-            Hit::Pinned(app) => {
-                self.ui.close_all();
-                if let Some(app) = self.ui.apps.get(app).cloned() {
-                    if button == BTN_LEFT {
-                        self.launch_app(&app);
-                    }
-                }
+            Hit::Pinned(_) | Hit::Task(_) if button == BTN_LEFT => {
+                let at = self.pointer.current_location();
+                if let Some(o) = self.output_under(at) && let Some(geo) = self.output_geometry(&o) { let info = self.ui_info(&o); self.ui.slide_begin(hit, geo, at, &info); }
             }
+            Hit::Pinned(_) | Hit::Task(_) => self.app_pressed(hit, button),
+            Hit::TrayMore => self.fly_toggle(crate::flyouts::Fly::Tray),
             Hit::LauncherButton | Hit::Search => self.do_action(Action::ToggleLauncher),
             Hit::TaskView => self.overview_toggle(),
             Hit::Overview => self.overview_pressed(),
@@ -1542,41 +1545,6 @@ impl Brackhorn {
             Hit::Workspace(i) => {
                 self.ui.close_all();
                 self.switch_workspace(i);
-            }
-            Hit::Task(id) => {
-                self.ui.close_all();
-                let Some(output) = self.output_under(self.pointer.current_location()) else { return };
-                let info = self.ui_info(&output);
-                let group = self
-                    .ui
-                    .bar_items(&info)
-                    .into_iter()
-                    .find(|i| i.windows.contains(&id))
-                    .map(|i| i.windows)
-                    .unwrap_or_else(|| vec![id]);
-                let windows = self.window_list();
-                let find = |wid: usize| windows.iter().find(|w| w.id() == wid).cloned();
-                let focused = self.focused_window();
-                let focused_in_group = focused.as_ref().is_some_and(|f| group.contains(&f.id()));
-                if button == BTN_MIDDLE {
-                    // Middle click opens another instance, as on Windows.
-                    if let Some(app) = info.tasks.iter().find(|t| t.id == id).and_then(|t| self.ui.app_for_app_id(&t.app_id)) {
-                        let app = self.ui.apps[app].clone();
-                        self.launch_app(&app);
-                    }
-                } else if focused_in_group && group.len() > 1 {
-                    // Cycle through the grouped windows.
-                    let pos = group.iter().position(|w| Some(*w) == focused.as_ref().map(|f| f.id())).unwrap_or(0);
-                    if let Some(w) = find(group[(pos + 1) % group.len()]) {
-                        self.activate_window(&w);
-                    }
-                } else if focused_in_group {
-                    if let Some(w) = focused {
-                        self.minimize_window(&w);
-                    }
-                } else if let Some(w) = find(id) {
-                    self.activate_window(&w);
-                }
             }
             Hit::Rail(RailItem::Settings) => {
                 self.ui.close_all();
@@ -1648,22 +1616,88 @@ impl Brackhorn {
             Hit::Bluetooth => self.fly_toggle(crate::flyouts::Fly::Bluetooth),
             Hit::Status => self.fly_toggle(crate::flyouts::Fly::Battery),
             Hit::Bell => { self.ui.notes_seen = true; self.ui.mark_dirty(); self.fly_toggle(crate::flyouts::Fly::Bell { scroll: 0 }); }
-            Hit::Tray(index) => {
-                self.ui.close_all();
-                if let Some(item) = self.ui.tray_items.get(index).cloned() {
-                    if item.is_steam() {
-                        // Steam's tray entry only opens a menu, so ask Steam itself for its window.
-                        self.unminimize_steam();
-                        crate::session::spawn("steam steam://open/main");
-                    } else if let Some(events) = self.tray_events.clone() {
-                        let at = self.pointer.current_location().to_i32_round();
-                        item.activate(at.x, at.y, events);
-                    }
-                }
-            }
+            Hit::Tray(index) => self.tray_pressed(index),
             Hit::BarEmpty | Hit::LauncherSearch => {
                 self.bar_pulled = button == BTN_LEFT && hit == Hit::BarEmpty && !self.config.bar.lock;
                 self.ui.close_all();
+            }
+        }
+    }
+
+    /// An app's button on the bar: starts it, or brings its window.
+    fn app_pressed(&mut self, hit: Hit, button: u32) {
+        match hit {
+            Hit::Pinned(app) => {
+                self.ui.close_all();
+                if let Some(app) = self.ui.apps.get(app).cloned() {
+                    if button == BTN_LEFT {
+                        self.launch_app(&app);
+                    }
+                }
+            }
+            Hit::Task(id) => {
+                self.ui.close_all();
+                let Some(output) = self.output_under(self.pointer.current_location()) else { return };
+                let info = self.ui_info(&output);
+                let group = self
+                    .ui
+                    .bar_items(&info)
+                    .into_iter()
+                    .find(|i| i.windows.contains(&id))
+                    .map(|i| i.windows)
+                    .unwrap_or_else(|| vec![id]);
+                let windows = self.window_list();
+                let find = |wid: usize| windows.iter().find(|w| w.id() == wid).cloned();
+                let focused = self.focused_window();
+                let focused_in_group = focused.as_ref().is_some_and(|f| group.contains(&f.id()));
+                if button == BTN_MIDDLE {
+                    // Middle click opens another instance, as on Windows.
+                    if let Some(app) = info.tasks.iter().find(|t| t.id == id).and_then(|t| self.ui.app_for_app_id(&t.app_id)) {
+                        let app = self.ui.apps[app].clone();
+                        self.launch_app(&app);
+                    }
+                } else if focused_in_group && group.len() > 1 {
+                    // Cycle through the grouped windows.
+                    let pos = group.iter().position(|w| Some(*w) == focused.as_ref().map(|f| f.id())).unwrap_or(0);
+                    if let Some(w) = find(group[(pos + 1) % group.len()]) {
+                        self.activate_window(&w);
+                    }
+                } else if focused_in_group {
+                    if let Some(w) = focused {
+                        self.minimize_window(&w);
+                    }
+                } else if let Some(w) = find(id) {
+                    self.activate_window(&w);
+                }
+            }
+            _ => {}
+        }
+        self.queue_redraw_all();
+    }
+
+    /// The icon that was held is let go: it stays where it was put, or it was only pressed.
+    fn slide_released(&mut self) {
+        let Some(s) = self.ui.slide_end() else { return };
+        if s.moved { self.config.taskbar = Some(self.ui.taskbar_pins.clone()); self.config.save(); self.queue_redraw_all(); } else { self.app_pressed(s.hit, BTN_LEFT); }
+    }
+
+    pub(crate) fn slide_moved(&mut self, pos: Point<f64, Logical>) {
+        if self.ui.slide.is_none() { return; }
+        let Some(o) = self.output_under(self.pointer.current_location()) else { return };
+        let info = self.ui_info(&o);
+        if self.ui.slide_to(pos, &info) { self.fly_close(); self.queue_redraw_all(); }
+    }
+
+    pub(crate) fn tray_pressed(&mut self, index: usize) {
+        self.ui.close_all();
+        if let Some(item) = self.ui.tray_items.get(index).cloned() {
+            if item.is_steam() {
+                // Steam's tray entry only opens a menu, so ask Steam itself for its window.
+                self.unminimize_steam();
+                crate::session::spawn("steam steam://open/main");
+            } else if let Some(events) = self.tray_events.clone() {
+                let at = self.pointer.current_location().to_i32_round();
+                item.activate(at.x, at.y, events);
             }
         }
     }

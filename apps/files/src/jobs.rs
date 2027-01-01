@@ -153,6 +153,7 @@ impl App {
             let channel::Event::Msg((there, result)): channel::Event<(Vec<(PathBuf, PathBuf)>, Result<(), String>)> = event else { return };
             app.busy = false;
             app.job = None;
+            on_the_bar(None);
             let new: Vec<PathBuf> = there.iter().map(|(_, to)| to.clone()).collect();
             app.history.did(if cut { Done::Moved(there) } else { Done::Made(new.clone()) });
             app.reload_both();
@@ -192,6 +193,8 @@ impl App {
         if let Some(j) = self.job.as_mut().filter(|j| j.shown.elapsed().as_millis() >= 150) {
             j.shown = Instant::now();
             self.dirty = true;
+            let (all, done) = (j.progress.total.load(Relaxed), j.progress.done.load(Relaxed));
+            if all > 0 && j.start.elapsed().as_millis() > 400 { on_the_bar(Some(done as f32 / all as f32)); }
         }
     }
 
@@ -199,6 +202,15 @@ impl App {
         let (Some((x, y, w, h)), Some(j)) = (self.panel_rect(), &self.job) else { return };
         draw_panel(c, &self.fonts, &self.palette, (x, y, w, h), j);
     }
+}
+
+/// Says on the bar how far it is; nothing when it's done. (Only the desktop listens, on its own line.)
+fn on_the_bar(at: Option<f32>) {
+    use std::io::Write;
+    let (Some(dir), Ok(display)) = (std::env::var_os("XDG_RUNTIME_DIR"), std::env::var("WAYLAND_DISPLAY")) else { return };
+    let name = display.rsplit('/').next().unwrap_or_default();
+    let Ok(mut line) = std::os::unix::net::UnixStream::connect(PathBuf::from(dir).join(format!("brackhorn-{name}.settings"))) else { return };
+    let _ = line.write_all(match at { Some(p) => format!("{{\"badge\":\"brackhorn-files\",\"progress\":{p:.3}}}\n"), None => "{\"badge\":\"brackhorn-files\"}\n".into() }.as_bytes());
 }
 
 fn draw_panel(c: &mut Canvas, f: &Fonts, p: &AppPalette, (x, y, w, h): (f32, f32, f32, f32), j: &Job) {

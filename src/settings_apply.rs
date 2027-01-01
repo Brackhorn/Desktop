@@ -175,11 +175,11 @@ impl Brackhorn {
                 self.rebar();
             }
             "bar-hide" => { self.config.bar.hide = on!(); self.rebar(); }
-            "bar-middle" | "bar-together" | "bar-screens" | "bar-lock" | "bar-search" | "bar-windows" | "bar-meters" | "bar-seconds" | "bar-bell" | "bar-keyboard" | "bar-end" => {
+            "bar-middle" | "bar-together" | "bar-screens" | "bar-lock" | "bar-search" | "bar-windows" | "bar-meters" | "bar-seconds" | "bar-bell" | "bar-keyboard" | "bar-end" | "bar-pictures" | "bar-numbers" => {
                 let (on, b) = (on!(), &mut self.config.bar);
                 *match what {
                     "bar-middle" => &mut b.middle, "bar-together" => &mut b.together, "bar-screens" => &mut b.every_screen, "bar-lock" => &mut b.lock, "bar-search" => &mut b.search, "bar-windows" => &mut b.windows,
-                    "bar-meters" => &mut b.meters, "bar-seconds" => &mut b.seconds, "bar-bell" => &mut b.bell, "bar-keyboard" => &mut b.keyboard, _ => &mut b.end,
+                    "bar-meters" => &mut b.meters, "bar-seconds" => &mut b.seconds, "bar-bell" => &mut b.bell, "bar-keyboard" => &mut b.keyboard, "bar-pictures" => &mut b.pictures, "bar-numbers" => &mut b.numbers, _ => &mut b.end,
                 } = on;
                 self.rebar();
             }

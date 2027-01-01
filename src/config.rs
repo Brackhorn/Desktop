@@ -287,12 +287,16 @@ pub struct Bar {
     pub keyboard: bool,
     /// The very end of the bar shows the desktop.
     pub end: bool,
+    /// Small pictures of an app's windows while the pointer rests on it.
+    pub pictures: bool,
+    /// Numbers and progress on the icons.
+    pub numbers: bool,
 }
 
 impl Default for Bar {
     fn default() -> Self {
         Self { edge: Edge::Bottom, hide: false, middle: false, size: Size::Normal, names: Names::Never, together: true, every_screen: true, lock: true,
-            search: true, windows: true, meters: true, seconds: false, bell: true, keyboard: false, end: true }
+            search: true, windows: true, meters: true, seconds: false, bell: true, keyboard: false, end: true, pictures: true, numbers: true }
     }
 }
 
