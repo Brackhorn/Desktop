@@ -370,7 +370,7 @@ impl Ui {
             Part::Tiles => {
                 let pad = if w < 400.0 { 12.0 } else { 20.0 };
                 let (x, wide, mut y) = (pad, w - pad * 2.0, 13.0);
-                let cols = ((wide + GAP) / (116.0 + GAP)).floor().max(2.0) as usize;
+                let cols = ((wide + GAP) / (112.0 + GAP)).floor().max(2.0) as usize;
                 let each = (wide + GAP) / cols as f32 - GAP;
                 let cell = |n: usize, span: usize, y: f32| (x + (n % cols) as f32 * (each + GAP), y + (n / cols) as f32 * (TILE_H + GAP), each * span as f32 + GAP * (span - 1) as f32, TILE_H);
                 let groups = self.groups();

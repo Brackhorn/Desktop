@@ -36,7 +36,7 @@ open_it(); ask(type='trip'); time.sleep(1.2); see('files-found'); ask(keys='Esca
 open_it(); ask(type='calc'); ask(keys='Enter'); time.sleep(3); check('an app opens with Enter', len(windows('brackhorn-calculator')) == 1); ask(keys='alt+F4'); time.sleep(1)
 open_it(); ask(keys='Down'); ask(keys='Right'); see('keys'); ask(keys='Escape')
 # The right button on the first app of the list, and a folder made with it.
-open_it(); ask(keys='Down'); click(X + 186 + 100, Y + 71 + 300, 'right'); see('menu'); ask(keys='Escape'); ask(keys='Escape')
+open_it(); ask(keys='Down'); click(X + 186 + 100, Y + 71 + 320, 'right'); see('menu'); ask(keys='Escape'); ask(keys='Escape')
 before = tiles(); check('nothing is kept before something is changed', before == [], before)
 # Changing the tiles: one is dragged to another's place, a group gets a name, one goes.
 open_it(); edit = (X + 1120 - 20 - 14, Y + 71 + 27); click(*edit); see('edit')
