@@ -368,7 +368,9 @@ impl Brackhorn {
         let b = bar(&self.ui.fonts, &self.ai.who, &self.ai.doing, self.ai.is == Is::Paused);
         let at = Point::from((area.loc.x as f64 + (area.size.w as f64 - b.w as f64) / 2.0, area.loc.y as f64 + 16.0));
         let card = Point::from(((area.loc.x + area.size.w) as f64 - CARD.0 as f64 - 18.0, (area.loc.y + area.size.h) as f64 - CARD.1 as f64 - 18.0));
-        Some((Rectangle::new(area.loc - geo.loc, area.size), b, at, card))
+        // (an app across the whole screen covers the bar, so the frame goes around all of it)
+        let frame = if self.fullscreen_window(output).is_some() { Rectangle::from_size(geo.size) } else { Rectangle::new(area.loc - geo.loc, area.size) };
+        Some((frame, b, at, card))
     }
 
     pub fn ai_has(&self, pos: Point<f64, Logical>) -> bool { !self.ai.acting && (self.ai.shown() || self.ai.ask.is_some()) && self.ai_hit(pos).is_some() }

@@ -28,7 +28,10 @@ ask(keys='Return'); dark = see('dim'); check('it dims: %.3f to %.3f' % (light, d
 ask(keys='a'); again = see('awake'); check('any key wakes it: %.3f' % again, again > light * 0.8); check('and does nothing else', bool(there()))
 ask(keys='Left'); ask(keys='Return'); time.sleep(3); see('paused'); check('everything is paused', os.path.exists(held))
 ask(keys='Return'); time.sleep(3); check('and back again', not os.path.exists(held)); see('back')
-ask(keys='Left'); ask(keys='Return'); see('sure'); check('Game Mode asks first', bool(there()) and not os.path.exists(went))
+ask(keys='Left'); ask(keys='Return'); see('sure')
+edge = lambda y: [int(float(x)) for x in subprocess.run(['convert', shots + '/server-screen-sure.png', '-format', '%%[fx:255*p{400,%d}.r] %%[fx:255*p{400,%d}.b]' % (y, y), 'info:'], capture_output=True, text=True).stdout.split()]
+check('the edge that says an AI is at it goes around the whole screen: %s %s' % (edge(1), edge(798)), all(len(e) == 2 and e[0] > 200 and e[1] < 90 for e in (edge(1), edge(798))))
+check('Game Mode asks first', bool(there()) and not os.path.exists(went))
 ask(keys='Escape'); time.sleep(1.5); check('Escape leaves', not there())
 start('--away'); check('it comes when nobody is here', bool(there())); ask(keys='a'); time.sleep(1.5); check('and goes when somebody is', not there())
 open(held, 'w').close(); start('--away'); check('not when nothing is on', not there()); os.remove(held)
