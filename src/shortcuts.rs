@@ -35,6 +35,7 @@ pub const SHORTCUTS: &[Shortcut] = &[
     Shortcut { id: "shot-window", name: "Picture of the window", keys: &["alt+shift+Print", "alt+shift+Sys_Req"], does: |_| Action::ScreenshotWindow },
     Shortcut { id: "replay", name: "Save what just happened", keys: &["super+alt+r"], does: |_| Action::SaveReplay },
     Shortcut { id: "stop-recording", name: "Stop recording", keys: &["ctrl+shift+r"], does: |_| Action::StopRecording },
+    Shortcut { id: "desktop", name: "Show the desktop", keys: &["super+d"], does: |_| Action::ShowDesktop },
     Shortcut { id: "windows", name: "All open windows", keys: &["super+Tab"], does: |_| Action::Overview },
     Shortcut { id: "keyboard", name: "On-screen keyboard", keys: &["ctrl+super+o"], does: |_| Action::Keyboard },
     Shortcut { id: "talk", name: "Type by talking", keys: &["super+h"], does: |_| Action::Talk },

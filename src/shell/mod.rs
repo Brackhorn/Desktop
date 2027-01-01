@@ -640,6 +640,37 @@ impl Brackhorn {
         self.fade_in_window(&window, false);
     }
 
+    /// Keeps a window above the others, or lets it go back among them.
+    pub(crate) fn keep_on_top(&mut self, window: &Window, on: bool) {
+        wstate(window).on_top.set(on);
+        // (between the ordinary ones, 30, and what's drawn over everything, 40)
+        window.override_z_index(if on { 35 } else { 30 });
+        if let Some(ws) = self.workspace_of(window) { self.workspaces[ws].raise_element(window, false); }
+        self.ui.mark_dirty();
+        self.queue_redraw_all();
+    }
+
+    /// Every window on this screen in its own place, none over another.
+    pub(crate) fn side_by_side(&mut self) {
+        let Some(output) = self.output_under(self.pointer.current_location()) else { return };
+        let here: Vec<Window> = self.space().elements().rev().filter(|w| is_managed(w) && wstate(w).mode.get() != WindowMode::Fullscreen).cloned().collect::<Vec<_>>().into_iter()
+            .filter(|w| self.output_for_window(w).as_ref() == Some(&output)).collect();
+        match &here[..] {
+            [] | [_] => {}
+            [a, b] => { let (a, b) = (a.clone(), b.clone()); self.set_window_mode(&a, WindowMode::TiledLeft); self.set_window_mode(&b, WindowMode::TiledRight); }
+            _ => {
+                let places = grid(self.work_area(&output), here.len());
+                for (w, r) in here.iter().zip(places) {
+                    if wstate(w).mode.get() != WindowMode::Floating { self.set_window_mode(w, WindowMode::Floating); }
+                    self.cancel_x11_resize(w);
+                    self.configure_frame_size(w, Some(r.size), WindowMode::Floating);
+                    self.place_frame(w, r.loc);
+                }
+            }
+        }
+        self.queue_redraw_all();
+    }
+
     /// Brings `window` to the user wherever it is: unminimizes, switches workspace, focuses.
     pub fn activate_window(&mut self, window: &Window) {
         if self.locked { return; }
@@ -696,6 +727,37 @@ impl Brackhorn {
         }
         list.extend(self.minimized.iter().map(|(_, w)| w.clone()));
         list
+    }
+}
+
+/// `n` places that fill `area` together, as square as they go; the last row's are wider when it has fewer.
+fn grid(area: Rectangle<i32, Logical>, n: usize) -> Vec<Rectangle<i32, Logical>> {
+    let n = n.max(1) as i32;
+    let mut cols = 1;
+    while cols * cols < n { cols += 1; }
+    let rows = (n + cols - 1) / cols;
+    (0..n).map(|i| {
+        let (c, r) = (i % cols, i / cols);
+        let across = if r == rows - 1 { n - r * cols } else { cols };
+        let x = |c: i32| area.size.w * c / across;
+        let y = |r: i32| area.size.h * r / rows;
+        Rectangle::new(area.loc + Point::from((x(c), y(r))), (x(c + 1) - x(c), y(r + 1) - y(r)).into())
+    }).collect()
+}
+
+#[cfg(test)]
+mod grid_tests {
+    use super::*;
+
+    #[test]
+    fn windows_side_by_side_fill_the_screen_and_dont_overlap() {
+        let area: Rectangle<i32, Logical> = Rectangle::new((100, 50).into(), (1279, 757).into());
+        for n in 1..12 {
+            let all = grid(area, n);
+            assert_eq!(all.len(), n);
+            assert_eq!(all.iter().map(|r| r.size.w as i64 * r.size.h as i64).sum::<i64>(), 1279 * 757, "{n}");
+            for (i, a) in all.iter().enumerate() { assert!(area.contains_rect(*a)); for b in &all[i + 1..] { assert!(!a.overlaps(*b), "{n}"); } }
+        }
     }
 }
 

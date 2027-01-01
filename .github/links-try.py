@@ -59,7 +59,7 @@ def ask(**what):
 def see(name): time.sleep(0.8); subprocess.run(['import', '-window', 'root', '-crop', '1280x800+0+0', '+repage', '%s/links-%s.png' % (shots, name)])
 def click(x, y): ask(point=[x / 1280, y / 800], click='left')
 def get(path, iface, what, name=NM): return dbus.Interface(bus.get_object(name, path), dbus.PROPERTIES_IFACE).Get(iface, what)
-WIFI, BLUE, BATT, BELL = (1130, 778), (1100, 778), (1050, 778), (1265, 778)
+WIFI, BLUE, BATT, BELL = (1122, 778), (1092, 778), (1042, 778), (1257, 778)
 
 click(*WIFI); time.sleep(1.5); see('wifi')
 # (the panel's low edge is 12 above the bar; 460 wide, its middle on the sign as far as the screen goes: 808 to 1268)

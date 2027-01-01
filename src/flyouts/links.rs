@@ -245,6 +245,13 @@ impl Brackhorn {
     fn blue_do(&self, c: blue::Command) { if let Some(w) = &self.fly.links.blue_work { let _ = w.send(c); } }
 
     /// One of these opened: what it shows is asked for, now and every two seconds until it's closed.
+    pub fn clear_notes(&mut self) {
+        let all: Vec<u32> = self.ui.notes.drain(..).map(|n| n.id).collect();
+        self.ui.notifications.clear();
+        if let Some(s) = &self.notify_server { for id in all { s.closed(id, 2); } }
+        self.ui.mark_dirty();
+    }
+
     pub(super) fn links_open(&mut self, what: &Fly) {
         let again: fn() -> Ask = match what { Fly::Wifi { .. } => || Ask::Wifi, Fly::Battery => || Ask::Power, Fly::Bluetooth => return self.blue_open(), _ => return };
         self.fly.links.opened += 1;
@@ -359,12 +366,7 @@ impl Brackhorn {
             Tap::Night => { self.config.comfort.night_light = !self.config.comfort.night_light; self.config.save(); self.tend_night_light(); }
             Tap::Note(id) => { self.fly_close(); self.note_done(id, "default"); }
             Tap::Do(id, what) => { self.fly_close(); self.note_done(id, &what); }
-            Tap::ClearNotes => {
-                let all: Vec<u32> = self.ui.notes.drain(..).map(|n| n.id).collect();
-                self.ui.notifications.clear();
-                if let Some(s) = &self.notify_server { for id in all { s.closed(id, 2); } }
-                self.ui.mark_dirty();
-            }
+            Tap::ClearNotes => self.clear_notes(),
             Tap::Quiet => { self.config.comfort.quiet = !self.config.comfort.quiet; self.config.save(); }
             Tap::Open(what) => { self.fly_close(); crate::session::spawn(&format!("brackhorn-settings {what}")); }
         }

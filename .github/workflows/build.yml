@@ -78,6 +78,10 @@ jobs:
           # The panels of the bar's small signs, with a PC that stands in for a laptop: its Wi-Fi, Bluetooth and battery are made up.
           dbus-run-session timeout 130 python3 .github/links-try.py shots > shots/links-said.txt 2>&1; cat shots/links-said.txt
           grep -q '^ALL RIGHT' shots/links-said.txt || { bad="$bad links"; echo "::error title=The bar's panels::$(tail -14 shots/links-said.txt | tr '\n' '|') $(tail -3 shots/links.txt | tr '\n' ' ')"; }
+          # The bar's right-click menus and its own settings.
+          BRACKHORN_DEV_SPAWN=brackhorn-notepad dbus-run-session timeout 200 brackhorn --nested > shots/menus.txt 2>&1 & desk=$!; sleep 13
+          python3 .github/menus-try.py $(ls rt/brackhorn-*.settings | head -1) shots > shots/menus-said.txt 2>&1; cat shots/menus-said.txt; pkill -x brackhorn; wait $desk
+          grep -q '^ALL RIGHT' shots/menus-said.txt || { bad="$bad menus"; echo "::error title=The bar's menus::$(tail -14 shots/menus-said.txt | tr '\n' '|') $(tail -3 shots/menus.txt | tr '\n' ' ')"; }
           SHELL=/bin/bash BRACKHORN_DEV_SPAWN=brackhorn-terminal dbus-run-session timeout 130 brackhorn --nested > shots/terminal.txt 2>&1 & desk=$!; sleep 13
           python3 .github/terminal-try.py $(ls rt/brackhorn-*.settings | head -1) shots > shots/terminal-said.txt 2>&1; cat shots/terminal-said.txt; pkill -x brackhorn; wait $desk
           grep -q '^ALL RIGHT' shots/terminal-said.txt || { bad="$bad terminal"; echo "::error title=Terminal::$(tail -12 shots/terminal-said.txt | tr '\n' '|') $(tail -3 shots/terminal.txt | tr '\n' ' ')"; }

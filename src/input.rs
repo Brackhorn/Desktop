@@ -105,6 +105,7 @@ pub enum Action {
     Lock,
     Fly(crate::flyouts::Fly),
     Overview,
+    ShowDesktop,
     Keyboard,
     Talk,
     Magnify(i32),
@@ -467,6 +468,12 @@ impl Brackhorn {
                         }
                         return FilterResult::Intercept(None);
                     }
+                    if state.ui.context_menu.is_some() && !mods.logo && !crate::shortcuts::is_modifier(raw_sym) {
+                        state.suppressed_keys.push(raw);
+                        // (what it starts may move the keyboard elsewhere: not while this key is being handled)
+                        state.loop_handle.insert_idle(move |state| { state.menu_key(raw_sym); });
+                        return FilterResult::Intercept(None);
+                    }
                     if state.ui.power_menu.is_some() && raw_sym == Keysym::Escape {
                         state.suppressed_keys.push(raw);
                         state.ui.power_menu = None;
@@ -646,6 +653,7 @@ impl Brackhorn {
             }
             Action::Fly(what) => self.fly_toggle(what),
             Action::Overview => self.overview_toggle(),
+            Action::ShowDesktop => self.show_desktop(),
             Action::Keyboard => self.osk_toggle(),
             Action::Talk => self.talk_toggle(),
             Action::Magnify(by) => if self.config.access.zoom { self.magnifier_zoom(by) },
@@ -714,7 +722,7 @@ impl Brackhorn {
         self.ui.mark_dirty();
     }
 
-    fn toggle_mute(&mut self) {
+    pub(crate) fn toggle_mute(&mut self) {
         if let Some((v, muted)) = self.ui.volume {
             self.ui.volume = Some((v, !muted));
         }
@@ -807,7 +815,7 @@ impl Brackhorn {
 
     /// Settings, the app with everything in it: from the start menu, its shortcut and wherever else it's asked for. (The start menu went on opening the few
     /// pages drawn by the desktop itself after the app had come.)
-    fn open_settings_app(&mut self) {
+    pub(crate) fn open_settings_app(&mut self) {
         self.open_single_instance("brackhorn-settings");
     }
 
@@ -866,7 +874,7 @@ impl Brackhorn {
         crate::session::spawn("systemctl suspend");
     }
 
-    fn power_action(&mut self, action: PowerAction) {
+    pub(crate) fn power_action(&mut self, action: PowerAction) {
         self.ui.power_menu = None;
         self.ui.mark_dirty();
         let systemctl = |verb: &str| crate::session::spawn(&format!("systemctl {verb}"));
@@ -1005,6 +1013,7 @@ impl Brackhorn {
         };
         if self.ui.hover != ui_hover {
             self.ui.hover = ui_hover;
+            self.ui.menu_hover();
             self.ui.mark_dirty();
         }
         if self.ui.titlebar_hover != tb_hover {
@@ -1077,6 +1086,7 @@ impl Brackhorn {
 
     /// Updates a Settings or volume slider being dragged.
     fn drag_slider(&mut self, pos: Point<f64, Logical>) -> bool {
+        if self.bar_pulled { self.pull_bar(); }
         if self.ui.volume_drag {
             if let Some(output) = self.output_under(pos)
                 && let Some(geo) = self.output_geometry(&output)
@@ -1308,6 +1318,7 @@ impl Brackhorn {
             }
         }
 
+        if state == ButtonState::Released && std::mem::take(&mut self.bar_pulled) { self.config.save(); }
         if state == ButtonState::Released { self.fly_released(); self.overview_released(); }
         if state == ButtonState::Pressed && !pointer.is_grabbed() && !self.locked {
             let under = self.under(pos);
@@ -1506,13 +1517,9 @@ impl Brackhorn {
         }
         match hit {
             Hit::MenuItem(i) => {
-                if let Some(menu) = self.ui.context_menu.take() {
-                    if let Some((_, action)) = menu.items.get(i).cloned() {
-                        self.menu_action(action);
-                    }
-                }
-                self.ui.mark_dirty();
+                self.menu_pressed(i, false);
             }
+            Hit::MenuMore(i) => self.menu_pressed(i, true),
             Hit::MenuBackdrop => {
                 self.ui.context_menu = None;
                 self.ui.mark_dirty();
@@ -1530,6 +1537,8 @@ impl Brackhorn {
             Hit::Overview => self.overview_pressed(),
             Hit::Keyboard => self.osk_toggle(),
             Hit::Aside => {}
+            Hit::Meters => { self.ui.close_all(); crate::session::spawn("brackhorn-monitor"); }
+            Hit::DeskEnd => { self.ui.close_all(); self.show_desktop(); }
             Hit::Workspace(i) => {
                 self.ui.close_all();
                 self.switch_workspace(i);
@@ -1653,87 +1662,14 @@ impl Brackhorn {
                 }
             }
             Hit::BarEmpty | Hit::LauncherSearch => {
+                self.bar_pulled = button == BTN_LEFT && hit == Hit::BarEmpty && !self.config.bar.lock;
                 self.ui.close_all();
             }
         }
-    }
-
-    /// Opens a right-click menu for taskbar buttons and start menu apps.
-    fn open_context_menu(&mut self, hit: &Hit) -> bool {
-        use crate::ui::{ContextMenu, MenuAction};
-        let Some(output) = self.output_under(self.pointer.current_location()) else { return false };
-        let Some(geo) = self.output_geometry(&output) else { return false };
-        let local = (self.pointer.current_location() - geo.loc.to_f64()).to_i32_round();
-        let info = self.ui_info(&output);
-        let (title, items, up, anchor) = match hit {
-            Hit::Task(_) | Hit::Pinned(_) => {
-                let Some(item) = self.ui.bar_items(&info).into_iter().find(|i| &i.hit == hit) else { return false };
-                let mut items = Vec::new();
-                let title = item
-                    .app
-                    .map(|a| self.ui.apps[a].name.clone())
-                    .unwrap_or_else(|| item.app_id.clone());
-                if let Some(app) = item.app {
-                    items.push((self.ui.apps[app].name.clone(), MenuAction::Launch(app)));
-                    let id = self.ui.apps[app].id.clone();
-                    if self.ui.is_pinned_taskbar(&id) {
-                        items.push(("Unpin from taskbar".into(), MenuAction::UnpinTaskbar(id)));
-                    } else {
-                        items.push(("Pin to taskbar".into(), MenuAction::PinTaskbar(id)));
-                    }
-                }
-                if !item.windows.is_empty() {
-                    let label = if item.windows.len() > 1 { "Close all windows" } else { "Close window" };
-                    items.push((label.into(), MenuAction::CloseWindows(item.windows.clone())));
-                }
-                let (anchor, up) = self.ui.bar_menu_anchor(geo, local);
-                (title, items, up, anchor)
-            }
-            Hit::LauncherApp(app) | Hit::LauncherTile(app) => {
-                let app = *app;
-                let entry = self.ui.apps[app].clone();
-                let mut items = vec![("Open".to_string(), MenuAction::Launch(app))];
-                let start_pins = self.start_pins();
-                if start_pins.contains(&entry.id) {
-                    items.push(("Unpin from Start".into(), MenuAction::UnpinStart(entry.id.clone())));
-                } else {
-                    items.push(("Pin to Start".into(), MenuAction::PinStart(entry.id.clone())));
-                }
-                if self.ui.is_pinned_taskbar(&entry.id) {
-                    items.push(("Unpin from taskbar".into(), MenuAction::UnpinTaskbar(entry.id.clone())));
-                } else {
-                    items.push(("Pin to taskbar".into(), MenuAction::PinTaskbar(entry.id.clone())));
-                }
-                (entry.name, items, false, local)
-            }
-            Hit::Tray(index) => {
-                self.ui.close_all();
-                if let (Some(item), Some(events)) = (self.ui.tray_items.get(*index).cloned(), self.tray_events.clone()) {
-                    let (at, _) = self.ui.bar_menu_anchor(geo, local);
-                    item.open_menu(local.x, local.y, (at.x, at.y), events);
-                }
-                self.queue_redraw_all();
-                return true;
-            }
-            _ => return false,
-        };
-        if items.is_empty() {
-            return false;
-        }
-        self.ui.context_menu = Some(ContextMenu {
-            anchor,
-            up,
-            title,
-            items,
-            opened: std::time::Instant::now(),
-        });
-        self.ui.mark_dirty();
-        self.queue_redraw_all();
-        true
     }
 
     /// Start menu tiles as desktop ids (the defaults until the user pins something).
-    fn start_pins(&self) -> Vec<String> {
+    pub(crate) fn start_pins(&self) -> Vec<String> {
         if self.ui.pinned.is_empty() {
             self.ui.pinned_apps().into_iter().map(|i| self.ui.apps[i].id.clone()).collect()
         } else {
@@ -1741,7 +1677,7 @@ impl Brackhorn {
         }
     }
 
-    fn menu_action(&mut self, action: crate::ui::MenuAction) {
+    pub(crate) fn menu_action(&mut self, action: crate::ui::MenuAction) {
         use crate::ui::MenuAction;
         match action {
             MenuAction::Launch(app) => {
@@ -1792,6 +1728,7 @@ impl Brackhorn {
                     crate::tray::click_menu_item(bus, path, id);
                 }
             }
+            MenuAction::Do(what) => self.do_from_menu(what),
         }
         self.ui.mark_dirty();
         self.queue_redraw_all();

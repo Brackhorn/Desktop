@@ -6,16 +6,18 @@ use smithay::{
 };
 
 use super::{
-    BAR_HEIGHT, BAR_WIDTH, Hit, Layer, Ui, UiInfo,
+    Hit, Layer, Ui, UiInfo,
     canvas::{Align, Canvas, Symbol, Weight},
     hash_of,
 };
-use crate::{config::Edge, render::BrackhornElement, tray::NetworkLink};
+use crate::{config::{Edge, Names, Size}, render::BrackhornElement, tray::NetworkLink};
 use resvg::tiny_skia::Pixmap;
 
-const START_W: f32 = 48.0;
 const SEARCH_W: f32 = 300.0;
-const ICON_BTN: f32 = 48.0;
+/// One with its name beside it is this wide where there's room, and only its icon where it would be narrower than the second.
+const NAMED: (f32, f32) = (172.0, 104.0);
+/// The bar's end that shows the desktop.
+const END: f32 = 8.0;
 const TRAY_ICON: f32 = 20.0;
 /// Width of every tray button (status icons and apps alike) so they share one grid.
 /// KDE Plasma spacing: a 20px icon with about 5px of air on each side.
@@ -255,6 +257,14 @@ mod tests {
     }
 
     #[test]
+    fn names_are_shown_only_where_they_fit() {
+        assert_eq!(widths(&[true, true, false], 48.0, 800.0), [172.0, 172.0, 48.0]);
+        assert_eq!(widths(&[true, true, false], 48.0, 300.0), [126.0, 126.0, 48.0]);
+        assert_eq!(widths(&[true, true, false], 48.0, 200.0), [48.0; 3]);
+        assert!(widths(&[], 48.0, 200.0).is_empty());
+    }
+
+    #[test]
     fn volume_icon_tracks_zero_mute_and_wave_levels() {
         assert!(matches!(volume_symbol(Some((0.0, false))), Symbol::VolumeMute));
         assert!(matches!(volume_symbol(Some((1.0, true))), Symbol::VolumeMute));
@@ -269,15 +279,15 @@ mod tests {
 pub fn bar_rect(output: Rectangle<i32, Logical>, edge: Edge) -> Rectangle<i32, Logical> {
     let (w, h) = (output.size.w, output.size.h);
     match edge {
-        Edge::Bottom => Rectangle::new((0, h - BAR_HEIGHT).into(), (w, BAR_HEIGHT).into()),
-        Edge::Top => Rectangle::new((0, 0).into(), (w, BAR_HEIGHT).into()),
-        Edge::Left => Rectangle::new((0, 0).into(), (BAR_WIDTH, h).into()),
-        Edge::Right => Rectangle::new((w - BAR_WIDTH, 0).into(), (BAR_WIDTH, h).into()),
+        Edge::Bottom => Rectangle::new((0, h - super::bar_height()).into(), (w, super::bar_height()).into()),
+        Edge::Top => Rectangle::new((0, 0).into(), (w, super::bar_height()).into()),
+        Edge::Left => Rectangle::new((0, 0).into(), (super::bar_width(), h).into()),
+        Edge::Right => Rectangle::new((w - super::bar_width(), 0).into(), (super::bar_width(), h).into()),
     }
 }
 
 /// How much of a screen the bar takes on its side.
-pub fn thickness(edge: Edge) -> i32 { if upright(edge) { BAR_WIDTH } else { BAR_HEIGHT } }
+pub fn thickness(edge: Edge) -> i32 { if upright(edge) { super::bar_width() } else { super::bar_height() } }
 /// Down a side instead of along the top or bottom.
 pub fn upright(edge: Edge) -> bool { matches!(edge, Edge::Left | Edge::Right) }
 
@@ -321,8 +331,21 @@ pub struct BarItem {
     pub pinned: bool,
 }
 
+/// How wide each button of the apps is, in `room`, for these that want their name shown or not.
+fn widths(wants: &[bool], icon: f32, room: f32) -> Vec<f32> {
+    let named = wants.iter().filter(|w| **w).count() as f32;
+    let each = if named > 0.0 { ((room - icon * (wants.len() as f32 - named)) / named).floor().min(NAMED.0) } else { 0.0 };
+    wants.iter().map(|w| if *w && each >= NAMED.1 { each } else { icon }).collect()
+}
+
 impl Ui {
+    /// How much of the bar one button takes, and how big its picture is.
+    fn cell(&self) -> f32 { match self.bar_is.size { Size::Small => 40.0, Size::Normal => 48.0, Size::Big => 58.0 } }
+    fn picture(&self) -> f32 { match self.bar_is.size { Size::Small => 20.0, Size::Normal => 24.0, Size::Big => 32.0 } }
+
     pub fn bar_items(&self, info: &UiInfo) -> Vec<BarItem> {
+        // Each screen's bar has what's on that screen.
+        let info = &UiInfo { tasks: info.tasks.iter().filter(|t| t.here || !self.bar_is.every_screen).cloned().collect(), occupied: Vec::new(), settings: None, ..*info };
         let mut items: Vec<BarItem> = Vec::new();
         let mut used = vec![false; info.tasks.len()];
         let app_of: Vec<Option<usize>> = info.tasks.iter().map(|t| self.app_for_app_id(&t.app_id)).collect();
@@ -332,7 +355,7 @@ impl Ui {
             for &i in &idx {
                 used[i] = true;
             }
-            items.push(self.make_item(info, &idx, Some(app), true));
+            if self.bar_is.together || idx.len() < 2 { items.push(self.make_item(info, &idx, Some(app), true)); } else { for &i in &idx { items.push(self.make_item(info, &[i], Some(app), true)); } }
         }
         for i in 0..info.tasks.len() {
             if used[i] {
@@ -352,7 +375,7 @@ impl Ui {
             for &j in &idx {
                 used[j] = true;
             }
-            items.push(self.make_item(info, &idx, app_of[i], false));
+            if self.bar_is.together { items.push(self.make_item(info, &idx, app_of[i], false)); } else { for &j in &idx { items.push(self.make_item(info, &[j], app_of[j], false)); } }
         }
         items
     }
@@ -383,13 +406,14 @@ impl Ui {
         let tasks: Vec<_> = info
             .tasks
             .iter()
-            .map(|t| (t.id, t.app_id.clone(), t.focused, t.minimized))
+            .map(|t| (t.id, t.app_id.clone(), t.focused, t.minimized, t.here, (self.bar_is.names != Names::Never).then(|| t.title.clone())))
             .collect();
         hash_of(&(
             (size, self.edge, (scale * 1000.0) as i64, &self.taskbar_pins),
             (tasks, &self.clock_text, self.battery, format!("{:?}", self.hover)),
             (self.launcher.is_open(), &self.launcher.query),
             (self.volume.map(|(v, m)| ((v * 100.0) as i32, m)), self.switcher.is_some() || self.overview || self.touched),
+            (&self.bar_is, &self.meters),
             (self.network, self.tray_generation, self.notes.is_empty(), self.notes_seen),
         ))
     }
@@ -402,6 +426,7 @@ impl Ui {
         scale: f64,
         info: &UiInfo,
     ) -> Option<BrackhornElement> {
+        if !info.bar { return None; }
         let rect = bar_rect(output_geo, self.edge);
         let out = if !self.bar_hide { 1.0 } else if self.bar_out == Some(output_geo) { self.bar_slide.value() } else { 0.0 };
         if out <= 0.001 { return None; }
@@ -424,29 +449,23 @@ impl Ui {
         let long = if up { size.1 } else { size.0 } as f32;
         let r = |at: f32, n: f32| -> Rectangle<i32, Logical> {
             let (at, n) = (at as i32, n.max(1.0) as i32);
-            if up { Rectangle::new((0, at).into(), (BAR_WIDTH, n).into()) } else { Rectangle::new((at, 0).into(), (n, BAR_HEIGHT).into()) }
+            if up { Rectangle::new((0, at).into(), (super::bar_width(), n).into()) } else { Rectangle::new((at, 0).into(), (n, super::bar_height()).into()) }
         };
         let mut hits = Vec::new();
-
-        hits.push((r(0.0, START_W), Hit::LauncherButton));
-        let search_w = if up { ICON_BTN } else { SEARCH_W.min(long * 0.22) };
-        hits.push((r(START_W, search_w), Hit::Search));
-        let mut x = START_W + search_w;
-        hits.push((r(x, ICON_BTN), Hit::TaskView));
-        x += ICON_BTN;
+        let (icon, is) = (self.cell(), self.bar_is.clone());
 
         // Tray from the far end inwards.
         let mut rx = long;
+        if is.end { rx -= END; hits.push((r(rx, END), Hit::DeskEnd)); }
         let clock_w = if up { 44.0 } else {
-            // Whole pixels, so every slot left of the clock starts on a pixel edge.
-            Canvas::text_width(&self.fonts, &self.clock_date(), 12.0, Weight::Regular)
-                .max(Canvas::text_width(&self.fonts, &self.clock_time(), 12.0, Weight::Regular)).ceil() + 20.0
+            // Whole pixels, so every slot left of the clock starts on a pixel edge. (Every digit counts as the same width: nothing moves each second.)
+            let wide = |t: &str| Canvas::text_width(&self.fonts, &t.chars().map(|c| if c.is_ascii_digit() { '0' } else { c }).collect::<String>(), 12.0, Weight::Regular);
+            wide(&self.clock_date()).max(wide(&self.clock_time())).ceil() + 20.0
         };
-        rx -= TRAY_SLOT;
-        hits.push((r(rx, TRAY_SLOT), Hit::Bell));
+        if is.bell { rx -= TRAY_SLOT; hits.push((r(rx, TRAY_SLOT), Hit::Bell)); }
         rx -= clock_w;
         hits.push((r(rx, clock_w), Hit::Clock));
-        for hit in [Hit::Volume, Hit::Network, Hit::Bluetooth].into_iter().chain(self.touched.then_some(Hit::Keyboard)) {
+        for hit in [Hit::Volume, Hit::Network, Hit::Bluetooth].into_iter().chain((self.touched || is.keyboard).then_some(Hit::Keyboard)) {
             rx -= TRAY_SLOT;
             hits.push((r(rx, TRAY_SLOT), hit));
         }
@@ -463,13 +482,34 @@ impl Ui {
             rx -= 8.0 + n;
             hits.push((r(rx, n), Hit::Status));
         }
+        // (on a small screen the apps need the room more)
+        if is.meters && (up || long >= 900.0) {
+            let n = if up { 66.0 } else { 108.0 };
+            rx -= 4.0 + n;
+            hits.push((r(rx, n), Hit::Meters));
+        }
 
-        for item in self.bar_items(info) {
-            if x + ICON_BTN > rx - 8.0 {
+        let items = self.bar_items(info);
+        let wants: Vec<bool> = items.iter().map(|i| !up && match is.names { Names::Never => false, Names::Open => !i.windows.is_empty(), Names::Always => true }).collect();
+        let search_w = if !is.search { 0.0 } else if up { icon } else { SEARCH_W.min((long * 0.22).floor()) };
+        let front = icon + search_w + if is.windows { icon } else { 0.0 };
+        let each = widths(&wants, icon, rx - 8.0 - front);
+        let mut x = 0.0;
+        if is.middle {
+            // In the middle of the screen, or as near it as the far end lets them.
+            let all = front + each.iter().sum::<f32>();
+            x = ((long - all) / 2.0).min(rx - 8.0 - all).max(0.0).floor();
+        }
+        hits.push((r(x, icon), Hit::LauncherButton));
+        x += icon;
+        if is.search { hits.push((r(x, search_w), Hit::Search)); x += search_w; }
+        if is.windows { hits.push((r(x, icon), Hit::TaskView)); x += icon; }
+        for (item, w) in items.into_iter().zip(each) {
+            if x + w > rx - 8.0 {
                 break;
             }
-            hits.push((r(x, ICON_BTN), item.hit));
-            x += ICON_BTN;
+            hits.push((r(x, w), item.hit));
+            x += w;
         }
         hits
     }
@@ -548,6 +588,7 @@ impl Ui {
         c.rounded_rect(0.0, 0.0, all_w, all_h, 0.0, p.surface_container_lowest.with_alpha(self.solid));
         let hover_bg = p.secondary_container.with_alpha(0.3);
         let hovered = |hit: &Hit| self.hover.as_ref() == Some(hit);
+        let (cell, pic) = (self.cell(), self.picture());
 
         for (rect, hit) in &hits {
             let (x, w) = (rect.loc.x as f32, rect.size.w as f32);
@@ -611,7 +652,9 @@ impl Ui {
                             if up { c.rounded_rect(x + 10.0, y + h - 3.0, w - 20.0, 1.5, 0.0, ucolor); } else { c.rounded_rect(x + w - 3.0, y + 4.0, 1.5, h - 10.0, 0.0, ucolor); }
                         }
                     }
-                    let px = (24.0 * scale).round() as u32;
+                    let named = !up && w > cell + 1.0;
+                    let (ix, iy) = (if named { x + 12.0 } else { x + (w - pic) / 2.0 }, cy - pic / 2.0 - 1.0);
+                    let px = (pic * scale).round() as u32;
                     let icon_name = self.icon_for_app_id(&item.app_id)
                         .or_else(|| item.app.and_then(|a| self.apps[a].icon.clone()));
                     let icon = icon_name
@@ -619,12 +662,19 @@ impl Ui {
                         .or_else(|| self.icons.get("application-x-executable", px).cloned());
                     let alpha = if item.all_minimized { 0.55 } else { 1.0 };
                     match icon {
-                        Some(icon) => c.image(&icon, x + (w - 24.0) / 2.0, cy - 13.0, 24.0, 24.0, alpha),
+                        Some(icon) => c.image(&icon, ix, iy, pic, pic, alpha),
                         None => {
                             let letter: String = item.app_id.chars().next().unwrap_or('?').to_uppercase().collect();
-                            c.rounded_rect(x + w / 2.0 - 12.0, cy - 13.0, 24.0, 24.0, 6.0, p.tertiary_container);
-                            c.text(&fonts, &letter, x + w / 2.0, cy - 1.0, 12.0, Weight::Medium, Align::Center, p.on_tertiary_container);
+                            c.rounded_rect(ix, iy, pic, pic, 6.0, p.tertiary_container);
+                            c.text(&fonts, &letter, ix + pic / 2.0, cy - 1.0, 12.0, Weight::Medium, Align::Center, p.on_tertiary_container);
                         }
+                    }
+                    if named {
+                        // (one window says what it's about, more of them which app they are)
+                        let title = if let [id] = item.windows[..] { info.tasks.iter().find(|t| t.id == id).map(|t| t.title.clone()).filter(|t| !t.trim().is_empty()) } else { None };
+                        let words = title.or_else(|| item.app.map(|a| self.apps[a].name.clone())).unwrap_or_else(|| item.app_id.clone());
+                        let words = Canvas::ellipsize(&fonts, &words, 13.0, Weight::Regular, w - pic - 30.0);
+                        c.text(&fonts, &words, ix + pic + 9.0, cy - 1.0, 13.0, Weight::Regular, Align::Start, p.on_surface.with_alpha(if item.all_minimized { 0.7 } else { 1.0 }));
                     }
                 }
                 Hit::Status => {
@@ -686,6 +736,20 @@ impl Ui {
                     }
                     if let Some(icon) = tray_icons.get(*index).and_then(Option::as_ref) {
                         c.image(icon, x + (w - TRAY_ICON) / 2.0, cy - TRAY_ICON / 2.0, TRAY_ICON, TRAY_ICON, 1.0);
+                    }
+                }
+                Hit::DeskEnd => {
+                    if hovered(hit) { c.rounded_rect(x, y, w, h, 0.0, p.on_surface.with_alpha(0.25)); }
+                    if up { c.rounded_rect(x + 8.0, y, w - 16.0, 1.0, 0.0, p.outline); } else { c.rounded_rect(x, y + 8.0, 1.0, h - 16.0, 0.0, p.outline); }
+                }
+                Hit::Meters => {
+                    if hovered(hit) { c.rounded_rect(x, y, w, h, 0.0, hover_bg); }
+                    let soft = p.on_surface_variant;
+                    for (i, (name, now)) in [("CPU", &self.meters.0), ("Mem", &self.meters.1)].into_iter().enumerate() {
+                        let (mx, my) = if up { (x + w / 2.0, y + 16.0 + i as f32 * 33.0) } else { (x + if i == 0 { 10.0 } else { 50.0 }, cy) };
+                        let align = if up { Align::Center } else { Align::Start };
+                        c.text(&fonts, name, mx, my - 8.0, 11.5, Weight::Regular, align, soft);
+                        c.text(&fonts, now, mx, my + if up { 6.0 } else { 9.0 }, 11.5, Weight::Medium, align, p.on_surface);
                     }
                 }
                 Hit::Clock => {

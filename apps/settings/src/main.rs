@@ -1,6 +1,7 @@
 //! Brackhorn Settings: everything about this PC in one window. The sections are down the side, with a search over them;
 //! each page is cards of rows (page.rs) and shows how things are right now, never a saved guess.
 
+mod bar;
 mod desk;
 mod display;
 mod icon;
@@ -132,9 +133,10 @@ impl Settings {
     fn blocks(&self) -> Vec<Block> {
         let s = &SECTIONS[self.section];
         match s.id {
-            "personalization" | "input" | "display" | "notices" if self.desk.is_none() => if self.lost {
+            "personalization" | "bar" | "input" | "display" | "notices" if self.desk.is_none() => if self.lost {
                 vec![Block::Card(vec![row("The desktop doesn't answer", "Settings asks it again every few seconds. Signing out and in helps if this stays.").icon("pc")])]
             } else { vec![] },
+            "bar" => self.desk.as_ref().map(bar::blocks).unwrap_or_default(),
             "personalization" => self.desk.as_ref().map(|d| personal::blocks(d, &self.papers)).unwrap_or_default(),
             "input" => self.desk.as_ref().map(|d| self.input.blocks(d)).unwrap_or_default(),
             id if panel::PAGES.contains(&id) => self.panel.blocks(),
@@ -403,6 +405,7 @@ impl Settings {
                 }
                 Ok(())
             }
+            id if SECTIONS[self.section].id == "bar" => { if let personal::Ask::Set(what, v) = bar::did(id, &did) { self.ask(what, "", v, ctx); } Ok(()) }
             id if SECTIONS[self.section].id == "input" => {
                 let open = self.input.shortcuts;
                 if let input::Ask::Set(what, v) = self.input.did(id, &did) { self.ask(what, "", v, ctx); }
@@ -859,13 +862,13 @@ mod tests {
         let d = s.desk.as_mut().unwrap().as_object_mut().unwrap();
         d.extend(more);
         d.insert("look".into(), json!({ "is": "dark", "accent": "#F7630C", "wallpaper": "/usr/share/brackhorn/wallpaper.jpg", "see_through": 20, "movement": "normal" }));
-        d.insert("bar".into(), json!({ "edge": "bottom", "hide": false }));
+        d.insert("bar".into(), json!({ "edge": "bottom", "hide": false, "middle": false, "size": "normal", "names": "never", "together": true, "every_screen": true, "end": true, "meters": true }));
         s
     }
 
     #[test]
     fn everything_drawn_can_be_clicked_where_its_drawn() {
-        for (section, (w, h)) in ["display", "personalization", "input"].into_iter().flat_map(|s| [(1180.0, 860.0), (700.0, 500.0), (430.0, 330.0)].map(|z| (s, z))) {
+        for (section, (w, h)) in ["display", "personalization", "bar", "input"].into_iter().flat_map(|s| [(1180.0, 860.0), (700.0, 500.0), (430.0, 330.0)].map(|z| (s, z))) {
             let mut s = with(section);
             let n = s.layout(w).controls.len();
             assert!(n >= 8);
@@ -943,6 +946,7 @@ mod tests {
         s.keys = true;
         s.focus = Focus::Page(1);
         shot(&s, "personalization-keys", 1240.0, 930.0, 1.0);
+        shot(&with("bar"), "bar", 1240.0, 930.0, 1.5);
         let mut s = with("input");
         shot(&s, "input", 1240.0, 930.0, 1.5);
         s.input.shortcuts = true;

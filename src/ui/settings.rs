@@ -415,7 +415,7 @@ impl Ui {
         let (dx, dy) = self.settings.as_ref().map(|s| s.offset).unwrap_or_default();
         let min_x = 80 - card.size.w;
         let max_x = output.size.w - 80;
-        let max_y = output.size.h - super::BAR_HEIGHT - TITLE_H as i32;
+        let max_y = output.size.h - super::bar_height() - TITLE_H as i32;
         card.loc.x = (card.loc.x + dx).clamp(min_x, max_x);
         card.loc.y = (card.loc.y + dy).clamp(0, max_y.max(0));
         card
@@ -435,9 +435,9 @@ impl Ui {
 
 pub fn card_rect(output: Rectangle<i32, Logical>) -> Rectangle<i32, Logical> {
     let w = CARD_W.min(output.size.w - 32);
-    let h = CARD_H.min(output.size.h - super::BAR_HEIGHT - 32);
+    let h = CARD_H.min(output.size.h - super::bar_height() - 32);
     Rectangle::new(
-        ((output.size.w - w) / 2, (output.size.h - super::BAR_HEIGHT - h) / 2).into(),
+        ((output.size.w - w) / 2, (output.size.h - super::bar_height() - h) / 2).into(),
         (w, h).into(),
     )
 }

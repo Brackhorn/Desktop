@@ -241,12 +241,59 @@ pub enum Edge {
     Right,
 }
 
-#[derive(Debug, Clone, Default, Deserialize, Serialize)]
+/// How big the bar and what's on it are.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Deserialize, Serialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum Size {
+    Small,
+    #[default]
+    Normal,
+    Big,
+}
+
+/// Which icons have their name beside them, when there's room.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Deserialize, Serialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum Names {
+    #[default]
+    Never,
+    Open,
+    Always,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Deserialize, Serialize)]
 #[serde(default)]
 pub struct Bar {
     pub edge: Edge,
     /// Away until the pointer goes to that side of the screen.
     pub hide: bool,
+    /// Everything that's pressed in the middle instead of at the start.
+    pub middle: bool,
+    pub size: Size,
+    pub names: Names,
+    /// One button for all the windows of an app, or one for each.
+    pub together: bool,
+    /// A bar on each screen, with what's on that screen, or only on the main one.
+    pub every_screen: bool,
+    /// It stays on its side of the screen when it's pulled.
+    pub lock: bool,
+    pub search: bool,
+    /// The button that shows all windows.
+    pub windows: bool,
+    pub meters: bool,
+    pub seconds: bool,
+    pub bell: bool,
+    /// The on-screen keyboard's button, also where there's no touchscreen.
+    pub keyboard: bool,
+    /// The very end of the bar shows the desktop.
+    pub end: bool,
+}
+
+impl Default for Bar {
+    fn default() -> Self {
+        Self { edge: Edge::Bottom, hide: false, middle: false, size: Size::Normal, names: Names::Never, together: true, every_screen: true, lock: true,
+            search: true, windows: true, meters: true, seconds: false, bell: true, keyboard: false, end: true }
+    }
 }
 
 /// Keeping the last while of what was on the screen, to save when something happened.

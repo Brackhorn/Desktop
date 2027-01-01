@@ -18,6 +18,8 @@ pub struct App {
     pub terminal: bool,
     /// Lower-case `StartupWMClass`, used to match running windows to apps.
     pub wm_class: Option<String>,
+    /// What else it can be started for ("New private window"): the words and the command.
+    pub can: Vec<(String, String)>,
 }
 
 pub fn data_dirs() -> Vec<PathBuf> {
@@ -85,6 +87,30 @@ pub(super) fn parse_entry(path: &Path, locale: &[String]) -> Option<HashMap<Stri
     Some(map)
 }
 
+/// What a desktop entry says its app can do besides starting, in the order it names them.
+fn actions(text: &str, order: &str, locale: &[String]) -> Vec<(String, String)> {
+    order.split(';').filter(|a| !a.is_empty()).filter_map(|id| {
+        let head = format!("[Desktop Action {id}]");
+        let part: Vec<&str> = text.lines().map(str::trim).skip_while(|l| *l != head).skip(1).take_while(|l| !l.starts_with('[')).collect();
+        let get = |k: &str| part.iter().find_map(|l| l.split_once('=').filter(|(a, _)| a.trim() == k).map(|(_, v)| v.trim().to_string()));
+        let name = locale.iter().find_map(|l| get(&format!("Name[{l}]"))).or_else(|| get("Name"))?;
+        Some((name, clean_exec(&get("Exec")?))).filter(|a| !a.0.is_empty() && !a.1.is_empty())
+    }).collect()
+}
+
+#[cfg(test)]
+mod action_tests {
+    use super::*;
+
+    #[test]
+    fn what_an_app_can_do_is_read_in_its_own_order() {
+        let text = "[Desktop Entry]\nName=Web\nActions=private;down;none;\n[Desktop Action down]\nName=Downloads\nExec=web --downloads %u\n[Desktop Action private]\nName=New private window\nName[de]=Privates Fenster\nExec=web --private\n";
+        let read = actions(text, "private;down;none;", &[]);
+        assert_eq!(read, [("New private window".to_string(), "web --private".to_string()), ("Downloads".into(), "web --downloads".into())]);
+        assert_eq!(actions(text, "private;", &["de".into()])[0].0, "Privates Fenster");
+    }
+}
+
 pub(super) fn locale_candidates() -> Vec<String> {
     let lang = std::env::var("LC_MESSAGES")
         .or_else(|_| std::env::var("LANG"))
@@ -128,6 +154,7 @@ fn builtin() -> Vec<App> {
         icon: Some(format!("brackhorn:{id}")),
         terminal: false,
         wm_class: Some(id.into()),
+        can: Vec::new(),
     };
     vec![
         app("brackhorn-terminal", "Terminal", "Terminal emulator", &["terminal", "shell", "console", "command"]),
@@ -226,6 +253,7 @@ pub fn discover() -> Vec<App> {
                     icon: map.get("Icon").cloned(),
                     terminal: truthy("Terminal"),
                     wm_class: map.get("StartupWMClass").map(|s| s.to_ascii_lowercase()),
+                    can: if map.contains_key("Actions") { std::fs::read_to_string(&path).map(|t| actions(&t, map["Actions"].as_str(), &locale)).unwrap_or_default() } else { Vec::new() },
                 });
             }
         }

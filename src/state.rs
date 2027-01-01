@@ -110,6 +110,8 @@ pub struct WindowState {
     pub resize_requested: Cell<Option<(Size<i32, Logical>, Instant)>>,
     /// Set once the window got its initial placement.
     pub placed: Cell<bool>,
+    /// Above the others, whichever is used.
+    pub on_top: Cell<bool>,
 }
 
 impl Default for WindowState {
@@ -124,6 +126,7 @@ impl Default for WindowState {
             anim: Cell::new(None),
             resize_requested: Cell::new(None),
             placed: Cell::new(false),
+            on_top: Cell::new(false),
         }
     }
 }
@@ -206,6 +209,10 @@ pub struct Brackhorn {
     pub workspaces: Vec<Space<Window>>,
     pub active_ws: usize,
     pub minimized: Vec<(usize, Window)>,
+    /// What showing the desktop put away, to bring back.
+    pub put_away: Vec<Window>,
+    /// The bar is being pulled to another side.
+    pub bar_pulled: bool,
     /// Toplevels created but not yet mapped (waiting for their first buffer).
     pub unmapped: Vec<Window>,
     pub popups: PopupManager,
@@ -413,6 +420,8 @@ impl Brackhorn {
             workspaces,
             active_ws: 0,
             minimized: Vec::new(),
+            put_away: Vec::new(),
+            bar_pulled: false,
             unmapped: Vec::new(),
             popups: PopupManager::default(),
             outputs: Vec::new(),
@@ -553,6 +562,11 @@ impl Brackhorn {
         area
     }
 
+    /// Whether this screen has a bar: each one, or only the main one.
+    pub fn has_bar(&self, output: &Output) -> bool {
+        self.config.bar.every_screen || self.outputs.iter().find(|o| self.output_geometry(o).is_some_and(|g| g.loc == (0, 0).into())).or(self.outputs.first()) == Some(output)
+    }
+
     fn whole_area(&self, output: &Output) -> Rectangle<i32, Logical> {
         let geo = self.output_geometry(output).unwrap_or_default();
         let map = layer_map_for_output(output);
@@ -566,7 +580,7 @@ impl Brackhorn {
         if right_gap == 1 {
             area.size.w += right_gap;
         }
-        if self.config.bar.hide { return area; }
+        if self.config.bar.hide || !self.has_bar(output) { return area; }
         let edge = self.config.bar.edge;
         let gap = match edge {
             Edge::Bottom => (geo.loc.y + geo.size.h) - (area.loc.y + area.size.h),
@@ -584,7 +598,7 @@ impl Brackhorn {
         space
             .elements()
             .rev()
-            .find(|w| space.outputs_for_element(w).contains(output))
+            .find(|w| space.outputs_for_element(w).contains(output) && !wstate(w).on_top.get())
             .filter(|w| wstate(w).mode.get() == WindowMode::Fullscreen)
             .cloned()
     }

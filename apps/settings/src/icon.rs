@@ -8,6 +8,7 @@ pub fn words(name: &str) -> &'static str {
     match name {
         "pc" => "M5 7h22v15H5zM12 27h8M16 22v5",
         "sun" => "o16 16 5M16 5v3M16 24v3M5 16h3M24 16h3M8 8l2 2M22 22l2 2M24 8l-2 2M8 24l2-2",
+        "bar" => "M5 7h22v18H5zM5 20h22M8.500 22.500v.1M12 22.500v.1M15.500 22.500v.1",
         "bell" => "M9 22v-7a7 7 0 0 1 14 0v7l2 2H7zM14 27h4",
         "moon" => "M20 6a10 10 0 1 0 6 15A9 9 0 0 1 20 6z",
         "sound" => "M6 13v6h4l7 5V8l-7 5zM21 12c2 2 2 6 0 8",

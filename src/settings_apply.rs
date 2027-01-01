@@ -8,6 +8,26 @@ use crate::{
     ui::settings::{ACCENTS, AudioView, AudioDeviceView, ChoiceId, SCALES, SCHEMES, SDR_RANGE, SetHit, SettingsView, SliderId, ToggleId},
 };
 
+/// Which side of the screen a place on it (each way 0 to 1) is nearest; it has to be well over to one to leave the one it's at.
+fn side((x, y): (f64, f64), now: Edge) -> Edge {
+    let far = [(Edge::Top, y), (Edge::Bottom, 1.0 - y), (Edge::Left, x), (Edge::Right, 1.0 - x)];
+    far.into_iter().min_by(|a, b| a.1.total_cmp(&b.1)).filter(|a| a.1 < 0.15).map_or(now, |a| a.0)
+}
+
+#[cfg(test)]
+mod side_tests {
+    use super::*;
+
+    #[test]
+    fn a_pulled_bar_goes_to_the_side_it_was_pulled_to() {
+        assert_eq!(side((0.5, 0.98), Edge::Bottom), Edge::Bottom);
+        assert_eq!(side((0.5, 0.5), Edge::Bottom), Edge::Bottom);
+        assert_eq!(side((0.03, 0.5), Edge::Bottom), Edge::Left);
+        assert_eq!(side((0.97, 0.4), Edge::Left), Edge::Right);
+        assert_eq!(side((0.4, 0.05), Edge::Right), Edge::Top);
+    }
+}
+
 impl Brackhorn {
     fn settings_output(&self) -> Option<Output> {
         self.output_under(self.pointer.current_location())
@@ -84,6 +104,7 @@ impl Brackhorn {
         if !self.config.bar.hide || self.locked || self.greeter.is_some() { return; }
         let at = self.pointer.current_location();
         let Some(output) = self.output_under(at) else { return };
+        if !self.has_bar(&output) { return; }
         let Some(geo) = self.output_geometry(&output) else { return };
         let full = self.fullscreen_window(&output).is_some();
         if let Some(wait) = self.ui.tend_bar(geo, at, full) && !self.ui.bar_timer {
@@ -93,6 +114,14 @@ impl Brackhorn {
                 TimeoutAction::Drop
             }).is_ok();
         }
+    }
+
+    /// The bar follows the pointer to the side of the screen it's nearest.
+    pub(crate) fn pull_bar(&mut self) {
+        let at = self.pointer.current_location();
+        let Some(geo) = self.output_under(at).and_then(|o| self.output_geometry(&o)) else { return };
+        let to = side(((at.x - geo.loc.x as f64) / geo.size.w.max(1) as f64, (at.y - geo.loc.y as f64) / geo.size.h.max(1) as f64), self.config.bar.edge);
+        if to != self.config.bar.edge { self.config.bar.edge = to; self.rebar(); self.queue_redraw_all(); }
     }
 
     /// The bar's place, whether it hides and how see-through things are, as the settings say now.
@@ -146,6 +175,16 @@ impl Brackhorn {
                 self.rebar();
             }
             "bar-hide" => { self.config.bar.hide = on!(); self.rebar(); }
+            "bar-middle" | "bar-together" | "bar-screens" | "bar-lock" | "bar-search" | "bar-windows" | "bar-meters" | "bar-seconds" | "bar-bell" | "bar-keyboard" | "bar-end" => {
+                let (on, b) = (on!(), &mut self.config.bar);
+                *match what {
+                    "bar-middle" => &mut b.middle, "bar-together" => &mut b.together, "bar-screens" => &mut b.every_screen, "bar-lock" => &mut b.lock, "bar-search" => &mut b.search, "bar-windows" => &mut b.windows,
+                    "bar-meters" => &mut b.meters, "bar-seconds" => &mut b.seconds, "bar-bell" => &mut b.bell, "bar-keyboard" => &mut b.keyboard, _ => &mut b.end,
+                } = on;
+                self.rebar();
+            }
+            "bar-size" => { self.config.bar.size = match serde_json::from_value(value.clone()) { Ok(v) => v, Err(_) => return wrong() }; self.rebar(); }
+            "bar-names" => { self.config.bar.names = match serde_json::from_value(value.clone()) { Ok(v) => v, Err(_) => return wrong() }; self.rebar(); }
             "pointer-speed" => { self.config.input.pointer_accel = (number!().clamp(-1.0, 1.0) * 100.0).round() / 100.0; inputs = true; }
             "pointer-faster" => { self.config.input.accel_profile = if on!() { "adaptive" } else { "flat" }.into(); inputs = true; }
             "scroll-speed" => { let (lo, hi) = crate::input::SCROLL_SPEED; self.config.input.scroll_speed = (number!().clamp(lo, hi) * 10.0).round() / 10.0; }
@@ -244,7 +283,7 @@ impl Brackhorn {
                 "movement": if !a.animations { "none" } else if a.less_motion { "less" } else { "normal" } },
             "access": { "text": self.config.access.text, "zoom": self.config.access.zoom, "contrast": self.config.access.contrast, "one_key": self.config.access.one_key, "keyboard": self.osk_on(), "colors": self.config.access.colors, "flash": self.config.access.flash, "keyboard_by_itself": self.config.access.keyboard },
             "time": { "hours_24": self.config.time.hours_24, "monday": self.config.time.monday },
-            "bar": { "edge": self.config.bar.edge, "hide": self.config.bar.hide },
+            "bar": self.config.bar,
             "replay": { "on": self.config.recorder.replay, "seconds": self.config.recorder.replay_seconds, "runs": self.recording.replays() },
             "input": { "speed": i.pointer_accel, "faster": i.accel_profile == "adaptive", "scroll": crate::input::scroll_speed(i.scroll_speed), "left_handed": i.left_handed,
                 "size": self.cursor.size, "touchpad": self.backend.touchpad(), "tap": i.tap_to_click, "natural": i.natural_scroll,

@@ -14,7 +14,7 @@ const fn s(id: &'static str, name: &'static str, icon: &'static str, ours: bool,
     Section { id, name, icon, ours, words }
 }
 
-pub const SECTIONS: [Section; 22] = [
+pub const SECTIONS: [Section; 23] = [
     s("system", "System", "pc", false, "about name computer memory processor storage power battery restart"),
     s("display", "Display", "sun", false, "screen monitor resolution refresh rate hz scale size hdr vrr brightness night light cooler"),
     s("sound", "Sound", "sound", false, "audio volume speakers headphones microphone mic output input"),
@@ -24,6 +24,7 @@ pub const SECTIONS: [Section; 22] = [
     s("printers", "Printers", "print", false, "print scan paper"),
     s("input", "Mouse and keyboard", "mouse", false, "touchpad pointer speed scroll layout typing keys repeat"),
     s("personalization", "Personalization", "brush", false, "theme wallpaper background colors accent dark light fonts look animations"),
+    s("bar", "Bar", "bar", false, "taskbar panel icons middle small clock seconds cpu memory names hide edge"),
     s("apps", "Apps", "apps", false, "default browser remove uninstall start up"),
     s("accounts", "Accounts", "user", false, "password sign in user picture people"),
     s("time", "Time and language", "time", false, "clock date zone region language format"),
@@ -63,7 +64,7 @@ mod tests {
     #[test]
     fn what_people_type_is_found() {
         let first = |t: &str| find(t).first().map(|&i| SECTIONS[i].id);
-        for (typed, id) in [("disp", "display"), ("hz", "display"), ("night light", "display"), ("wifi", "network"), ("jelly", "server"), ("Home", "server"), ("wallp", "personalization"), ("nvidia", "updates"), ("up", "updates")] {
+        for (typed, id) in [("disp", "display"), ("hz", "display"), ("night light", "display"), ("wifi", "network"), ("jelly", "server"), ("Home", "server"), ("wallp", "personalization"), ("taskb", "bar"), ("Bar", "bar"), ("nvidia", "updates"), ("up", "updates")] {
             assert_eq!(first(typed), Some(id), "{typed}");
         }
         assert_eq!(find("").len(), SECTIONS.len());

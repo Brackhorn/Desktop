@@ -6,7 +6,7 @@ pub mod apps;
 pub mod default_apps;
 pub mod greeter;
 mod bar;
-pub use bar::{thickness, without};
+pub use bar::{BarItem, thickness, without};
 pub use brackhorn_ui::canvas;
 pub mod icons;
 pub(crate) mod game_icons;
@@ -55,6 +55,13 @@ use crate::{
 
 /// Height reserved for the top bar, in logical pixels.
 pub const BAR_HEIGHT: i32 = 44;
+/// Small, normal or big (`config::Size`).
+static BAR_SIZE: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(1);
+pub(super) fn set_bar_size(size: crate::config::Size) { BAR_SIZE.store(size as u8, std::sync::atomic::Ordering::Relaxed); }
+fn of_size(all: [i32; 3]) -> i32 { all[BAR_SIZE.load(std::sync::atomic::Ordering::Relaxed).min(2) as usize] }
+/// How tall it is along the top or bottom, and how wide down a side.
+pub fn bar_height() -> i32 { of_size([36, BAR_HEIGHT, 56]) }
+pub fn bar_width() -> i32 { of_size([58, BAR_WIDTH, 84]) }
 /// A bar down a side of the screen is as wide as the date.
 pub const BAR_WIDTH: i32 = 68;
 
@@ -94,6 +101,8 @@ pub enum Hit {
     /// A pinned app on the taskbar that isn't running, by app index.
     Pinned(usize),
     MenuItem(usize),
+    /// A line of the menu that opened beside another.
+    MenuMore(usize),
     MenuBackdrop,
     VolumeMute,
     /// Position along the volume slider, 0..1.
@@ -106,6 +115,10 @@ pub enum Hit {
     Overview,
     /// The on-screen keyboard's button.
     Keyboard,
+    /// How busy the PC is.
+    Meters,
+    /// The bar's very end, which shows the desktop.
+    DeskEnd,
     /// Something of the desktop's own that takes presses itself (the keyboard, the magnifier).
     Aside,
 }
@@ -121,6 +134,7 @@ pub enum MenuAction {
     CloseWindows(Vec<usize>),
     /// An entry of a tray app's own menu.
     Tray { bus: String, path: String, id: i32, enabled: bool, shows_window: bool },
+    Do(crate::menus::Doing),
 }
 
 #[derive(Debug, Clone)]
@@ -130,8 +144,74 @@ pub struct ContextMenu {
     /// Grow upwards (taskbar) instead of downwards.
     pub up: bool,
     pub title: String,
-    pub items: Vec<(String, MenuAction)>,
+    pub rows: Vec<MenuRow>,
     pub opened: Instant,
+    /// Which line's own menu is open beside it.
+    pub more: Option<usize>,
+    /// What it belongs to, to make its lines again when something changes.
+    pub of: Option<Hit>,
+    size: (i32, i32),
+    more_size: (i32, i32),
+}
+
+/// A line of a menu; one without words is a line drawn across.
+#[derive(Debug, Clone, PartialEq)]
+pub struct MenuRow {
+    pub label: String,
+    pub action: Option<MenuAction>,
+    pub tick: Option<bool>,
+    pub keys: String,
+    pub more: Vec<MenuRow>,
+    pub danger: bool,
+    pub can: bool,
+}
+
+impl MenuRow {
+    pub fn new(label: impl Into<String>, action: MenuAction) -> Self {
+        let can = !matches!(action, MenuAction::Tray { enabled: false, .. });
+        Self { label: label.into(), action: Some(action), tick: None, keys: String::new(), more: Vec::new(), danger: false, can }
+    }
+    pub fn heading(label: &str) -> Self { Self { label: label.into(), action: None, tick: None, keys: String::new(), more: Vec::new(), danger: false, can: false } }
+    pub fn rule() -> Self { Self::heading("") }
+    pub fn more(label: &str, more: Vec<MenuRow>) -> Self { Self { more, can: true, ..Self::heading(label) } }
+    pub fn tick(self, on: bool) -> Self { Self { tick: Some(on), ..self } }
+    pub fn keys(self, keys: impl Into<String>) -> Self { Self { keys: keys.into(), ..self } }
+    pub fn danger(self) -> Self { Self { danger: true, ..self } }
+    pub fn can(self, can: bool) -> Self { Self { can, ..self } }
+    pub fn usable(&self) -> bool { self.can && (self.action.is_some() || !self.more.is_empty()) }
+    pub fn height(&self) -> i32 { if self.label.is_empty() { 13 } else if self.action.is_none() && self.more.is_empty() { 28 } else { 34 } }
+}
+
+/// Above and below the lines of a menu.
+const MENU_PAD: i32 = 6;
+const MENU_TITLE: i32 = 34;
+
+/// Which line is at `y` of a menu's own height.
+pub(super) fn row_at(rows: &[MenuRow], title: bool, y: f64) -> Option<usize> {
+    let mut at = (MENU_PAD + if title { MENU_TITLE } else { 0 }) as f64;
+    for (i, r) in rows.iter().enumerate() {
+        let h = r.height() as f64;
+        if y >= at && y < at + h { return Some(i); }
+        at += h;
+    }
+    None
+}
+
+#[cfg(test)]
+mod menu_tests {
+    use super::*;
+
+    #[test]
+    fn a_line_is_found_where_its_drawn_and_only_what_works_is_pressed() {
+        let rows = [MenuRow::heading("Play on"), MenuRow::new("Speakers", MenuAction::Launch(0)), MenuRow::rule(), MenuRow::new("Gone", MenuAction::Launch(1)).can(false), MenuRow::more("More", vec![MenuRow::rule()])];
+        assert_eq!(row_at(&rows, false, 5.0), None);
+        assert_eq!(row_at(&rows, false, 6.0), Some(0));
+        assert_eq!(row_at(&rows, false, 34.0), Some(1));
+        assert_eq!(row_at(&rows, false, 68.0), Some(2));
+        assert_eq!(row_at(&rows, false, 81.0), Some(3));
+        assert_eq!(row_at(&rows, true, 68.0), Some(1));
+        assert_eq!(rows.iter().map(MenuRow::usable).collect::<Vec<_>>(), [false, true, false, false, true]);
+    }
 }
 
 impl Ui {
@@ -149,9 +229,52 @@ impl Ui {
         let crate::tray::TrayMenu { bus, path, title, items, anchor } = menu;
         let items = items.into_iter().map(|item| {
             let action = MenuAction::Tray { bus: bus.clone(), path: path.clone(), id: item.id, enabled: item.enabled, shows_window: item.shows_window() };
-            (item.label, action)
+            MenuRow::new(item.label, action)
         }).collect();
-        self.context_menu = Some(ContextMenu { anchor: anchor.into(), up: self.edge == Edge::Bottom, title, items, opened: Instant::now() });
+        let up = self.edge == Edge::Bottom;
+        self.show_menu(anchor.into(), up, title, items, None);
+    }
+
+    /// How wide and tall a menu with these lines is.
+    fn menu_size(&self, title: &str, rows: &[MenuRow]) -> (i32, i32) {
+        use canvas::{Canvas, Weight};
+        let wide = |t: &str, size: f32| if t.is_empty() { 0.0 } else { Canvas::text_width(&self.fonts, t, size, Weight::Regular) };
+        let most = rows.iter().map(|r| 40.0 + wide(&r.label, 14.0) + if r.tick.is_some() { 24.0 } else { 0.0 } + if !r.keys.is_empty() { wide(&r.keys, 12.5) + 28.0 } else if !r.more.is_empty() { 30.0 } else { 0.0 })
+            .fold(wide(title, 12.0) + 40.0, f32::max);
+        let high: i32 = rows.iter().map(MenuRow::height).sum();
+        ((most.ceil() as i32).clamp(200, 380), high + MENU_PAD * 2 + if title.is_empty() { 0 } else { MENU_TITLE })
+    }
+
+    pub fn show_menu(&mut self, anchor: Point<i32, Logical>, up: bool, title: String, rows: Vec<MenuRow>, of: Option<Hit>) {
+        let size = self.menu_size(&title, &rows);
+        self.context_menu = Some(ContextMenu { anchor, up, title, rows, opened: Instant::now(), more: None, of, size, more_size: (0, 0) });
+        self.dirty = true;
+    }
+
+    /// The same menu with its lines as they are now.
+    pub fn renew_menu(&mut self, rows: Vec<MenuRow>) {
+        let Some(title) = self.context_menu.as_ref().filter(|m| m.rows != rows).map(|m| m.title.clone()) else { return };
+        let size = self.menu_size(&title, &rows);
+        if let Some(m) = &mut self.context_menu {
+            (m.rows, m.size) = (rows, size);
+            m.more = m.more.filter(|i| m.rows.get(*i).is_some_and(|r| !r.more.is_empty()));
+        }
+        self.measure_more();
+        self.dirty = true;
+    }
+
+    /// The pointer went to another line: what's behind it opens, what was behind another closes.
+    pub fn menu_hover(&mut self) {
+        let Some(Hit::MenuItem(i)) = self.hover else { return };
+        let Some(m) = &mut self.context_menu else { return };
+        let more = m.rows.get(i).is_some_and(|r| !r.more.is_empty()).then_some(i);
+        if m.more != more { m.more = more; self.dirty = true; self.measure_more(); }
+    }
+
+    pub(crate) fn measure_more(&mut self) {
+        let Some(rows) = self.context_menu.as_ref().and_then(|m| m.rows.get(m.more?)).map(|r| r.more.clone()) else { return };
+        let size = self.menu_size("", &rows);
+        if let Some(m) = &mut self.context_menu { m.more_size = size; }
     }
 }
 
@@ -186,6 +309,8 @@ pub struct TaskInfo {
     pub title: String,
     pub focused: bool,
     pub minimized: bool,
+    /// On the screen that's asked about.
+    pub here: bool,
 }
 
 /// Compositor state the UI needs to draw, gathered once per frame.
@@ -197,6 +322,8 @@ pub struct UiInfo {
     pub hdr: Option<bool>,
     pub vrr: Option<bool>,
     pub fullscreen: bool,
+    /// This screen has a bar.
+    pub bar: bool,
     pub settings: Option<settings::SettingsView>,
 }
 
@@ -301,6 +428,12 @@ pub struct Ui {
     /// The side of the screen the bar is on, and whether it's away until it's wanted.
     pub edge: Edge,
     pub bar_hide: bool,
+    /// The bar as it's set.
+    pub bar_is: crate::config::Bar,
+    /// How busy the processor is and how much memory is in use, as they're said on the bar.
+    meters: (String, String),
+    meters_before: (u64, u64),
+    meters_at: Instant,
     /// The screen a hidden bar has come out on.
     bar_out: Option<Rectangle<i32, Logical>>,
     bar_slide: Tween,
@@ -389,6 +522,10 @@ impl Ui {
             volume_drag: false,
             edge: config.bar.edge,
             bar_hide: config.bar.hide,
+            bar_is: { set_bar_size(config.bar.size); config.bar.clone() },
+            meters: Default::default(),
+            meters_before: (0, 0),
+            meters_at: Instant::now() - Duration::from_secs(60),
             bar_out: None,
             bar_slide: Tween::default(),
             bar_left: None,
@@ -401,7 +538,7 @@ impl Ui {
             snap_fill: std::array::from_fn(|_| SolidColorBuffer::default()),
             hover: None,
             titlebar_hover: None,
-            clock_text: clock_text(),
+            clock_text: clock_text(config.bar.seconds),
             battery: None,
             battery_watch: BatteryWatch::start(read_battery),
             network: crate::tray::NetworkLink::None,
@@ -491,7 +628,10 @@ impl Ui {
 
     /// The bar's place or how see-through things are has changed: everything of ours is drawn again.
     pub fn set_bar(&mut self, bar: &crate::config::Bar, see_through: u32) {
-        (self.edge, self.bar_hide, self.solid) = (bar.edge, bar.hide, solid_of(see_through));
+        (self.edge, self.bar_hide, self.solid, self.bar_is) = (bar.edge, bar.hide, solid_of(see_through), bar.clone());
+        set_bar_size(bar.size);
+        self.clock_text = clock_text(bar.seconds);
+        self.look_at_meters();
         self.bar_out = None;
         self.bar_slide = Tween::default();
         self.bar.clear();
@@ -628,6 +768,16 @@ impl Ui {
         }
     }
 
+    fn look_at_meters(&mut self) {
+        if !self.bar_is.meters { return; }
+        self.meters_at = Instant::now();
+        let now = std::fs::read_to_string("/proc/stat").ok().and_then(|s| worked(&s)).unwrap_or(self.meters_before);
+        let (all, busy) = (now.0.saturating_sub(self.meters_before.0), now.1.saturating_sub(self.meters_before.1));
+        self.meters_before = now;
+        let said = (format!("{}%", (busy * 100).checked_div(all).unwrap_or(0).min(100)), std::fs::read_to_string("/proc/meminfo").ok().and_then(|m| memory(&m)).unwrap_or_default());
+        if said != self.meters { self.meters = said; self.dirty = true; }
+    }
+
     /// Advances clocks, animations and timeouts. Returns true if a redraw is needed.
     pub fn tick(&mut self) -> bool {
         let now = Instant::now();
@@ -643,7 +793,8 @@ impl Ui {
         }
         if now.duration_since(self.last_tick) >= Duration::from_secs(1) {
             self.last_tick = now;
-            let text = clock_text();
+            if self.bar_is.meters && now.duration_since(self.meters_at) >= Duration::from_secs(3) { self.look_at_meters(); }
+            let text = clock_text(self.bar_is.seconds);
             if text != self.clock_text {
                 self.clock_text = text;
                 self.dirty = true;
@@ -936,8 +1087,34 @@ pub fn emphasized_decelerate(t: f64) -> f64 {
 }
 
 /// "time|date", split by the taskbar into two lines.
-fn clock_text() -> String {
-    chrono::Local::now().format(&crate::config::hours("%-I:%M %p|%-m/%-d/%Y")).to_string()
+fn clock_text(seconds: bool) -> String {
+    let words = crate::config::hours("%-I:%M %p|%-m/%-d/%Y");
+    chrono::Local::now().format(&if seconds { words.replacen("%M", "%M:%S", 1) } else { words }).to_string()
+}
+
+/// What /proc/stat counts: all the processors' time, and what of it was work.
+fn worked(stat: &str) -> Option<(u64, u64)> {
+    let n: Vec<u64> = stat.lines().next()?.strip_prefix("cpu ")?.split_whitespace().take(8).filter_map(|v| v.parse().ok()).collect();
+    let all: u64 = n.iter().sum();
+    (n.len() >= 5).then(|| (all, all - n[3] - n[4]))
+}
+
+/// The memory in use, in words.
+fn memory(info: &str) -> Option<String> {
+    let of = |k: &str| info.lines().find_map(|l| l.strip_prefix(k)?.trim_start_matches(':').split_whitespace().next()?.parse::<f64>().ok());
+    Some(format!("{:.1} GB", (of("MemTotal")? - of("MemAvailable")?) / 1_048_576.0))
+}
+
+#[cfg(test)]
+mod meter_tests {
+    use super::*;
+
+    #[test]
+    fn the_meters_say_what_the_system_says() {
+        assert_eq!(worked("cpu  10 0 20 60 10 0 0 0 0 0\ncpu0 1 1 1 1"), Some((100, 30)));
+        assert_eq!(worked("nothing"), None);
+        assert_eq!(memory("MemTotal:       8388608 kB\nMemFree: 1 kB\nMemAvailable:   1887437 kB\n").as_deref(), Some("6.2 GB"));
+    }
 }
 
 /// Reads the battery on a thread of its own. Many laptops' firmware takes its time over each answer (70 ms on the first one this ran on), and nothing may

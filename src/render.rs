@@ -61,6 +61,10 @@ pub struct SceneResult {
 impl Brackhorn {
     pub fn ui_info(&self, output: &Output) -> UiInfo {
         let focused = self.focused_window();
+        let one = self.outputs.len() < 2;
+        let geo = self.output_geometry(output).unwrap_or_default();
+        // (a window on no screen at all shows on the first one's bar)
+        let here = |o: Option<Output>| one || o.as_ref().or(self.outputs.first()) == Some(output);
         // Everything open gets a button, whichever workspace it is on.
         let mut tasks: Vec<TaskInfo> = self
             .workspaces
@@ -73,6 +77,7 @@ impl Brackhorn {
                 title: window_title(w),
                 focused: focused.as_ref() == Some(w),
                 minimized: false,
+                here: here(self.output_for_window(w)),
             })
             .collect();
         tasks.extend(
@@ -84,6 +89,7 @@ impl Brackhorn {
                     title: window_title(w),
                     focused: false,
                     minimized: true,
+                    here: one || wstate(w).minimized_loc.get().map_or_else(|| here(None), |at| geo.contains(at) || (here(None) && !self.outputs.iter().any(|o| self.output_geometry(o).is_some_and(|g| g.contains(at))))),
                 }),
         );
         // Stable order (by window id) so icons don't jump around on focus.
@@ -102,6 +108,7 @@ impl Brackhorn {
             hdr: st.hdr_capable.get().then(|| st.hdr_enabled.get()),
             vrr: st.vrr_capable.get().then(|| st.vrr_active.get()),
             fullscreen: self.fullscreen_window(output).is_some(),
+            bar: self.has_bar(output),
             settings: self.ui.settings.is_some().then(|| self.settings_view(output)),
         }
     }

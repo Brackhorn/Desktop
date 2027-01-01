@@ -17,8 +17,8 @@ ask(keys='super+v'); see('copied')
 ask(keys='Down'); ask(keys='Enter'); see('pasted')
 ask(keys='super+period'); see('emoji')
 ask(type='truck'); see('emoji-found'); ask(keys='Enter'); time.sleep(1); see('emoji-put')
-click(1213, 778); see('calendar'); click(1213, 778)
-click(1170, 778); time.sleep(1.5); see('sound'); click(640, 90)
+click(1205, 778); see('calendar'); click(1205, 778)
+click(1162, 778); time.sleep(1.5); see('sound'); click(640, 90)
 
 # Every window at once: some more of them first.
 import os, re

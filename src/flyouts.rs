@@ -40,7 +40,7 @@ pub enum Fly { Calendar { month: i32 }, Sound { outputs: bool }, Clips { at: usi
 enum Spot { Link(links::Tap), Month(i32), Clock, Mute, Volume, App(u64), AppMute(u64), Outputs, Output(String), SoundSettings, Song(&'static str), Clip(usize), Pin(usize), Clear, Group(usize), Emoji(usize), Nothing }
 
 #[derive(Debug, Clone, PartialEq)]
-struct Playing { id: u64, name: String, icon: String, volume: f32, muted: bool }
+pub struct Playing { pub id: u64, pub name: String, icon: String, volume: f32, pub muted: bool, pub pid: Option<i32> }
 
 #[derive(Debug, Clone, PartialEq, Default)]
 struct Song { bus: String, title: String, by: String, playing: bool, at: f32, art: String }
@@ -158,6 +158,7 @@ fn sinks(text: &str) -> Vec<Playing> {
             icon: s("application.icon_name").or_else(|| s("application.process.binary")).unwrap_or_default(),
             volume: loud.iter().copied().fold(0.0, f32::max) / 100.0,
             muted: a["mute"] == true,
+            pid: s("application.process.id").and_then(|p| p.parse().ok()),
         })
     }).collect()
 }
@@ -341,11 +342,18 @@ impl Brackhorn {
         self.queue_redraw_all();
     }
 
+    pub fn playing_now(&self) -> Vec<Playing> { self.fly.sound.apps.clone() }
+    /// Where sound can go, each by its id and its name, and where it goes now.
+    pub fn outputs_now(&self) -> (Vec<(String, String)>, String) { (self.fly.sound.outputs.clone(), self.fly.sound.output.clone()) }
+    pub fn look_at_sound(&self) { self.fly_do(Do::Look); }
+    pub fn play_on(&self, output: String) { self.fly_do(Do::Output(output)); }
+    pub fn mute_apps(&self, ids: &[u64]) { for id in ids { self.fly_do(Do::Mute(*id)); } }
+
     fn fly_do(&self, d: Do) { if let Some(w) = &self.fly.work { let _ = w.send(d); } }
 
     fn fly_news(&mut self, news: News) {
         match news {
-            News::Sound(s) => { if self.fly.drag.is_some() { return } if s == self.fly.sound { return } self.fly.sound = s; }
+            News::Sound(s) => { if self.fly.drag.is_some() { return } if s == self.fly.sound { return } self.fly.sound = s; self.refresh_menu(); }
             News::Link(said) => self.links_news(said),
             News::Art(url, p) => self.fly.art = Some((url, p.map(Arc::new))),
             News::Copied(forms) => {

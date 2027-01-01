@@ -22,6 +22,7 @@ mod hdr;
 mod input;
 mod lock;
 mod magnifier;
+mod menus;
 mod osk;
 mod overview;
 mod touch;

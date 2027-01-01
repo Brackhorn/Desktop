@@ -1,0 +1,63 @@
+//! The bar: where it is, how big, what's on it and how the apps stand there.
+
+use serde_json::{Value, json};
+
+use crate::{page::{Block, Did, row}, personal::Ask};
+
+const EDGES: [&str; 4] = ["bottom", "top", "left", "right"];
+const SIZES: [&str; 3] = ["small", "normal", "big"];
+const NAMES: [&str; 3] = ["never", "open", "always"];
+
+pub fn blocks(desk: &Value) -> Vec<Block> {
+    let b = &desk["bar"];
+    let at = |list: &[&str], v: &Value| list.iter().position(|x| *v == **x);
+    let words = |w: &[&str]| -> Vec<String> { w.iter().map(|s| s.to_string()).collect() };
+    let two = |v: &Value| v.as_bool().map(usize::from);
+    vec![
+        Block::Card(vec![
+            row("Where it is", "").choice("bar-edge", words(&["Bottom", "Top", "Left", "Right"]), at(&EDGES, &b["edge"])),
+            row("Icons", "").choice("bar-middle", words(&["At the left", "In the middle"]), two(&b["middle"])),
+            row("Size", "").choice("bar-size", words(&["Small", "Normal", "Big"]), at(&SIZES, &b["size"])),
+            row("Hide it by itself", "It comes back when the mouse goes there").switch("bar-hide", b["hide"] == true),
+        ]),
+        Block::Card(vec![
+            row("Names beside the icons", "When there’s room").choice("bar-names", words(&["Never", "Open apps", "Always"]), at(&NAMES, &b["names"])),
+            row("More windows of one app", "").choice("bar-together", words(&["One button", "A button each"]), two(&b["together"]).map(|i| 1 - i)),
+            row("On more screens", "The bar shows the apps that are on that screen").choice("bar-screens", words(&["Main screen", "Every screen"]), two(&b["every_screen"])),
+        ]),
+        Block::Card(vec![
+            row("Edge that shows the desktop", "At the end of the bar").switch("bar-end", b["end"] == true),
+            row("CPU and memory", "Click it for Task Manager").switch("bar-meters", b["meters"] == true),
+        ]),
+    ]
+}
+
+pub fn did(id: &str, did: &Did) -> Ask {
+    let one = |what: &'static str, list: &[&str], i: usize| list.get(i).map_or(Ask::Nothing, |s| Ask::Set(what, json!(s)));
+    match (id, did) {
+        ("bar-edge", Did::Chose(i)) => one("bar-edge", &EDGES, *i),
+        ("bar-size", Did::Chose(i)) => one("bar-size", &SIZES, *i),
+        ("bar-names", Did::Chose(i)) => one("bar-names", &NAMES, *i),
+        ("bar-middle", Did::Chose(i)) => Ask::Set("bar-middle", json!(*i == 1)),
+        ("bar-together", Did::Chose(i)) => Ask::Set("bar-together", json!(*i == 0)),
+        ("bar-screens", Did::Chose(i)) => Ask::Set("bar-screens", json!(*i == 1)),
+        ("bar-hide", Did::Switched(on)) => Ask::Set("bar-hide", json!(on)),
+        ("bar-end", Did::Switched(on)) => Ask::Set("bar-end", json!(on)),
+        ("bar-meters", Did::Switched(on)) => Ask::Set("bar-meters", json!(on)),
+        _ => Ask::Nothing,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_is_chosen_is_what_is_set() {
+        let set = |id: &str, d: Did| match did(id, &d) { Ask::Set(what, v) => (what, v), _ => ("", Value::Null) };
+        assert_eq!(set("bar-together", Did::Chose(1)), ("bar-together", json!(false)));
+        assert_eq!(set("bar-middle", Did::Chose(1)), ("bar-middle", json!(true)));
+        assert_eq!(set("bar-size", Did::Chose(2)), ("bar-size", json!("big")));
+        assert_eq!(set("bar-size", Did::Chose(7)), ("", Value::Null));
+    }
+}

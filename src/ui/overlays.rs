@@ -92,11 +92,23 @@ impl Ui {
 
     fn context_menu_rect(&self, output: Rectangle<i32, Logical>) -> Option<Rectangle<i32, Logical>> {
         let menu = self.context_menu.as_ref()?;
-        let w = 260;
-        let h = 44 + menu.items.len() as i32 * 40 + 8;
-        let x = menu.anchor.x.clamp(4, output.size.w - w - 4);
+        let (w, h) = menu.size;
+        let x = menu.anchor.x.clamp(4, (output.size.w - w - 4).max(4));
         let y = if menu.up { menu.anchor.y - h } else { menu.anchor.y };
-        Some(Rectangle::new((x, y.clamp(4, output.size.h - h - 4)).into(), (w, h).into()))
+        Some(Rectangle::new((x, y.clamp(4, (output.size.h - h - 4).max(4))).into(), (w, h).into()))
+    }
+
+    /// The menu beside it, level with the line it belongs to where that fits.
+    fn more_menu_rect(&self, output: Rectangle<i32, Logical>) -> Option<Rectangle<i32, Logical>> {
+        let (menu, main) = (self.context_menu.as_ref()?, self.context_menu_rect(output)?);
+        let at = menu.more?;
+        let (w, h) = menu.more_size;
+        let down: i32 = menu.rows[..at.min(menu.rows.len())].iter().map(super::MenuRow::height).sum();
+        let right = main.loc.x + main.size.w + 4;
+        let x = if right + w <= output.size.w - 4 { right } else { (main.loc.x - w - 4).max(4) };
+        let free = beside(output, self.edge);
+        let most = (free.loc.y + free.size.h - h - 4).max(4);
+        Some(Rectangle::new((x, (main.loc.y + down + if menu.title.is_empty() { 0 } else { super::MENU_TITLE }).clamp(4, most)).into(), (w, h).into()))
     }
 
     pub fn volume_rect(&self, output: Rectangle<i32, Logical>) -> Rectangle<i32, Logical> {
@@ -132,7 +144,7 @@ impl Ui {
         let local = pos - output.loc.to_f64();
         let inside = |r: Rectangle<i32, Logical>| r.to_f64().contains(local);
         let bar = bar_rect(output, self.edge);
-        let on_bar = !info.fullscreen && self.bar_there(output) && inside(bar);
+        let on_bar = info.bar && !info.fullscreen && self.bar_there(output) && inside(bar);
 
         if self.volume_flyout.is_some() {
             let r = self.volume_rect(output);
@@ -151,13 +163,14 @@ impl Ui {
             }
         }
         if let Some(rect) = self.context_menu_rect(output) {
-            if inside(rect) {
-                let idx = ((local.y - rect.loc.y as f64 - 44.0) / 40.0).floor();
-                let n = self.context_menu.as_ref().map(|m| m.items.len()).unwrap_or(0);
-                if idx >= 0.0 && (idx as usize) < n {
-                    return Some(Hit::MenuItem(idx as usize));
+            if let Some(menu) = self.context_menu.as_ref() {
+                if let Some(r) = self.more_menu_rect(output).filter(|r| inside(*r)) {
+                    let rows = menu.more.and_then(|i| menu.rows.get(i)).map(|r| r.more.as_slice()).unwrap_or_default();
+                    return Some(super::row_at(rows, false, local.y - r.loc.y as f64).filter(|i| rows[*i].usable()).map_or(Hit::Aside, Hit::MenuMore));
                 }
-                return Some(Hit::MenuBackdrop);
+                if inside(rect) {
+                    return Some(super::row_at(&menu.rows, !menu.title.is_empty(), local.y - rect.loc.y as f64).filter(|i| menu.rows[*i].usable()).map_or(Hit::Aside, Hit::MenuItem));
+                }
             }
             return Some(Hit::MenuBackdrop);
         }
@@ -339,48 +352,55 @@ impl Ui {
     ) {
         let Some(rect) = self.context_menu_rect(output) else { return };
         let Some(menu) = self.context_menu.clone() else { return };
-        let hover = match &self.hover {
-            Some(Hit::MenuItem(i)) => Some(*i),
-            _ => None,
-        };
-        let labels: Vec<&String> = menu.items.iter().map(|(l, _)| l).collect();
-        let key = hash_of(&(rk(rect), &menu.title, labels, hover, (scale * 1000.0) as i64));
+        let (main, more) = match &self.hover { Some(Hit::MenuItem(i)) => (Some(*i), None), Some(Hit::MenuMore(i)) => (menu.more, Some(*i)), _ => (menu.more, None) };
         let alpha = super::anim_t(menu.opened, std::time::Duration::from_millis(100)) as f32;
-        let e = self.cached(renderer, format!("{output_name}/context"), rect, key, output, scale, alpha, |ui, s| {
-            let p = ui.palette.clone();
-            let fonts = ui.fonts.clone();
-            let (w, h) = (rect.size.w as f32, rect.size.h as f32);
-            let mut c = Canvas::new(w, h, s);
-            c.rounded_rect(0.0, 0.0, w, h, 8.0, p.surface.with_alpha(ui.solid));
-            c.rounded_rect_outline(0.0, 0.0, w, h, 8.0, 1.0, p.outline_variant.with_alpha(0.6));
-            let title = Canvas::ellipsize(&fonts, &menu.title, 12.0, Weight::Medium, w - 32.0);
-            c.text(&fonts, &title, 16.0, 24.0, 12.0, Weight::Medium, Align::Start, p.on_surface_variant);
-            c.rounded_rect(8.0, 42.0, w - 16.0, 1.0, 0.0, p.outline_variant);
-            for (i, (label, action)) in menu.items.iter().enumerate() {
-                let y = 44.0 + i as f32 * 40.0;
-                if hover == Some(i) {
-                    c.rounded_rect(4.0, y + 2.0, w - 8.0, 36.0, 6.0, p.secondary_container.with_alpha(0.3));
-                }
-                let sym = match action {
-                    super::MenuAction::Launch(_) => Some(Symbol::Apps),
-                    super::MenuAction::PinTaskbar(_) | super::MenuAction::PinStart(_) => Some(Symbol::Pin),
-                    super::MenuAction::UnpinTaskbar(_) | super::MenuAction::UnpinStart(_) => Some(Symbol::Unpin),
-                    super::MenuAction::CloseWindows(_) => Some(Symbol::Close),
-                    super::MenuAction::Tray { .. } => None,
-                };
-                let text_x = if let Some(sym) = sym {
-                    c.symbol(sym, 28.0, y + 20.0, 16.0, p.on_surface_variant);
-                    52.0
-                } else {
-                    16.0
-                };
-                let color = if matches!(action, super::MenuAction::Tray { enabled: false, .. }) { p.on_surface_variant } else { p.on_surface };
-                let label = Canvas::ellipsize(&fonts, label, 14.0, Weight::Regular, w - text_x - 16.0);
-                c.text(&fonts, &label, text_x, y + 20.0, 14.0, Weight::Regular, Align::Start, color);
-            }
-            c
-        });
+        if let Some((r, row)) = self.more_menu_rect(output).zip(menu.more.and_then(|i| menu.rows.get(i))) {
+            let key = hash_of(&(rk(r), format!("{:?}", row.more), more, (scale * 1000.0) as i64));
+            let e = self.cached(renderer, format!("{output_name}/context-more"), r, key, output, scale, 1.0, |ui, s| ui.draw_menu(r, "", &row.more, more, s));
+            out.extend(e);
+        }
+        let key = hash_of(&(rk(rect), &menu.title, format!("{:?}", menu.rows), main, (scale * 1000.0) as i64));
+        let e = self.cached(renderer, format!("{output_name}/context"), rect, key, output, scale, alpha, |ui, s| ui.draw_menu(rect, &menu.title, &menu.rows, main, s));
         out.extend(e);
+    }
+
+    fn draw_menu(&mut self, rect: Rectangle<i32, Logical>, title: &str, rows: &[super::MenuRow], hover: Option<usize>, s: f32) -> Canvas {
+        let (p, fonts) = (self.palette.clone(), self.fonts.clone());
+        let (w, h) = (rect.size.w as f32, rect.size.h as f32);
+        let mut c = Canvas::new(w, h, s);
+        c.rounded_rect(0.0, 0.0, w, h, 10.0, p.surface_container.with_alpha(self.solid));
+        c.rounded_rect_outline(0.0, 0.0, w, h, 10.0, 1.0, p.outline_variant.with_alpha(0.6));
+        let mut y = super::MENU_PAD as f32;
+        if !title.is_empty() {
+            let title = Canvas::ellipsize(&fonts, title, 12.0, Weight::Medium, w - 32.0);
+            c.text(&fonts, &title, 18.0, y + 14.0, 12.0, Weight::Medium, Align::Start, p.on_surface_variant);
+            c.rounded_rect(14.0, y + 29.0, w - 28.0, 1.0, 0.0, p.outline_variant);
+            y += super::MENU_TITLE as f32;
+        }
+        for (i, r) in rows.iter().enumerate() {
+            let high = r.height() as f32;
+            let mid = y + high / 2.0;
+            if r.label.is_empty() {
+                c.rounded_rect(14.0, mid.round(), w - 28.0, 1.0, 0.0, p.outline_variant);
+            } else if r.action.is_none() && r.more.is_empty() {
+                c.text(&fonts, &Canvas::ellipsize(&fonts, &r.label, 12.5, Weight::Regular, w - 36.0), 18.0, mid, 12.5, Weight::Regular, Align::Start, p.on_surface_variant);
+            } else {
+                if hover == Some(i) && r.usable() { c.rounded_rect(6.0, y, w - 12.0, high, 7.0, p.on_surface.with_alpha(0.09)); }
+                let mut x = 20.0;
+                if let Some(on) = r.tick {
+                    if on { c.line(x - 1.0, mid, x + 3.0, mid + 4.0, 1.6, p.primary); c.line(x + 3.0, mid + 4.0, x + 10.0, mid - 4.0, 1.6, p.primary); }
+                    x += 22.0;
+                }
+                let color = if r.danger { p.error } else { p.on_surface };
+                let color = if r.usable() { color } else { color.with_alpha(0.4) };
+                let mut end = w - 20.0;
+                if !r.more.is_empty() { c.symbol(Symbol::ChevronRight, w - 22.0, mid, 14.0, p.on_surface_variant); end -= 22.0; }
+                else if !r.keys.is_empty() { c.text(&fonts, &r.keys, end, mid, 12.5, Weight::Regular, Align::End, p.on_surface_variant); end -= Canvas::text_width(&fonts, &r.keys, 12.5, Weight::Regular) + 12.0; }
+                c.text(&fonts, &Canvas::ellipsize(&fonts, &r.label, 14.0, Weight::Regular, end - x), x, mid, 14.0, Weight::Regular, Align::Start, color);
+            }
+            y += high;
+        }
+        c
     }
 
     fn power_menu_element(
