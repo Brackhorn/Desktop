@@ -76,6 +76,11 @@ impl Renderer {
         r
     }
 
+    pub fn set_size(&mut self, size: f32) {
+        self.size = size;
+        self.set_scale(self.scale);
+    }
+
     pub fn set_scale(&mut self, scale: f32) {
         self.scale = scale;
         let px = self.size * scale;
@@ -136,8 +141,8 @@ impl Renderer {
     }
 
     #[allow(clippy::too_many_arguments)]
-    /// Draws one part with its corner at `corner`, in pixels.
-    pub fn draw<T: alacritty_terminal::event::EventListener>(&mut self, buf: &mut [u8], pw: u32, ph: u32, corner: (i32, i32), scale: f32, term: &Term<T>, palette: &Palette, focused: bool, marks: &Marks) {
+    /// Draws one part with its corner at `corner`, in pixels. `lit` is false while a blinking cursor is away.
+    pub fn draw<T: alacritty_terminal::event::EventListener>(&mut self, buf: &mut [u8], pw: u32, ph: u32, corner: (i32, i32), scale: f32, term: &Term<T>, palette: &Palette, focused: bool, lit: bool, marks: &Marks) {
         if (scale - self.scale).abs() > f32::EPSILON {
             self.set_scale(scale);
         }
@@ -211,7 +216,7 @@ impl Renderer {
 
         // Cursor.
         let cline = cursor.point.line.0 + offset;
-        if cline >= 0 && cursor.shape != CursorShape::Hidden {
+        if cline >= 0 && lit && cursor.shape != CursorShape::Hidden {
             let x = left + cursor.point.column.0 as i32 * cw;
             let y = top + cline * ch;
             let thick = (1.5 * scale).round().max(1.0) as i32;
@@ -272,8 +277,10 @@ fn named(n: NamedColor, colors: &Colors, palette: &Palette, bold: bool) -> Rgb {
     }
 }
 
-pub fn fill(buf: &mut [u8], c: Rgb) {
-    let px = [c.b, c.g, c.r, 0xff];
+/// `alpha` is how solid it is, out of 255.
+pub fn fill(buf: &mut [u8], c: Rgb, alpha: u8) {
+    let of = |v: u8| (v as u32 * alpha as u32 / 255) as u8;
+    let px = [of(c.b), of(c.g), of(c.r), alpha];
     for chunk in buf.chunks_exact_mut(4) {
         chunk.copy_from_slice(&px);
     }
@@ -395,6 +402,7 @@ fn shade(buf: &mut [u8], pw: u32, ph: u32, x: i32, y: i32, w: i32, h: i32, c: Rg
             for (offset, src) in [c.b, c.g, c.r].into_iter().enumerate() {
                 buf[i + offset] = ((src as u32 * alpha + buf[i + offset] as u32 * (256 - alpha)) / 256) as u8;
             }
+            buf[i + 3] = ((255 * alpha + buf[i + 3] as u32 * (256 - alpha)) / 256) as u8;
         }
     }
 }
@@ -419,6 +427,8 @@ fn blit(buf: &mut [u8], pw: u32, ph: u32, x: i32, y: i32, g: &Glyph, c: Rgb) {
             buf[i] = blend(buf[i], c.b);
             buf[i + 1] = blend(buf[i + 1], c.g);
             buf[i + 2] = blend(buf[i + 2], c.r);
+            // (where what's behind shows, a letter is as solid as ever)
+            buf[i + 3] = blend(buf[i + 3], 255);
         }
     }
 }
@@ -449,8 +459,8 @@ mod tests {
             let (pw, ph) = (left * 2 + cw * 20, top * 2 + ch * 5);
             let mut buf = vec![0u8; (pw * ph * 4) as usize];
             let palette = Palette::load();
-            fill(&mut buf, palette.background);
-            renderer.draw(&mut buf, pw, ph, (0, 0), scale as f32, &term, &palette, true, &Marks::default());
+            fill(&mut buf, palette.background, 255);
+            renderer.draw(&mut buf, pw, ph, (0, 0), scale as f32, &term, &palette, true, true, &Marks::default());
 
             if let Some(dir) = std::env::var_os("BRACKHORN_TERMINAL_TEST_DUMP") {
                 let mut ppm = format!("P6\n{pw} {ph}\n255\n").into_bytes();
@@ -487,11 +497,29 @@ mod tests {
             let (left, top) = (crate::PAD_X * scale, crate::PAD_Y * scale);
             let (pw, ph) = (left * 2 + cw * 20, top * 2 + ch * 5);
             let mut buf = vec![0u8; (pw * ph * 4) as usize];
-            renderer.draw(&mut buf, pw, ph, (0, 0), scale as f32, &term, &Palette::load(), true, &Marks::default());
+            renderer.draw(&mut buf, pw, ph, (0, 0), scale as f32, &term, &Palette::load(), true, true, &Marks::default());
             for y in top + ch / 2 + cw..top + ch * 2 + ch / 2 - cw {
                 let lit = (left..left + cw).any(|x| buf[((y * pw + x) * 4) as usize] > 200);
                 assert!(lit, "a gap at {y} of {frame:?}");
             }
         }
+    }
+
+    /// See-through is only for the empty room: letters stay solid, and no color is brighter than its alpha allows.
+    #[test]
+    fn letters_stay_solid_on_a_see_through_page() {
+        let mut renderer = Renderer::new(crate::FONT_SIZE);
+        let mut term = Term::new(Config::default(), &GridSize { cols: 20, lines: 2 }, VoidListener);
+        let mut parser: Processor = Processor::new();
+        parser.advance(&mut term, "██ M".as_bytes());
+        let (pw, ph) = (crate::PAD_X * 2 + renderer.cell_w as u32 * 20, crate::PAD_Y * 2 + renderer.cell_h as u32 * 2);
+        let mut buf = vec![0u8; (pw * ph * 4) as usize];
+        let palette = Palette::look(2);
+        fill(&mut buf, palette.background, 128);
+        renderer.draw(&mut buf, pw, ph, (0, 0), 1.0, &term, &palette, true, false, &Marks::default());
+        assert_eq!(buf[3], 128);
+        let block = ((crate::PAD_Y + 5) * pw + crate::PAD_X + 5) as usize * 4;
+        assert_eq!(buf[block + 3], 255);
+        assert!(buf.chunks_exact(4).all(|p| p[..3].iter().all(|v| *v <= p[3])));
     }
 }

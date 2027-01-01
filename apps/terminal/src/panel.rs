@@ -1,4 +1,4 @@
-//! What's drawn over the text: the right-click menu and the find box.
+//! What's drawn over the text: the menus and the find box.
 
 use brackhorn_app::{Align, AppPalette, Canvas, Editor, Fonts, Weight, find::{self, FindHit}};
 use brackhorn_ui::Color;
@@ -6,7 +6,13 @@ use brackhorn_ui::Color;
 use crate::layout::Rect;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Do { Copy, Paste, SelectAll, Clear, OpenLink, NewTab, SplitRight, SplitDown, Find, Close }
+pub enum Do {
+    Copy, Paste, SelectAll, Clear, OpenLink, NewTab, SplitRight, SplitDown, Find, Close,
+    /// A new tab with the nth shell, or on the nth other PC.
+    Shell(usize), Pc(usize),
+    /// New tabs open the nth shell from now on.
+    Always(usize),
+}
 
 pub const ITEMS: [(Do, &str, &str); 10] = [
     (Do::Copy, "Copy", "Ctrl C"),
@@ -25,33 +31,41 @@ const EDGE: f32 = 6.0;
 /// Room around a panel for its shadow.
 pub const AROUND: f32 = 20.0;
 
+/// What's dim can't be done here and takes no click.
+#[derive(Debug, Clone)]
+pub struct Row { pub what: Do, pub text: String, pub note: String, pub can: bool }
+
+/// Who opened a menu: pressed again, it closes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum From { Text, Dots, Arrow, Setting }
+
 pub struct Menu {
     pub place: Rect,
     pub hover: Option<usize>,
-    /// What can't be done here is dim and takes no click.
-    pub can: [bool; ITEMS.len()],
+    pub rows: Vec<Row>,
     pub link: Option<String>,
+    pub from: From,
 }
 
 impl Menu {
-    /// At the pointer, moved so all of it is in the window.
-    pub fn at(x: f32, y: f32, room: (f32, f32), can: [bool; ITEMS.len()], link: Option<String>) -> Menu {
-        let (w, h) = (292.0, ROW * ITEMS.len() as f32 + EDGE * 2.0);
+    /// At that place, moved so all of it is in the window.
+    pub fn at(x: f32, y: f32, room: (f32, f32), rows: Vec<Row>, link: Option<String>, from: From) -> Menu {
+        let (w, h) = (if from == From::Setting { 200.0 } else { 292.0 }, ROW * rows.len() as f32 + EDGE * 2.0);
         let place = Rect { x: x.min(room.0 - w - 4.0).max(0.0), y: y.min(room.1 - h - 4.0).max(0.0), w, h };
-        Menu { place, hover: None, can, link }
+        Menu { place, hover: None, rows, link, from }
     }
 
     pub fn hit(&self, x: f32, y: f32) -> Option<usize> {
         let i = ((y - self.place.y - EDGE) / ROW).floor();
-        (self.place.contains(x, y) && i >= 0.0 && (i as usize) < ITEMS.len() && self.can[i as usize]).then_some(i as usize)
+        (self.place.contains(x, y) && i >= 0.0 && self.rows.get(i as usize).is_some_and(|r| r.can)).then_some(i as usize)
     }
 
     pub fn step(&mut self, by: isize) {
-        let n = ITEMS.len() as isize;
+        let n = self.rows.len() as isize;
         let mut i = self.hover.map_or(if by > 0 { -1 } else { n }, |h| h as isize);
         for _ in 0..n {
             i = (i + by).rem_euclid(n);
-            if self.can[i as usize] { self.hover = Some(i as usize); return; }
+            if self.rows[i as usize].can { self.hover = Some(i as usize); return; }
         }
     }
 
@@ -62,12 +76,14 @@ impl Menu {
         c.shadow(x, y, w, h, 10.0, 8.0, Color::rgba(0.0, 0.0, 0.0, 1.0));
         c.rounded_rect(x, y, w, h, 10.0, p.surface_container);
         c.rounded_rect_outline(x, y, w, h, 10.0, 1.0, p.outline_variant.with_alpha(0.6));
-        for (i, (_, text, keys)) in ITEMS.iter().enumerate() {
+        for (i, row) in self.rows.iter().enumerate() {
             let iy = y + EDGE + i as f32 * ROW;
             if self.hover == Some(i) { c.rounded_rect(x + EDGE, iy, w - EDGE * 2.0, ROW, 7.0, p.surface_container_highest); }
-            let dim = if self.can[i] { 1.0 } else { 0.4 };
-            c.text(f, text, x + 20.0, iy + ROW / 2.0, 14.0, Weight::Regular, Align::Start, p.on_surface.with_alpha(dim));
-            c.text(f, keys, x + w - 20.0, iy + ROW / 2.0, 13.0, Weight::Regular, Align::End, p.on_surface_variant.with_alpha(dim));
+            let dim = if row.can { 1.0 } else { 0.4 };
+            let note = Canvas::text_width(f, &row.note, 13.0, Weight::Regular);
+            let text = Canvas::ellipsize(f, &row.text, 14.0, Weight::Regular, w - 52.0 - note);
+            c.text(f, &text, x + 20.0, iy + ROW / 2.0, 14.0, Weight::Regular, Align::Start, p.on_surface.with_alpha(dim));
+            c.text(f, &row.note, x + w - 20.0, iy + ROW / 2.0, 13.0, Weight::Regular, Align::End, p.on_surface_variant.with_alpha(dim));
         }
         c
     }
@@ -105,6 +121,7 @@ pub fn lay(out: &mut [u8], pw: i32, ph: i32, c: &Canvas, x: i32, y: i32) {
             for (to, from) in [(0, 2), (1, 1), (2, 0)] {
                 out[d + to] = (src[s + from] as u32 + out[d + to] as u32 * (255 - a) / 255).min(255) as u8;
             }
+            out[d + 3] = (a + out[d + 3] as u32 * (255 - a) / 255).min(255) as u8;
         }
     }
 }
@@ -115,10 +132,8 @@ mod tests {
 
     #[test]
     fn the_menu_stays_in_the_window_and_skips_what_cant_be_done() {
-        let mut can = [true; ITEMS.len()];
-        can[0] = false;
-        can[4] = false;
-        let mut m = Menu::at(990.0, 690.0, (1000.0, 700.0), can, None);
+        let rows = ITEMS.iter().enumerate().map(|(i, (what, text, note))| Row { what: *what, text: (*text).into(), note: (*note).into(), can: i != 0 && i != 4 }).collect();
+        let mut m = Menu::at(990.0, 690.0, (1000.0, 700.0), rows, None, From::Text);
         assert!(m.place.x + m.place.w <= 1000.0 && m.place.y + m.place.h <= 700.0);
         assert_eq!(m.hit(m.place.x + 20.0, m.place.y + 10.0), None, "copy with nothing chosen");
         assert_eq!(m.hit(m.place.x + 20.0, m.place.y + EDGE + ROW + 5.0), Some(1));

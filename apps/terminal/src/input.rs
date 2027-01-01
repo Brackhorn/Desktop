@@ -1,14 +1,22 @@
 //! Keyboard input to terminal byte sequences.
 
 use alacritty_terminal::term::TermMode;
-use smithay_client_toolkit::seat::keyboard::{KeyEvent, Keysym, Modifiers};
+use smithay_client_toolkit::seat::keyboard::{Keysym, Modifiers};
 
 /// xterm modifier parameter: 1 + shift + 2·alt + 4·ctrl.
 fn mod_param(m: &Modifiers) -> u8 {
     1 + m.shift as u8 + 2 * m.alt as u8 + 4 * m.ctrl as u8
 }
 
-pub fn key_bytes(event: &KeyEvent, mods: &Modifiers, mode: TermMode) -> Option<Vec<u8>> {
+/// What Ctrl and a letter is: for a Ctrl that was pressed on the quick keys, which the keyboard knows nothing of.
+pub fn with_ctrl(text: &str) -> Option<u8> {
+    let mut all = text.chars();
+    let (c, None) = (all.next()?, all.next()) else { return None };
+    match c.to_ascii_uppercase() { ' ' | '2' => Some(0), '?' | '8' => Some(0x7f), '/' => Some(0x1f), c @ '@'..='_' => Some(c as u8 & 0x1f), _ => None }
+}
+
+/// What a key says to the program.
+pub fn bytes(key: Keysym, text: Option<&str>, mods: &Modifiers, mode: TermMode) -> Option<Vec<u8>> {
     let app_cursor = mode.contains(TermMode::APP_CURSOR);
     let modp = mod_param(mods);
     let csi = |final_byte: char| -> Vec<u8> {
@@ -34,7 +42,7 @@ pub fn key_bytes(event: &KeyEvent, mods: &Modifiers, mode: TermMode) -> Option<V
             format!("\x1bO{final_byte}").into_bytes()
         }
     };
-    let bytes = match event.keysym {
+    let bytes = match key {
         Keysym::Up => csi('A'),
         Keysym::Down => csi('B'),
         Keysym::Right => csi('C'),
@@ -73,7 +81,7 @@ pub fn key_bytes(event: &KeyEvent, mods: &Modifiers, mode: TermMode) -> Option<V
         Keysym::ISO_Left_Tab => b"\x1b[Z".to_vec(),
         Keysym::Escape => vec![0x1b],
         _ => {
-            let text = event.utf8.as_deref()?;
+            let text = text?;
             if text.is_empty() {
                 return None;
             }
@@ -86,4 +94,18 @@ pub fn key_bytes(event: &KeyEvent, mods: &Modifiers, mode: TermMode) -> Option<V
         }
     };
     Some(bytes)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_ctrl_from_the_quick_keys() {
+        assert_eq!([with_ctrl("c"), with_ctrl("C"), with_ctrl("["), with_ctrl(" ")], [Some(3), Some(3), Some(0x1b), Some(0)]);
+        assert_eq!([with_ctrl("cc"), with_ctrl(""), with_ctrl("é")], [None; 3]);
+        let ctrl = Modifiers { ctrl: true, ..Default::default() };
+        assert_eq!(bytes(Keysym::Left, None, &ctrl, TermMode::empty()).unwrap(), b"\x1b[1;5D");
+        assert_eq!(bytes(Keysym::Left, None, &Modifiers::default(), TermMode::APP_CURSOR).unwrap(), b"\x1bOD");
+    }
 }

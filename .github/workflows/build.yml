@@ -82,7 +82,7 @@ jobs:
           BRACKHORN_DEV_SPAWN=brackhorn-notepad dbus-run-session timeout 200 brackhorn --nested > shots/menus.txt 2>&1 & desk=$!; sleep 13
           python3 .github/menus-try.py $(ls rt/brackhorn-*.settings | head -1) shots > shots/menus-said.txt 2>&1; cat shots/menus-said.txt; pkill -x brackhorn; wait $desk
           grep -q '^ALL RIGHT' shots/menus-said.txt || { bad="$bad menus"; echo "::error title=The bar's menus::$(tail -14 shots/menus-said.txt | tr '\n' '|') $(tail -3 shots/menus.txt | tr '\n' ' ')"; }
-          SHELL=/bin/bash BRACKHORN_DEV_SPAWN=brackhorn-terminal dbus-run-session timeout 130 brackhorn --nested > shots/terminal.txt 2>&1 & desk=$!; sleep 13
+          SHELL=/bin/bash BRACKHORN_DEV_SPAWN=brackhorn-terminal dbus-run-session timeout 210 brackhorn --nested > shots/terminal.txt 2>&1 & desk=$!; sleep 13
           python3 .github/terminal-try.py $(ls rt/brackhorn-*.settings | head -1) shots > shots/terminal-said.txt 2>&1; cat shots/terminal-said.txt; pkill -x brackhorn; wait $desk
           grep -q '^ALL RIGHT' shots/terminal-said.txt || { bad="$bad terminal"; echo "::error title=Terminal::$(tail -12 shots/terminal-said.txt | tr '\n' '|') $(tail -3 shots/terminal.txt | tr '\n' ' ')"; }
           # Notepad. (what asks for the administrator's password is a stand-in)

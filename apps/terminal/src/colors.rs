@@ -30,7 +30,37 @@ const fn rgb(v: u32) -> Rgb {
     }
 }
 
+/// The looks to choose from. The first follows the desktop.
+pub const LOOKS: [&str; 4] = ["As the desktop", "Ember", "Night", "Daylight"];
+
+fn own(background: u32, foreground: u32, cursor: u32, ansi: [u32; 16]) -> Palette {
+    let (background, foreground, cursor) = (rgb(background), rgb(foreground), rgb(cursor));
+    Palette { background, foreground, cursor, selection: mix(background, cursor, 0.4), on_selection: foreground, ansi: ansi.map(rgb) }
+}
+
 impl Palette {
+    /// One of [`LOOKS`].
+    pub fn look(n: usize) -> Palette {
+        match n {
+            1 => own(0x0f0b09, 0xf4ece3, 0xff8a3d, [
+                0x2a201b, 0xff5d5d, 0x9bd36a, 0xffd166, 0x6cb6ff, 0xe58fd8, 0x5fd3c6, 0xe7dccf,
+                0x7a685a, 0xff8a7a, 0xb8e68c, 0xffe29a, 0x9ccfff, 0xf2b3e8, 0x8be8dd, 0xfffaf3,
+            ]),
+            2 => own(0x0c1016, 0xe9eef4, 0x3fd0b8, [
+                0x1d2531, 0xff6b6b, 0x8bd17c, 0xffb547, 0x63a7ff, 0xd08cf0, 0x3fd0b8, 0xd3dae3,
+                0x5d6978, 0xff8f8f, 0xa9e69c, 0xffd08a, 0x93c3ff, 0xe3b2f7, 0x7fe6d4, 0xffffff,
+            ]),
+            3 => own(0xf7f1ea, 0x2a1d15, 0xd9601a, [
+                0x2a1d15, 0xc4382c, 0x3b8a2e, 0xa86b00, 0x2463b5, 0xa2449a, 0x13867c, 0xd9cfc4,
+                0x7a6a5d, 0xe0503f, 0x4fa53f, 0xc58300, 0x3a7bd5, 0xbf5cb6, 0x1fa596, 0xffffff,
+            ]),
+            _ => Palette::load(),
+        }
+    }
+
+    /// The five colors shown on its card.
+    pub fn five(&self, n: usize) -> [Rgb; 5] { [if n == 0 { self.cursor } else { self.ansi[1] }, self.ansi[2], self.ansi[4], self.ansi[3], self.ansi[5]] }
+
     /// Reads `~/.local/state/brackhorn/colors.json`, falling back to built-in colours.
     pub fn load() -> Palette {
         let mut p = Palette {
@@ -111,5 +141,22 @@ pub fn mix(a: Rgb, b: Rgb, t: f32) -> Rgb {
         r: m(a.r, b.r),
         g: m(a.g, b.g),
         b: m(a.b, b.b),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn each_look_can_be_read() {
+        let light = |c: Rgb| { let f = |v: u8| { let v = v as f32 / 255.0; if v <= 0.04 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) } }; 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b) };
+        let apart = |a: Rgb, b: Rgb| { let (a, b) = (light(a), light(b)); (a.max(b) + 0.05) / (a.min(b) + 0.05) };
+        for n in 0..LOOKS.len() {
+            let p = Palette::look(n);
+            assert!(apart(p.foreground, p.background) > 7.0, "{}", LOOKS[n]);
+            assert!(apart(p.on_selection, p.selection) > 3.0, "{}: what's chosen", LOOKS[n]);
+            for i in 1..7 { assert!(apart(p.ansi[i], p.background) > 3.0, "{} color {i}", LOOKS[n]); }
+        }
     }
 }

@@ -681,7 +681,7 @@ impl<A: App> Host<A> {
             // (the tabs are above the window and don't count as part of its size)
             self.window.xdg_surface().set_window_geometry(0, 0, self.width as i32, self.height as i32);
             let shown = match (&names, self.app.title_field()) {
-                (Some((names, on)), _) => Some(tabs::Shown::Tabs(tabs::Tabs { names, on: *on, hover: self.tab_hover, icon: self.app.tab_icon() })),
+                (Some((names, on)), _) => Some(tabs::Shown::Tabs(tabs::Tabs { names, on: *on, hover: self.tab_hover, icon: self.app.tab_icon(), arrow: None, tools: &[] })),
                 (None, Some((text, hint, writing))) => Some(tabs::Shown::Field(tabs::Field { text, hint, writing }, self.tab_hover.is_some())),
                 _ => None,
             };

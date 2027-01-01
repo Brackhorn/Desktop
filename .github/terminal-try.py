@@ -43,5 +43,28 @@ ask(keys='ctrl+shift+t'); time.sleep(1); say('cd /var/log && clear && ls'); time
 check('a second tab', there()[0].get('title', '').startswith('log'))
 ask(keys='ctrl+Tab'); time.sleep(0.6); check('back at the first', there()[0].get('title', '').startswith('games'))
 ask(keys='ctrl+Tab'); say('exit'); time.sleep(1); check('leaving the shell closes only its tab', len(there()) == 1 and there()[0].get('title', '').startswith('games'))
-say('exit'); time.sleep(0.8); say('exit'); time.sleep(1.5); check('and the last one closes the window', not there())
+# The settings beside the text, the quick keys, the shells and a file let go on it (board 77).
+import glob
+def kept():
+    for f in glob.glob(home + '/.local/state/brackhorn/terminal.json') + glob.glob(os.environ.get('XDG_STATE_HOME', '/none') + '/brackhorn/terminal.json'):
+        try: return json.load(open(f))
+        except (OSError, ValueError): pass
+    return {}
+say('exit'); time.sleep(0.8)
+say('clear; cat notes.txt'); right = w - 138 - 24 + 12
+def tool(n): click(right - (5 - n) * 36 + 16, -19)
+tool(4); time.sleep(0.6); see('settings'); say('stty size > ~/beside'); beside = read('beside').split()
+check('the settings are beside the text: %s, was %s' % (beside, big), len(beside) == 2 and int(beside[1]) < int(big[1]) or w < 760)
+px = w - 440
+click(px + 24 + 196 + 8 + 60, 83 + 30); see('look-ember'); check('another look is kept: %s' % kept(), kept().get('colors') == 1)
+click(px + 440 - 24 - 20, 226 + 64 * 1.5); click(px + 440 - 24 - 20, 226 + 64 * 1.5); see('see-through'); check('see-through is kept', kept().get('see_through') == 10)
+ask(keys='ctrl+plus'); check('bigger text is kept', kept().get('size') == 16); ask(keys='ctrl+0'); check('and as it was', kept().get('size') == 15)
+click(px + 24 + 90, 83 + 30)
+tool(4); tool(2); time.sleep(0.6); see('quick-keys'); check('the quick keys are kept', kept().get('quick_keys') is True)
+say('sleep 60'); click(14 + 54 + 8 + 56 + 8 + 25, h - 30); see('held'); ask(type='c'); say('echo quick > ~/quick'); check('Ctrl from the quick keys and a c stop a program', read('quick') == 'quick')
+tool(3); see('dots'); ask(keys='Escape')
+click(230 + 36 + 12 + 12, -19); time.sleep(0.5); see('shells'); ask(keys='Down'); ask(keys='Return'); time.sleep(1); say('echo $0 > ~/shell'); check('the arrow opens a shell in a new tab: ' + read('shell'), 'sh' in read('shell')); say('exit'); time.sleep(0.6)
+ask(keys='ctrl+comma'); time.sleep(0.4); ask(keys='Down'); ask(keys='Return'); see('settings-keys'); check('the keyboard goes through the settings', kept().get('colors') == 1); ask(keys='Up'); ask(keys='Return'); ask(keys='Escape')
+subprocess.run(['rm', '-f', home + '/ran']); say("brackhorn-terminal -e sh -c 'echo ran > ~/ran' ; clear"); time.sleep(2); check('a program is opened in it with -e', read('ran') == 'ran')
+say('exit'); time.sleep(1.5); check('and the last one closes the window', not there())
 print('ALL RIGHT' if not wrong else 'WRONG: ' + ', '.join(wrong), flush=True)

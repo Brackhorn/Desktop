@@ -1132,7 +1132,7 @@ impl App {
         self.window.sized(self.width, self.height);
         let names = self.tab_names();
         if let Some(strip) = self.strip.as_mut() {
-            let tabs = Shown::Tabs(Tabs { names: &names, on: self.tab, hover: self.tab_hover, icon: Some(|c, x, y, size, _| ui::small_folder(c, x, y, size)) });
+            let tabs = Shown::Tabs(Tabs { names: &names, on: self.tab, hover: self.tab_hover, icon: Some(|c, x, y, size, _| ui::small_folder(c, x, y, size)), arrow: None, tools: &[] });
             strip.draw(&tabs, &self.fonts, &self.palette, self.width as f32, self.scale.factor(), self.use_abgr, &self.compositor);
         }
         let surface = self.window.wl_surface();

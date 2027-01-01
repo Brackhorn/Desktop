@@ -8,7 +8,7 @@ use alacritty_terminal::{
     sync::FairMutex,
     term::{Config, Term},
     tty,
-    vte::ansi::{CursorShape, CursorStyle},
+    vte::ansi::CursorStyle,
 };
 use smithay_client_toolkit::reexports::calloop::channel;
 
@@ -29,27 +29,40 @@ pub struct Part {
     pty: EventLoopSender,
     shell: u32,
     size: GridSize,
+    /// It was opened for this PC, so that's its name.
+    called: Option<String>,
 }
+
+/// What a part begins with.
+#[derive(Default)]
+pub struct Begin {
+    pub folder: Option<PathBuf>,
+    /// A program and its words; the person's own shell without.
+    pub run: Option<Vec<String>>,
+    pub called: Option<String>,
+}
+
+fn config(cursor: CursorStyle) -> Config { Config { default_cursor_style: cursor, ..Config::default() } }
 
 fn window_size(size: GridSize, cell: (f32, f32)) -> WindowSize {
     WindowSize { num_lines: size.lines as u16, num_cols: size.cols as u16, cell_width: cell.0 as u16, cell_height: cell.1 as u16 }
 }
 
 impl Part {
-    pub fn start(id: u64, tx: channel::Sender<(u64, TermEvent)>, folder: Option<PathBuf>, size: GridSize, cell: (f32, f32)) -> std::io::Result<Part> {
+    pub fn start(id: u64, tx: channel::Sender<(u64, TermEvent)>, begin: Begin, cursor: CursorStyle, size: GridSize, cell: (f32, f32)) -> std::io::Result<Part> {
         let proxy = Proxy(id, tx);
-        let config = Config { default_cursor_style: CursorStyle { shape: CursorShape::Beam, blinking: false }, ..Config::default() };
-        let term = Arc::new(FairMutex::new(Term::new(config, &size, proxy.clone())));
+        let term = Arc::new(FairMutex::new(Term::new(config(cursor), &size, proxy.clone())));
         let mut env = HashMap::new();
         for (k, v) in [("TERM", "xterm-256color"), ("COLORTERM", "truecolor"), ("TERM_PROGRAM", "brackhorn-terminal")] { env.insert(k.to_string(), v.to_string()); }
-        let working_directory = folder.filter(|f| f.is_dir()).or_else(|| std::env::var_os("HOME").map(Into::into));
-        let options = tty::Options { shell: None, working_directory, drain_on_exit: false, env };
+        let working_directory = begin.folder.filter(|f| f.is_dir()).or_else(|| std::env::var_os("HOME").map(Into::into));
+        let shell = begin.run.and_then(|mut words| (!words.is_empty()).then(|| tty::Shell::new(words.remove(0), words)));
+        let options = tty::Options { shell, working_directory, drain_on_exit: false, env };
         let pty = tty::new(&options, window_size(size, cell), 0)?;
         let shell = pty.child().id();
         let pty_loop = PtyLoop::new(term.clone(), proxy, pty, false, false)?;
         let pty = pty_loop.channel();
         pty_loop.spawn();
-        Ok(Part { term, pty, shell, size })
+        Ok(Part { term, pty, shell, size, called: begin.called })
     }
 
     pub fn write(&self, bytes: Vec<u8>) {
@@ -63,11 +76,14 @@ impl Part {
         let _ = self.pty.send(Msg::Resize(window_size(size, cell)));
     }
 
+    pub fn set_cursor(&self, cursor: CursorStyle) { self.term.lock().set_options(config(cursor)); }
+
     /// The folder it's in now.
     pub fn folder(&self) -> Option<PathBuf> { std::fs::read_link(format!("/proc/{}/cwd", self.shell)).ok() }
 
     /// What to call it: the PC it's signed in to over ssh, or the folder it's in.
     pub fn name(&self) -> String {
+        if let Some(called) = &self.called { return called.clone(); }
         let running = std::fs::read_to_string(format!("/proc/{}/stat", self.shell)).ok().and_then(|s| in_front(&s));
         let other = running.filter(|p| *p != self.shell).and_then(|p| std::fs::read(format!("/proc/{p}/cmdline")).ok()).and_then(|c| ssh_to(&c));
         other.unwrap_or_else(|| folder_name(self.folder(), std::env::var_os("HOME").map(PathBuf::from)))
