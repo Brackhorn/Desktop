@@ -694,11 +694,8 @@ impl Brackhorn {
                 self.toggle_power_menu();
             }
             Action::Settings => {
-                if self.ui.settings.is_some() {
-                    self.ui.close_settings();
-                } else {
-                    self.ui.open_settings(crate::ui::settings::Page::Display);
-                }
+                self.ui.close_all();
+                self.open_settings_app();
             }
         }
         self.queue_redraw_all();
@@ -808,6 +805,12 @@ impl Brackhorn {
         crate::session::spawn(&path);
     }
 
+    /// Settings, the app with everything in it: from the start menu, its shortcut and wherever else it's asked for. (The start menu went on opening the few
+    /// pages drawn by the desktop itself after the app had come.)
+    fn open_settings_app(&mut self) {
+        self.open_single_instance("brackhorn-settings");
+    }
+
     /// Steam leaves a minimized window as it is when asked to show it.
     fn unminimize_steam(&mut self) {
         let minimized: Vec<_> = self.minimized.iter().map(|(_, window)| window.clone())
@@ -830,7 +833,7 @@ impl Brackhorn {
         }
         match app.exec.as_str() {
             "brackhorn:brackhorn-settings" => {
-                self.ui.open_settings(crate::ui::settings::Page::Display);
+                self.open_settings_app();
                 return;
             }
             "brackhorn:brackhorn-terminal" => {
@@ -1567,7 +1570,8 @@ impl Brackhorn {
                 }
             }
             Hit::Rail(RailItem::Settings) => {
-                self.ui.open_settings(crate::ui::settings::Page::Display);
+                self.ui.close_all();
+                self.open_settings_app();
             }
             Hit::Rail(RailItem::Files) => {
                 self.ui.close_all();

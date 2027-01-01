@@ -75,3 +75,11 @@ got = subprocess.run(['timeout', '5', 'wl-paste', '-n'], env=env, capture_output
 print('said out loud: %r' % got, open(sys.argv[2] + '/talk-sound.txt').read() if os.path.exists(sys.argv[2] + '/talk-sound.txt') else 'no sound came', flush=True)
 print('typed by talking:', 'Meet me at the truck stop at noon.' in got and 'BLANK' not in got, flush=True)
 click(500, 200); ask(keys='super+equal'); see('magnifier'); ask(keys='super+equal'); ask(keys='super+minus')
+
+# Settings is the app, from its shortcut and from the start menu, and only one of it.
+def settings(): return len(subprocess.run(['pgrep', '-x', 'brackhorn-setti'], capture_output=True, text=True).stdout.split())
+ask(keys='super+i'); time.sleep(3); first = settings(); see('settings-by-keys')
+ask(keys='alt+F4'); time.sleep(1.5); gone = settings()
+ask(keys='Super_L'); time.sleep(1); ask(type='settings'); time.sleep(1); see('settings-found'); ask(keys='Enter'); time.sleep(3); again = settings(); see('settings-by-menu')
+ask(keys='super+i'); time.sleep(1.5)
+print('Settings is the app:', (first, gone, again, settings()) == (1, 0, 1, 1), first, gone, again, settings(), flush=True)
