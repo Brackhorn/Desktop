@@ -1813,6 +1813,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "brackhorn-server-screen"
+version = "0.1.0"
+dependencies = [
+ "brackhorn-app",
+ "chrono",
+ "image",
+ "serde_json",
+ "tiny-skia",
+]
+
+[[package]]
 name = "brackhorn-terminal"
 version = "0.1.0"
 dependencies = [

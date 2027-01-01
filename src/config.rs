@@ -331,11 +331,25 @@ pub struct Comfort {
     pub power_button: PowerButton,
     /// The log says more until this moment (seconds since 1970); 0 is not at all.
     pub log_more_until: u64,
+    /// When the home server's screen comes up.
+    pub server_screen: ServerScreen,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum ServerScreen {
+    /// When it's opened.
+    #[default]
+    Ask,
+    /// Also when nobody touched anything for a while; it goes when somebody does.
+    Away,
+    /// When the desktop starts, and again when nobody's here.
+    Always,
 }
 
 impl Default for Comfort {
     fn default() -> Self {
-        Self { night_light: false, quiet: false, screen_off_minutes: 15, sleep_minutes: 0, lock_after_sleep: true, lock_when_away: false, power_button: PowerButton::Sleep, log_more_until: 0 }
+        Self { night_light: false, quiet: false, screen_off_minutes: 15, sleep_minutes: 0, lock_after_sleep: true, lock_when_away: false, power_button: PowerButton::Sleep, log_more_until: 0, server_screen: ServerScreen::Ask }
     }
 }
 

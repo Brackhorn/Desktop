@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Server screen
+Comment=What the home server on this PC is doing
+Exec=brackhorn-server-screen
+Icon=server
+Terminal=false
+# (Settings, Home server opens it)
+NoDisplay=true
+Categories=System;

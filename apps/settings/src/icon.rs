@@ -18,6 +18,7 @@ pub fn words(name: &str) -> &'static str {
         "mouse" => "M10 12a6 6 0 0 1 12 0v8a6 6 0 0 1-12 0zM16 10v4",
         "brush" => "M25 6L14 17M14 17c-4-1-6 2-6 5 0 2-2 3-3 3 5 3 12 1 12-5z",
         "apps" => "M6 6h8v8H6zM18 6h8v8h-8zM6 18h8v8H6zM18 18h8v8h-8z",
+        "down" => "M16 6v14M10 15l6 6 6-6M7 26h18",
         "user" => "o16 11 5M6 27c0-12 20-12 20 0",
         "time" => "o16 16 10M16 10v6l4 3",
         "access" => "o16 7 2.5M6 12l7 1.5h6L26 12M13 13.5V19l-3 8M19 13.5V19l3 8M13 19h6",

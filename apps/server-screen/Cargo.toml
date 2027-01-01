@@ -1,0 +1,13 @@
+[package]
+name = "brackhorn-server-screen"
+version = "0.1.0"
+edition = "2024"
+description = "What the home server on this PC is doing, across the whole screen"
+license = "GPL-3.0-or-later"
+
+[dependencies]
+brackhorn-app = { path = "../../crates/brackhorn-app" }
+chrono = "0.4"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp"] }
+serde_json = "1"
+tiny-skia = "0.12"

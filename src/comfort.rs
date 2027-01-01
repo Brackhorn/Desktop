@@ -9,7 +9,7 @@ use smithay::{
 };
 use tracing::info;
 
-use crate::state::{Brackhorn, ostate};
+use crate::{config::ServerScreen, state::{Brackhorn, ostate}};
 
 /// What the log says: always, and for a day when somebody is looking for a problem. Neither says what's typed.
 pub const LOG_LITTLE: &str = "info,smithay=warn";
@@ -30,10 +30,12 @@ pub struct Comfort {
     /// When it last came back from sleep that nobody asked for.
     pub woke: Instant,
     pub off: bool,
+    /// The home server's screen was put up since somebody was here: once is enough.
+    pub served: bool,
 }
 
 impl Default for Comfort {
-    fn default() -> Self { Comfort { used: Instant::now(), woke: Instant::now(), off: false } }
+    fn default() -> Self { Comfort { used: Instant::now(), woke: Instant::now(), off: false, served: false } }
 }
 
 pub fn install(state: &mut Brackhorn) {
@@ -45,6 +47,18 @@ pub fn install(state: &mut Brackhorn) {
         TimeoutAction::ToDuration(Duration::from_secs(60))
     });
     let _ = state.loop_handle.insert_source(Timer::immediate(), |_, _, state| TimeoutAction::ToDuration(state.tend_screens_off()));
+    let _ = state.loop_handle.insert_source(Timer::from_duration(Duration::from_secs(8)), |_, _, state| {
+        if state.config.comfort.server_screen == ServerScreen::Always && crate::session::is_session() && !crate::session::is_greeter() { crate::session::spawn("brackhorn-server-screen --by-itself"); }
+        TimeoutAction::Drop
+    });
+}
+
+/// The home server's own screen.
+const SERVER_SCREEN: &str = "brackhorn-server-screen";
+
+/// How long nobody has to be here before it comes up: 5 minutes, and always before the screens go off (0 is never).
+fn served_after(screen_off: u32) -> Duration {
+    Duration::from_secs(if screen_off == 0 { 300 } else { (screen_off as u64 * 30).min(300) })
 }
 
 /// Where this PC's time zone is (latitude, longitude), from the time zone list every system has.
@@ -153,11 +167,31 @@ impl Brackhorn {
     /// Why the screens stay on although nobody touches anything.
     fn kept_on(&mut self) -> bool {
         self.idle_inhibitors.retain(|s| s.is_alive());
-        !self.idle_inhibitors.is_empty() || self.recording.running() || self.capture.watched() || self.outputs.clone().iter().any(|o| self.fullscreen_window(o).is_some())
+        !self.idle_inhibitors.is_empty() || self.recording.running() || self.capture.watched() || self.outputs.clone().iter().any(|o| self.fullscreen_window(o)
+            // (the home server's screen is there because nobody's here: the screens, the lock and sleep keep to their own times)
+            .is_some_and(|w| crate::handlers::xdg::window_app_id(&w) != SERVER_SCREEN))
+    }
+
+    /// Puts the home server's screen up when nobody's here, if that's chosen. It looks itself whether the home server is on.
+    fn tend_server_screen(&mut self) {
+        let choice = self.config.comfort.server_screen;
+        if choice == ServerScreen::Ask || self.comfort.served || self.comfort.off || self.locked || !crate::session::is_session() || crate::session::is_greeter() { return; }
+        if self.comfort.used.elapsed() < served_after(self.config.comfort.screen_off_minutes) || self.kept_on() { return; }
+        self.comfort.served = true;
+        let there = self.space().elements().any(|w| crate::handlers::xdg::window_app_id(w) == SERVER_SCREEN);
+        if there { return; }
+        info!("nobody here: the home server's screen");
+        crate::session::spawn(if choice == ServerScreen::Away { "brackhorn-server-screen --away" } else { "brackhorn-server-screen --by-itself" });
     }
 
     /// Turns the screens off when it's time. How long until it's worth looking again.
     fn tend_screens_off(&mut self) -> Duration {
+        self.tend_server_screen();
+        let next = self.screens_off_when_due();
+        if self.config.comfort.server_screen == ServerScreen::Ask { next } else { next.min(Duration::from_secs(15)) }
+    }
+
+    fn screens_off_when_due(&mut self) -> Duration {
         let after = Duration::from_secs(self.config.comfort.screen_off_minutes as u64 * 60);
         let sleepy = self.tend_sleep();
         if after.is_zero() || self.comfort.off { return sleepy; }
@@ -190,6 +224,7 @@ impl Brackhorn {
     /// Somebody touched something.
     pub fn somebody_here(&mut self) {
         self.comfort.used = Instant::now();
+        self.comfort.served = false;
         if std::mem::take(&mut self.comfort.off) {
             info!("the screens are on again");
             self.backend.screens_on();
@@ -220,6 +255,13 @@ mod tests {
     use super::*;
 
     const TABLE: &str = "# a comment\nUS\t+415100-0873900\tAmerica/Chicago\tCentral (most areas)\nNO,SJ\t+5955+01045\tEurope/Oslo\nXX\t+7000+02500\tFar/North\n";
+
+    #[test]
+    fn the_home_servers_screen_comes_before_the_screens_go_off() {
+        assert_eq!(served_after(0), Duration::from_secs(300));
+        assert_eq!(served_after(15), Duration::from_secs(300));
+        for minutes in 1..30 { assert!(served_after(minutes) < Duration::from_secs(minutes as u64 * 60)); }
+    }
 
     #[test]
     fn the_log_says_more_for_a_day_and_not_longer() {
