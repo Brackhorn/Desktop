@@ -211,7 +211,7 @@ pub fn draw_quick(w: f32, held: (bool, bool), hover: Option<usize>, f: &Fonts, p
             Quick::Key(Keysym::Right) => c.symbol(Symbol::ArrowRight, x, y, 15.0, ink),
             Quick::Key(Keysym::Up) => c.symbol(Symbol::ArrowUp, x, y, 15.0, ink),
             Quick::Key(Keysym::Down) => c.symbol(Symbol::ArrowDown, x, y, 15.0, ink),
-            _ => c.text(f, name, x, y, 15.0, Weight::Medium, Align::Center, ink),
+            _ => { c.text(f, name, x, y, 15.0, Weight::Medium, Align::Center, ink); }
         }
     }
     c
