@@ -316,7 +316,7 @@ pub fn run(config: Config) -> Result<(), Box<dyn std::error::Error>> {
             u.devices.retain(|d| d != device);
         }
         if let InputEvent::PointerMotion { event } = &event {
-            crate::hitch::waited(Duration::from(state.clock.now()).saturating_sub(Duration::from_micros(smithay::backend::input::Event::time(event))));
+            crate::hitch::waited(Duration::from(state.clock.now()).saturating_sub(Duration::from_micros(smithay::backend::input::Event::time(event).micros())));
         }
         crate::hitch::piece("a key or the mouse", || state.process_input_event(event));
     })?;
