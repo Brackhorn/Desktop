@@ -88,16 +88,28 @@ fn opened_with(old: &str, id: &str, now: u64) -> String {
     serde_json::to_string(&all).unwrap_or_default()
 }
 
-/// Runs `cmd` through the shell, detached into its own process group.
+/// Starts it in a session of its own, away from the terminal the desktop was signed in on. Left on it, an app that asks an interactive shell
+/// for its settings (Claude, VS Code and other Electron apps do) is stopped by the system together with that shell: no window, and the
+/// next click waits 20 seconds for the one that stands still.
+pub fn on_its_own(command: &mut Command) -> &mut Command {
+    // Safety: setsid is the only thing called between the fork and the new program, and it may be.
+    unsafe {
+        command.pre_exec(|| {
+            libc::setsid();
+            Ok(())
+        })
+    }
+}
+
+/// Runs `cmd` through the shell, detached into its own session.
 pub fn spawn(cmd: &str) {
     let cmd = cmd.to_string();
     let mut command = Command::new("/bin/sh");
     command
         .arg("-c")
         .arg(&cmd)
-        .stdin(Stdio::null())
-        .process_group(0);
-    match command.spawn() {
+        .stdin(Stdio::null());
+    match on_its_own(&mut command).spawn() {
         Ok(mut child) => {
             // Reap it so it doesn't linger as a zombie.
             std::thread::spawn(move || {
@@ -114,7 +126,7 @@ pub fn keep_running(cmd: &'static str) {
         let mut quick = 0;
         while quick < 4 {
             let began = std::time::Instant::now();
-            match Command::new("/bin/sh").arg("-c").arg(format!("exec {cmd}")).stdin(Stdio::null()).process_group(0).status() {
+            match on_its_own(Command::new("/bin/sh").arg("-c").arg(format!("exec {cmd}")).stdin(Stdio::null())).status() {
                 Ok(s) if s.success() => return,
                 Ok(s) => warn!(cmd, "ended: {s}"),
                 Err(err) => warn!(cmd, "didn't start: {err}"),
@@ -193,8 +205,7 @@ fn start_portal() {
         // setpriv ties that direct frontend to Brackhorn's lifetime without
         // starting/stopping a shared graphical target or replacing a daemon.
         let helper = portal_helper_path(std::env::current_exe().ok());
-        match Command::new("setpriv").args(["--pdeathsig", "TERM"]).arg(helper).arg("--start-frontend")
-            .stdin(Stdio::null()).process_group(0).spawn()
+        match on_its_own(Command::new("setpriv").args(["--pdeathsig", "TERM"]).arg(helper).arg("--start-frontend").stdin(Stdio::null())).spawn()
         {
             Ok(mut child) => { let _ = child.wait(); }
             Err(error) => warn!(%error, "could not start desktop portal frontend helper"),
@@ -256,6 +267,22 @@ pub fn run_autostart(commands: &[String]) {
 #[cfg(test)]
 mod opened_tests {
     use super::*;
+
+    #[test]
+    fn an_app_is_away_from_the_terminal_the_desktop_is_on() {
+        let out = std::env::temp_dir().join(format!("brackhorn-own-session-{}", std::process::id()));
+        let _ = std::fs::remove_file(&out);
+        // (its number, its session's number, and the terminal it's on: the 1st, 6th and 7th of stat)
+        spawn(&format!("cut -d' ' -f1,6,7 /proc/$$/stat > '{0}.new'; mv '{0}.new' '{0}'", out.display()));
+        let said = (0..100).find_map(|_| {
+            std::thread::sleep(std::time::Duration::from_millis(50));
+            std::fs::read_to_string(&out).ok()
+        }).expect("it ran");
+        let _ = std::fs::remove_file(&out);
+        let said: Vec<&str> = said.split_whitespace().collect();
+        assert_eq!(said[0], said[1], "a session of its own");
+        assert_eq!(said[2], "0", "no terminal");
+    }
 
     #[test]
     fn an_app_opened_again_has_the_newer_time() {
