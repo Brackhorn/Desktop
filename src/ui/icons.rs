@@ -236,21 +236,27 @@ impl IconLoader {
     pub fn seen(&self, name: &str, px: u32) -> Option<Pixmap> { self.cache.get(&(name.to_string(), px)).cloned().flatten() }
 }
 
+/// A picture made of lines and shapes, as big as it fits in the middle.
+fn draw_svg(data: &[u8], px: u32) -> Option<Pixmap> {
+    let mut out = Pixmap::new(px, px)?;
+    let tree = usvg::Tree::from_data(data, &usvg::Options::default()).ok()?;
+    let size = tree.size();
+    let s = px as f32 / size.width().max(size.height());
+    let dx = (px as f32 - size.width() * s) / 2.0;
+    let dy = (px as f32 - size.height() * s) / 2.0;
+    resvg::render(
+        &tree,
+        resvg::tiny_skia::Transform::from_row(s, 0.0, 0.0, s, dx, dy),
+        &mut out.as_mut(),
+    );
+    Some(out)
+}
+
 pub(crate) fn rasterize(path: &Path, px: u32) -> Option<Pixmap> {
     let data = std::fs::read(path).ok()?;
+    if path.extension().and_then(|e| e.to_str()) == Some("svg") { return draw_svg(&data, px); }
     let mut out = Pixmap::new(px, px)?;
-    if path.extension().and_then(|e| e.to_str()) == Some("svg") {
-        let tree = usvg::Tree::from_data(&data, &usvg::Options::default()).ok()?;
-        let size = tree.size();
-        let s = px as f32 / size.width().max(size.height());
-        let dx = (px as f32 - size.width() * s) / 2.0;
-        let dy = (px as f32 - size.height() * s) / 2.0;
-        resvg::render(
-            &tree,
-            resvg::tiny_skia::Transform::from_row(s, 0.0, 0.0, s, dx, dy),
-            &mut out.as_mut(),
-        );
-    } else {
+    {
         let src = if path.extension().and_then(|e| e.to_str()) == Some("png") {
             Pixmap::decode_png(&data).ok()?
         } else {
@@ -334,220 +340,135 @@ fn area_resize(src: &Pixmap, w: u32, h: u32) -> Option<Pixmap> {
     Some(out)
 }
 
-/// Icons for Brackhorn's own apps, drawn rather than loaded from a theme.
+/// A picture for every app of ours, Lumen's own and the others, by what the app is called in its id.
+const OURS: [(&str, &str); 81] = [
+    ("3d", include_str!("../../assets/icons/3d.svg")),
+    ("accessibility", include_str!("../../assets/icons/accessibility.svg")),
+    ("ai", include_str!("../../assets/icons/ai.svg")),
+    ("ai-command-center", include_str!("../../assets/icons/ai-command-center.svg")),
+    ("archives", include_str!("../../assets/icons/archives.svg")),
+    ("beat-maker", include_str!("../../assets/icons/beat-maker.svg")),
+    ("benchmark", include_str!("../../assets/icons/benchmark.svg")),
+    ("bluetooth", include_str!("../../assets/icons/bluetooth.svg")),
+    ("bottles", include_str!("../../assets/icons/bottles.svg")),
+    ("browser", include_str!("../../assets/icons/browser.svg")),
+    ("cadence", include_str!("../../assets/icons/cadence.svg")),
+    ("calculator", include_str!("../../assets/icons/calculator.svg")),
+    ("calendar", include_str!("../../assets/icons/calendar.svg")),
+    ("camera", include_str!("../../assets/icons/camera.svg")),
+    ("cleanup", include_str!("../../assets/icons/cleanup.svg")),
+    ("clock", include_str!("../../assets/icons/clock.svg")),
+    ("cloud", include_str!("../../assets/icons/cloud.svg")),
+    ("connect", include_str!("../../assets/icons/connect.svg")),
+    ("contacts", include_str!("../../assets/icons/contacts.svg")),
+    ("controller-lab", include_str!("../../assets/icons/controller-lab.svg")),
+    ("cooler-screen", include_str!("../../assets/icons/cooler-screen.svg")),
+    ("disk-usage", include_str!("../../assets/icons/disk-usage.svg")),
+    ("disks", include_str!("../../assets/icons/disks.svg")),
+    ("documents", include_str!("../../assets/icons/documents.svg")),
+    ("emoji", include_str!("../../assets/icons/emoji.svg")),
+    ("family", include_str!("../../assets/icons/family.svg")),
+    ("files", include_str!("../../assets/icons/files.svg")),
+    ("fonts", include_str!("../../assets/icons/fonts.svg")),
+    ("forge", include_str!("../../assets/icons/forge.svg")),
+    ("g15", include_str!("../../assets/icons/g15.svg")),
+    ("game-fixer", include_str!("../../assets/icons/game-fixer.svg")),
+    ("gamestore", include_str!("../../assets/icons/gamestore.svg")),
+    ("helper", include_str!("../../assets/icons/helper.svg")),
+    ("home", include_str!("../../assets/icons/home.svg")),
+    ("imagine", include_str!("../../assets/icons/imagine.svg")),
+    ("lights", include_str!("../../assets/icons/lights.svg")),
+    ("listen", include_str!("../../assets/icons/listen.svg")),
+    ("logs", include_str!("../../assets/icons/logs.svg")),
+    ("maps", include_str!("../../assets/icons/maps.svg")),
+    ("memory", include_str!("../../assets/icons/memory.svg")),
+    ("mods", include_str!("../../assets/icons/mods.svg")),
+    ("monitor", include_str!("../../assets/icons/monitor.svg")),
+    ("mouse", include_str!("../../assets/icons/mouse.svg")),
+    ("music", include_str!("../../assets/icons/music.svg")),
+    ("nearby", include_str!("../../assets/icons/nearby.svg")),
+    ("network", include_str!("../../assets/icons/network.svg")),
+    ("notepad", include_str!("../../assets/icons/notepad.svg")),
+    ("notes", include_str!("../../assets/icons/notes.svg")),
+    ("overlay", include_str!("../../assets/icons/overlay.svg")),
+    ("paint", include_str!("../../assets/icons/paint.svg")),
+    ("passwords", include_str!("../../assets/icons/passwords.svg")),
+    ("pc-remote-play", include_str!("../../assets/icons/pc-remote-play.svg")),
+    ("printers", include_str!("../../assets/icons/printers.svg")),
+    ("proton-manager", include_str!("../../assets/icons/proton-manager.svg")),
+    ("reader", include_str!("../../assets/icons/reader.svg")),
+    ("recorder", include_str!("../../assets/icons/recorder.svg")),
+    ("reliability", include_str!("../../assets/icons/reliability.svg")),
+    ("remap", include_str!("../../assets/icons/remap.svg")),
+    ("restore", include_str!("../../assets/icons/restore.svg")),
+    ("retro", include_str!("../../assets/icons/retro.svg")),
+    ("retro-to-steam", include_str!("../../assets/icons/retro-to-steam.svg")),
+    ("saves", include_str!("../../assets/icons/saves.svg")),
+    ("screenshot", include_str!("../../assets/icons/screenshot.svg")),
+    ("send-to-tv", include_str!("../../assets/icons/send-to-tv.svg")),
+    ("server", include_str!("../../assets/icons/server.svg")),
+    ("settings", include_str!("../../assets/icons/settings.svg")),
+    ("sheets", include_str!("../../assets/icons/sheets.svg")),
+    ("shield", include_str!("../../assets/icons/shield.svg")),
+    ("slides", include_str!("../../assets/icons/slides.svg")),
+    ("store", include_str!("../../assets/icons/store.svg")),
+    ("studio", include_str!("../../assets/icons/studio.svg")),
+    ("system-info", include_str!("../../assets/icons/system-info.svg")),
+    ("terminal", include_str!("../../assets/icons/terminal.svg")),
+    ("theater", include_str!("../../assets/icons/theater.svg")),
+    ("trivet", include_str!("../../assets/icons/trivet.svg")),
+    ("usb-maker", include_str!("../../assets/icons/usb-maker.svg")),
+    ("videos", include_str!("../../assets/icons/videos.svg")),
+    ("viewer", include_str!("../../assets/icons/viewer.svg")),
+    ("weather", include_str!("../../assets/icons/weather.svg")),
+    ("welcome", include_str!("../../assets/icons/welcome.svg")),
+    ("write", include_str!("../../assets/icons/write.svg")),
+];
+
+/// Which of them an app's id stands for.
+pub fn our_picture(id: &str) -> Option<&'static str> {
+    let ours = ["hearth-store-part-hearth-", "hearth-store-", "hearth-", "brackhorn-"].into_iter().find_map(|p| id.strip_prefix(p).filter(|r| !r.is_empty()))?;
+    let name = ours.strip_suffix("-app").unwrap_or(ours);
+    // (the ones that do the same, or have another name inside)
+    let name = match name {
+        "command-center" => "ai-command-center", "tasks" | "resmon" | "task-manager" => "monitor", "photos" => "viewer", "player" => "videos", "text" => "notepad",
+        "capture" => "screenshot", "system-restore" => "restore", "share" => "nearby", "join" | "games" => "gamestore", "link" => "connect", "calendar-app" => "calendar",
+        other => other,
+    };
+    OURS.iter().find(|o| o.0 == name).map(|o| o.0)
+}
+
 fn builtin_icon(name: &str, px: u32) -> Option<Pixmap> {
-    use resvg::tiny_skia::{FillRule, LineCap, LineJoin, Paint, PathBuilder, Stroke, Transform};
-    let mut pm = Pixmap::new(px, px)?;
-    let s = px as f32 / 48.0;
-    let t = Transform::from_scale(s, s);
-    let mut paint = Paint::default();
-    paint.anti_alias = true;
-    let rounded = |x: f32, y: f32, w: f32, h: f32, r: f32| crate::ui::canvas::rounded_rect_path(x, y, w, h, r);
-    match name.trim_start_matches("brackhorn-") {
-        "monitor" => {
-            paint.set_color_rgba8(0x00, 0x78, 0xd7, 255);
-            pm.fill_path(&rounded(4.0, 7.0, 40.0, 29.0, 3.0)?, &paint, FillRule::Winding, t, None);
-            pm.fill_path(&rounded(14.0, 40.0, 20.0, 3.0, 1.0)?, &paint, FillRule::Winding, t, None);
-            pm.fill_path(&rounded(21.0, 34.0, 6.0, 8.0, 1.0)?, &paint, FillRule::Winding, t, None);
-            paint.set_color_rgba8(0xee, 0xf8, 0xff, 255);
-            pm.fill_path(&rounded(7.0, 10.0, 34.0, 22.0, 1.0)?, &paint, FillRule::Winding, t, None);
-            let mut path = PathBuilder::new();
-            for (i, (x, y)) in [(10.0, 24.0), (16.0, 24.0), (20.0, 15.0), (24.0, 28.0), (29.0, 19.0), (33.0, 24.0), (38.0, 24.0)].into_iter().enumerate() {
-                if i == 0 { path.move_to(x, y); } else { path.line_to(x, y); }
-            }
-            paint.set_color_rgba8(0x00, 0x78, 0xd7, 255);
-            pm.stroke_path(&path.finish()?, &paint, &Stroke { width: 2.5, line_cap: LineCap::Round, line_join: LineJoin::Round, ..Stroke::default() }, t, None);
-        }
-        "network" | "bluetooth" => {
-            let bluetooth = name.trim_start_matches("brackhorn-") == "bluetooth";
-            if bluetooth { paint.set_color_rgba8(0x08, 0x74, 0xd0, 255); }
-            else { paint.set_color_rgba8(0x00, 0x80, 0x80, 255); }
-            pm.fill_path(&rounded(4.0, 4.0, 40.0, 40.0, 10.0)?, &paint, FillRule::Winding, t, None);
-            paint.set_color_rgba8(0xf4, 0xff, 0xff, 255);
-            let stroke = Stroke { width: 2.7, line_cap: LineCap::Round, line_join: LineJoin::Round, ..Stroke::default() };
-            if bluetooth {
-                let mut path = PathBuilder::new();
-                for (i, (x, y)) in [(17.0, 17.0), (30.0, 30.0), (24.0, 36.0),
-                    (24.0, 12.0), (30.0, 18.0), (17.0, 31.0)].into_iter().enumerate() {
-                    if i == 0 { path.move_to(x, y); } else { path.line_to(x, y); }
-                }
-                pm.stroke_path(&path.finish()?, &paint, &stroke, t, None);
-            } else {
-                for radius in [6.0, 11.0, 16.0] {
-                    let mut path = PathBuilder::new();
-                    for i in 0..=24 {
-                        let angle = (-135.0 + i as f32 * 90.0 / 24.0).to_radians();
-                        let (x, y) = (24.0 + radius * angle.cos(), 34.0 + radius * angle.sin());
-                        if i == 0 { path.move_to(x, y); } else { path.line_to(x, y); }
-                    }
-                    pm.stroke_path(&path.finish()?, &paint, &stroke, t, None);
-                }
-                pm.fill_path(&PathBuilder::from_circle(24.0, 34.0, 2.0)?, &paint, FillRule::Winding, t, None);
+    let name = our_picture(name).unwrap_or(name);
+    let (_, svg) = OURS.iter().find(|o| o.0 == name)?;
+    draw_svg(svg.as_bytes(), px)
+}
+
+#[cfg(test)]
+mod our_pictures {
+    use super::*;
+
+    #[test]
+    fn every_app_of_ours_has_one_and_each_is_its_own() {
+        let mut seen = std::collections::HashMap::new();
+        for (name, _) in OURS {
+            for px in [16, 24, 48] {
+                let p = builtin_icon(name, px).unwrap_or_else(|| panic!("{name} doesn't draw"));
+                let solid = p.pixels().iter().filter(|c| c.alpha() > 200).count();
+                assert!(solid * 10 > (px * px) as usize * 7, "{name} is mostly empty at {px}");
+                if px == 48 && let Some(other) = seen.insert(p.data().to_vec(), name) { panic!("{name} and {other} look the same"); }
             }
         }
-        "terminal" => {
-            // Keep the terminal icon neutral so it does not inherit the
-            // wallpaper accent like the other app icons.
-            paint.set_color_rgba8(0x12, 0x12, 0x12, 255);
-            pm.fill_path(&rounded(4.0, 6.0, 40.0, 36.0, 8.0)?, &paint, FillRule::Winding, t, None);
-            let mut pb = PathBuilder::new();
-            pb.move_to(12.0, 22.0);
-            pb.line_to(19.0, 27.0);
-            pb.line_to(12.0, 32.0);
-            let stroke = Stroke {
-                width: 3.0,
-                line_cap: LineCap::Round,
-                line_join: LineJoin::Round,
-                ..Stroke::default()
-            };
-            paint.set_color_rgba8(0xff, 0xff, 0xff, 255);
-            pm.stroke_path(&pb.finish()?, &paint, &stroke, t, None);
-            pm.fill_path(&rounded(22.0, 30.0, 12.0, 3.0, 1.5)?, &paint, FillRule::Winding, t, None);
-        }
-        "files" => {
-            paint.set_color_rgba8(0xe0, 0xa3, 0x2e, 255);
-            pm.fill_path(&rounded(4.0, 9.0, 18.0, 8.0, 2.5)?, &paint, FillRule::Winding, t, None);
-            pm.fill_path(&rounded(4.0, 12.0, 40.0, 28.0, 3.5)?, &paint, FillRule::Winding, t, None);
-            paint.set_color_rgba8(0xf6, 0xc2, 0x4c, 255);
-            pm.fill_path(&rounded(4.0, 16.0, 40.0, 25.0, 3.5)?, &paint, FillRule::Winding, t, None);
-        }
-        "settings" => {
-            paint.set_color_rgba8(0x3b, 0x6e, 0xc9, 255);
-            pm.fill_path(&PathBuilder::from_circle(24.0, 24.0, 20.0)?, &paint, FillRule::Winding, t, None);
-            let mut pb = PathBuilder::new();
-            for i in 0..=32 {
-                let a = i as f32 / 32.0 * std::f32::consts::TAU;
-                let r = if (i / 2) % 2 == 0 { 13.0 } else { 10.0 };
-                let (x, y) = (24.0 + r * a.cos(), 24.0 + r * a.sin());
-                if i == 0 { pb.move_to(x, y) } else { pb.line_to(x, y) }
-            }
-            pb.close();
-            paint.set_color_rgba8(0xf2, 0xf4, 0xff, 255);
-            pm.fill_path(&pb.finish()?, &paint, FillRule::Winding, t, None);
-            paint.set_color_rgba8(0x3b, 0x6e, 0xc9, 255);
-            pm.fill_path(&PathBuilder::from_circle(24.0, 24.0, 4.5)?, &paint, FillRule::Winding, t, None);
-        }
-        "calculator" => {
-            paint.set_color_rgba8(0x2d, 0x2a, 0x36, 255);
-            pm.fill_path(&rounded(8.0, 4.0, 32.0, 40.0, 7.0)?, &paint, FillRule::Winding, t, None);
-            paint.set_color_rgba8(0xb8, 0xe6, 0xc9, 255);
-            pm.fill_path(&rounded(12.0, 8.0, 24.0, 9.0, 3.0)?, &paint, FillRule::Winding, t, None);
-            for row in 0..3 {
-                for col in 0..3 {
-                    let (x, y) = (12.0 + col as f32 * 8.5, 21.0 + row as f32 * 7.5);
-                    if row == 2 && col == 2 {
-                        paint.set_color_rgba8(0xf0, 0x9a, 0x6a, 255);
-                    } else {
-                        paint.set_color_rgba8(0x5a, 0x55, 0x66, 255);
-                    }
-                    pm.fill_path(&rounded(x, y, 6.5, 5.5, 1.5)?, &paint, FillRule::Winding, t, None);
-                }
-            }
-        }
-        "music" => {
-            // A warm tile with a white pair of beamed notes.
-            paint.set_color_rgba8(0xf0, 0x5f, 0x3c, 255);
-            pm.fill_path(&rounded(4.0, 4.0, 40.0, 40.0, 10.0)?, &paint, FillRule::Winding, t, None);
-            paint.set_color_rgba8(0xff, 0xff, 0xff, 255);
-            pm.fill_path(&rounded(19.5, 15.0, 3.0, 19.0, 1.5)?, &paint, FillRule::Winding, t, None);
-            pm.fill_path(&rounded(32.5, 12.0, 3.0, 19.0, 1.5)?, &paint, FillRule::Winding, t, None);
-            let mut beam = PathBuilder::new();
-            beam.move_to(19.5, 15.0);
-            beam.line_to(35.5, 11.5);
-            beam.line_to(35.5, 16.5);
-            beam.line_to(19.5, 20.0);
-            beam.close();
-            pm.fill_path(&beam.finish()?, &paint, FillRule::Winding, t, None);
-            pm.fill_path(&PathBuilder::from_oval(resvg::tiny_skia::Rect::from_xywh(12.0, 30.0, 10.5, 8.0)?)?, &paint, FillRule::Winding, t, None);
-            pm.fill_path(&PathBuilder::from_oval(resvg::tiny_skia::Rect::from_xywh(25.0, 27.0, 10.5, 8.0)?)?, &paint, FillRule::Winding, t, None);
-        }
-        "cadence" => {
-            // Neutral like the terminal: a dark tile with a white equalizer.
-            paint.set_color_rgba8(0x12, 0x12, 0x12, 255);
-            pm.fill_path(&rounded(4.0, 4.0, 40.0, 40.0, 10.0)?, &paint, FillRule::Winding, t, None);
-            paint.set_color_rgba8(0xff, 0xff, 0xff, 255);
-            for (x, y, h) in [(11.0, 20.0, 8.0), (17.0, 15.0, 18.0), (23.0, 11.0, 26.0), (29.0, 16.0, 16.0), (35.0, 21.0, 6.0)] {
-                pm.fill_path(&rounded(x - 1.75, y, 3.5, h, 1.75)?, &paint, FillRule::Winding, t, None);
-            }
-        }
-        "notepad" => {
-            paint.set_color_rgba8(0xf4, 0xf5, 0xf8, 255);
-            pm.fill_path(&rounded(9.0, 4.0, 30.0, 40.0, 4.5)?, &paint, FillRule::Winding, t, None);
-            paint.set_color_rgba8(0x26, 0x7e, 0xd8, 255);
-            pm.fill_path(&rounded(9.0, 4.0, 30.0, 9.0, 4.5)?, &paint, FillRule::Winding, t, None);
-            pm.fill_path(&rounded(9.0, 9.0, 30.0, 4.0, 0.0)?, &paint, FillRule::Winding, t, None);
-            paint.set_color_rgba8(0x8b, 0x91, 0xa0, 255);
-            for (row, width) in [22.0, 22.0, 22.0, 14.0].into_iter().enumerate() {
-                pm.fill_path(&rounded(13.0, 18.5 + row as f32 * 6.0, width, 2.5, 1.25)?, &paint, FillRule::Winding, t, None);
-            }
-        }
-        "viewer" => {
-            paint.set_color_rgba8(0x26, 0x7e, 0xd8, 255);
-            pm.fill_path(&rounded(4.0, 8.0, 40.0, 32.0, 6.0)?, &paint, FillRule::Winding, t, None);
-            paint.set_color_rgba8(0xff, 0xd8, 0x5e, 255);
-            pm.fill_path(&PathBuilder::from_circle(33.0, 17.0, 4.0)?, &paint, FillRule::Winding, t, None);
-            let mut pb = PathBuilder::new();
-            pb.move_to(8.0, 36.0);
-            pb.line_to(18.0, 22.0);
-            pb.line_to(26.0, 31.0);
-            pb.line_to(31.0, 26.0);
-            pb.line_to(40.0, 36.0);
-            pb.close();
-            paint.set_color_rgba8(0xe8, 0xf2, 0xff, 255);
-            pm.fill_path(&pb.finish()?, &paint, FillRule::Winding, t, None);
-        }
-        "recorder" => {
-            paint.set_color(super::overlays::CLOSE_RED.to_skia());
-            pm.fill_path(&rounded(3.0, 9.0, 30.0, 30.0, 7.0)?, &paint, FillRule::Winding, t, None);
-            let mut pb = PathBuilder::new();
-            pb.move_to(35.0, 18.0); pb.line_to(45.0, 12.0); pb.line_to(45.0, 36.0); pb.line_to(35.0, 30.0); pb.close();
-            pm.fill_path(&pb.finish()?, &paint, FillRule::Winding, t, None);
-            paint.set_color_rgba8(255, 255, 255, 255);
-            pm.fill_path(&PathBuilder::from_circle(18.0, 24.0, 7.0)?, &paint, FillRule::Winding, t, None);
-        }
-        "screenshot" => {
-            // A camera inside crop corners, distinct from Photos' landscape.
-            paint.set_color_rgba8(0x16, 0x91, 0x91, 255);
-            pm.fill_path(&rounded(4.0, 4.0, 40.0, 40.0, 9.0)?, &paint, FillRule::Winding, t, None);
-            paint.set_color_rgba8(0xe4, 0xff, 0xfa, 255);
-            pm.fill_path(&rounded(12.0, 18.0, 24.0, 16.0, 3.0)?, &paint, FillRule::Winding, t, None);
-            pm.fill_path(&rounded(19.0, 14.0, 10.0, 6.0, 2.0)?, &paint, FillRule::Winding, t, None);
-            paint.set_color_rgba8(0x0b, 0x65, 0x70, 255);
-            pm.fill_path(&PathBuilder::from_circle(24.0, 26.0, 6.0)?, &paint, FillRule::Winding, t, None);
-            paint.set_color_rgba8(0x71, 0xd8, 0xd0, 255);
-            pm.fill_path(&PathBuilder::from_circle(24.0, 26.0, 3.0)?, &paint, FillRule::Winding, t, None);
-            let mut pb = PathBuilder::new();
-            for (x, y, dx, dy) in [(9.0, 9.0, 1.0, 1.0), (39.0, 9.0, -1.0, 1.0),
-                                    (9.0, 39.0, 1.0, -1.0), (39.0, 39.0, -1.0, -1.0)] {
-                pb.move_to(x, y + 5.0 * dy);
-                pb.line_to(x, y);
-                pb.line_to(x + 5.0 * dx, y);
-            }
-            paint.set_color_rgba8(0xe4, 0xff, 0xfa, 255);
-            pm.stroke_path(&pb.finish()?, &paint, &Stroke {
-                width: 2.0, line_cap: LineCap::Round, line_join: LineJoin::Round, ..Stroke::default()
-            }, t, None);
-        }
-        "videos" => {
-            paint.set_color(super::overlays::CLOSE_RED.to_skia());
-            pm.fill_path(&rounded(4.0, 8.0, 40.0, 32.0, 7.0)?, &paint, FillRule::Winding, t, None);
-            let mut pb = PathBuilder::new();
-            pb.move_to(19.0, 16.0);
-            pb.line_to(32.0, 24.0);
-            pb.line_to(19.0, 32.0);
-            pb.close();
-            paint.set_color_rgba8(0xff, 0xff, 0xff, 255);
-            pm.fill_path(&pb.finish()?, &paint, FillRule::Winding, t, None);
-        }
-        "archives" => {
-            paint.set_color_rgba8(0x9a, 0x6b, 0x3c, 255);
-            pm.fill_path(&rounded(6.0, 12.0, 36.0, 30.0, 4.0)?, &paint, FillRule::Winding, t, None);
-            paint.set_color_rgba8(0xb9, 0x87, 0x52, 255);
-            pm.fill_path(&rounded(4.0, 6.0, 40.0, 10.0, 3.0)?, &paint, FillRule::Winding, t, None);
-            paint.set_color_rgba8(0xe9, 0xd8, 0xb8, 255);
-            pm.fill_path(&rounded(19.0, 20.0, 10.0, 6.0, 2.0)?, &paint, FillRule::Winding, t, None);
-        }
-        _ => return None,
     }
-    Some(pm)
+
+    #[test]
+    fn an_apps_id_says_which() {
+        assert_eq!(our_picture("brackhorn-files"), Some("files"));
+        assert_eq!(our_picture("hearth-notes"), Some("notes"));
+        assert_eq!(our_picture("hearth-store-part-hearth-forge-app"), Some("forge"));
+        assert_eq!(our_picture("hearth-store-command-center"), Some("ai-command-center"));
+        assert_eq!(our_picture("hearth-g15-app"), Some("g15"));
+        assert_eq!(our_picture("org.example.Files"), None);
+        assert_eq!(our_picture("steam"), None);
+    }
 }

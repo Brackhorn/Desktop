@@ -2,7 +2,7 @@
 Type=Application
 Name=Archives
 Exec=brackhorn-archives %f
-Icon=package-x-generic
+Icon=brackhorn-archives
 Terminal=false
 # (the menu lists it by itself: this is for programs that open things with it)
 NoDisplay=true

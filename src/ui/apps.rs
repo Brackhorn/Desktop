@@ -266,6 +266,9 @@ fn plain_name(app: &mut App) {
 fn merge_builtin(apps: &mut Vec<App>) {
     let native = builtin();
     apps.iter_mut().for_each(plain_name);
+    for app in apps.iter_mut() {
+        if let Some(name) = super::icons::our_picture(&app.id) { app.icon = Some(format!("brackhorn:{name}")); }
+    }
     apps.retain(|app| !native.iter().any(|builtin| builtin.id == app.id || is_older_twin(app, builtin)));
     apps.extend(native);
 }
@@ -288,6 +291,11 @@ mod tests {
         assert_eq!(named("hearth-join", "Brackhorn (game invites)"), "Game invites");
         assert_eq!(named("hearth-settings", "Brackhorn Settings"), "Older settings");
         assert_eq!(named("org.example.Hearth", "Hearth Stone"), "Hearth Stone", "somebody else's keeps its name");
+    }
+
+    #[test]
+    fn every_built_in_app_has_a_picture() {
+        for app in builtin() { assert!(crate::ui::icons::our_picture(&app.id).is_some(), "{}", app.id); }
     }
 
     #[test]

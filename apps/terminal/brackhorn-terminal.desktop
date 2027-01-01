@@ -2,7 +2,7 @@
 Type=Application
 Name=Terminal
 Exec=brackhorn-terminal
-Icon=utilities-terminal
+Icon=brackhorn-terminal
 Terminal=false
 # (the menu lists it by itself: this is for programs that open things with it)
 NoDisplay=true

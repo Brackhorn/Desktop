@@ -2,7 +2,7 @@
 Type=Application
 Name=Calculator
 Exec=brackhorn-calculator
-Icon=accessories-calculator
+Icon=brackhorn-calculator
 Terminal=false
 # (the menu lists it by itself: this is for programs that open things with it)
 NoDisplay=true

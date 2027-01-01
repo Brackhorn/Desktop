@@ -26,7 +26,11 @@ aps = {}
 for n, (name, power, rsn) in enumerate([('Home', 88, 0x100), ('Shop', 61, 0x100), ('Truck', 48, 0x100), ('Guest', 33, 0)]):
     aps[name] = str(nm.AddAccessPoint(wlan, 'ap%d' % n, name, '00:23:F8:7E:12:B%d' % n, dbus.UInt32(2), dbus.UInt32(2425), dbus.UInt32(54), dbus.Byte(power), dbus.UInt32(rsn)))
 dev = bus.get_object(NM, wlan)
-def props(path, iface, **kw): dbus.Interface(bus.get_object(NM, path), M).UpdateProperties(iface, kw)
+def props(path, iface, **kw):
+    """Sets them, also the ones the made-up network doesn't have yet."""
+    it = dbus.Interface(bus.get_object(NM, path), M)
+    has = dbus.Interface(bus.get_object(NM, path), dbus.PROPERTIES_IFACE).GetAll(iface)
+    for k, v in kw.items(): it.UpdateProperties(iface, {k: v}) if k in has else it.AddProperty(iface, k, v)
 props(wlan, NM + '.Device.Wireless', ActiveAccessPoint=dbus.ObjectPath(aps['Home']))
 props(NMP, NM, Connectivity=dbus.UInt32(4))
 props(aps['Guest'], NM + '.AccessPoint', Flags=dbus.UInt32(0))

@@ -2,7 +2,7 @@
 Type=Application
 Name=Files
 Exec=brackhorn-files %f
-Icon=system-file-manager
+Icon=brackhorn-files
 Terminal=false
 # (the menu lists it by itself: this is for programs that open things with it)
 NoDisplay=true
