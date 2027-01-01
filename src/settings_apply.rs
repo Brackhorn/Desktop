@@ -1,6 +1,6 @@
 //! Applies changes made in Brackhorn Settings to the running session and saves them.
 
-use smithay::{input::keyboard::{Keysym, ModifiersState}, output::Output, reexports::calloop::timer::{TimeoutAction, Timer}, utils::IsAlive};
+use smithay::{input::keyboard::{Keysym, ModifiersState}, output::Output, reexports::calloop::timer::{TimeoutAction, Timer}, reexports::wayland_server::Resource};
 
 use crate::{
     config::{Edge, VrrMode},
