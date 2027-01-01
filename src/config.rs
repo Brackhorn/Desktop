@@ -329,11 +329,13 @@ pub struct Comfort {
     pub lock_when_away: bool,
     /// What a tap on the PC's power button does.
     pub power_button: PowerButton,
+    /// The log says more until this moment (seconds since 1970); 0 is not at all.
+    pub log_more_until: u64,
 }
 
 impl Default for Comfort {
     fn default() -> Self {
-        Self { night_light: false, quiet: false, screen_off_minutes: 15, sleep_minutes: 0, lock_after_sleep: true, lock_when_away: false, power_button: PowerButton::Sleep }
+        Self { night_light: false, quiet: false, screen_off_minutes: 15, sleep_minutes: 0, lock_after_sleep: true, lock_when_away: false, power_button: PowerButton::Sleep, log_more_until: 0 }
     }
 }
 

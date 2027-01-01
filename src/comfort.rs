@@ -11,6 +11,15 @@ use tracing::info;
 
 use crate::state::{Brackhorn, ostate};
 
+/// What the log says: always, and for a day when somebody is looking for a problem. Neither says what's typed.
+pub const LOG_LITTLE: &str = "info,smithay=warn";
+pub const LOG_MUCH: &str = "info,brackhorn=debug,smithay=info";
+const LOG_MORE_FOR: u64 = 24 * 3600;
+pub static LOG: std::sync::OnceLock<tracing_subscriber::reload::Handle<tracing_subscriber::EnvFilter, tracing_subscriber::Registry>> = std::sync::OnceLock::new();
+
+/// How many seconds the log still says more. A moment too far off (a clock that was wrong) counts as over.
+fn log_left(until: u64, now: u64) -> Option<u64> { until.checked_sub(now).filter(|l| *l > 0 && *l <= LOG_MORE_FOR) }
+
 /// White at 3400 K, as parts of red, green and blue: what the colors turn to at their warmest.
 const WARM: [f32; 3] = [1.0, 0.76, 0.52];
 /// It comes and goes over this long, so nobody sees it happen.
@@ -28,6 +37,7 @@ impl Default for Comfort {
 }
 
 pub fn install(state: &mut Brackhorn) {
+    state.tend_log();
     let _ = state.loop_handle.insert_source(Timer::immediate(), |_, _, state| {
         state.tend_night_light();
         state.tend_look();
@@ -122,6 +132,24 @@ impl Brackhorn {
         }
     }
 
+    /// The log says more for a day, or as little as it always does.
+    pub(crate) fn log_more(&mut self, on: bool) {
+        self.config.comfort.log_more_until = if on { Utc::now().timestamp().max(0) as u64 + LOG_MORE_FOR } else { 0 };
+        self.config.save();
+        self.tend_log();
+    }
+
+    /// Says as much as it should now, and looks again when the day is over.
+    pub(crate) fn tend_log(&mut self) {
+        let left = log_left(self.config.comfort.log_more_until, Utc::now().timestamp().max(0) as u64);
+        if left.is_none() && self.config.comfort.log_more_until != 0 { self.config.comfort.log_more_until = 0; self.config.save(); }
+        if let Some(log) = LOG.get() { let _ = log.reload(tracing_subscriber::EnvFilter::new(if left.is_some() { LOG_MUCH } else { LOG_LITTLE })); }
+        // (one timer: an older one that's still waiting only looks once more than it has to)
+        if let Some(left) = left {
+            let _ = self.loop_handle.insert_source(Timer::from_duration(Duration::from_secs(left + 1)), |_, _, state| { state.tend_log(); TimeoutAction::Drop });
+        }
+    }
+
     /// Why the screens stay on although nobody touches anything.
     fn kept_on(&mut self) -> bool {
         self.idle_inhibitors.retain(|s| s.is_alive());
@@ -192,6 +220,14 @@ mod tests {
     use super::*;
 
     const TABLE: &str = "# a comment\nUS\t+415100-0873900\tAmerica/Chicago\tCentral (most areas)\nNO,SJ\t+5955+01045\tEurope/Oslo\nXX\t+7000+02500\tFar/North\n";
+
+    #[test]
+    fn the_log_says_more_for_a_day_and_not_longer() {
+        assert_eq!(log_left(1000 + LOG_MORE_FOR, 1000), Some(LOG_MORE_FOR));
+        assert_eq!(log_left(1000, 1000), None);
+        assert_eq!(log_left(0, 1000), None);
+        assert_eq!(log_left(1000 + 9 * LOG_MORE_FOR, 1000), None, "the clock was wrong");
+    }
 
     #[test]
     fn the_time_zone_says_where() {

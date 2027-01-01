@@ -63,10 +63,12 @@ use crate::{
 };
 
 fn init_logging(to_file: bool) {
-    use tracing_subscriber::EnvFilter;
-    let filter = EnvFilter::try_from_env("BRACKHORN_LOG")
-        .or_else(|_| EnvFilter::try_from_default_env())
-        .unwrap_or_else(|_| EnvFilter::new("info,smithay=warn"));
+    use tracing_subscriber::{EnvFilter, Layer, Registry, layer::SubscriberExt, util::SubscriberInitExt};
+    let asked = EnvFilter::try_from_env("BRACKHORN_LOG").or_else(|_| EnvFilter::try_from_default_env()).ok();
+    // (somebody who started it with words of their own keeps them)
+    let own = asked.is_some();
+    let (filter, handle) = tracing_subscriber::reload::Layer::<EnvFilter, Registry>::new(asked.unwrap_or_else(|| EnvFilter::new(comfort::LOG_LITTLE)));
+    if !own { let _ = comfort::LOG.set(handle); }
     if to_file {
         let dir = config::state_dir();
         let _ = std::fs::create_dir_all(&dir);
@@ -74,15 +76,11 @@ fn init_logging(to_file: bool) {
         // Keep the previous session's log for debugging crashes.
         let _ = std::fs::rename(&path, dir.join("brackhorn.log.old"));
         if let Ok(file) = std::fs::File::create(&path) {
-            tracing_subscriber::fmt()
-                .with_env_filter(filter)
-                .with_ansi(false)
-                .with_writer(std::sync::Mutex::new(file))
-                .init();
+            tracing_subscriber::registry().with(tracing_subscriber::fmt::layer().with_ansi(false).with_writer(std::sync::Mutex::new(file)).with_filter(filter)).init();
             return;
         }
     }
-    tracing_subscriber::fmt().with_env_filter(filter).init();
+    tracing_subscriber::registry().with(tracing_subscriber::fmt::layer().with_filter(filter)).init();
 }
 
 fn usage() {

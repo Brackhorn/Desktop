@@ -844,7 +844,9 @@ fn main() {
     let asked = std::env::args().nth(1).unwrap_or_default();
     let asked = asked.rsplit(':').next().unwrap_or("").trim_matches('/').to_lowercase();
     let section = nav::index(&asked).or_else(|| nav::find(&asked).first().copied().filter(|_| !asked.is_empty())).or_else(|| nav::index("display")).unwrap_or(0);
-    brackhorn_app::run(Settings::new(section));
+    let mut settings = Settings::new(if asked == "shortcuts" { nav::index("input").unwrap_or(section) } else { section });
+    settings.input.shortcuts = asked == "shortcuts";
+    brackhorn_app::run(settings);
 }
 
 #[cfg(test)]
@@ -952,7 +954,7 @@ mod tests {
         s.input.shortcuts = true;
         shot(&s, "input-shortcuts", 1240.0, 700.0, 1.0);
         // The pages hearth-pc-panel makes, from what it says about a made-up PC (written by its own test).
-        for (id, said) in [("system", include_str!("example/system.json")), ("printers", include_str!("example/printers.json")), ("apps", include_str!("example/apps.json")), ("accounts", include_str!("example/accounts.json")), ("time", include_str!("example/time.json")), ("access", include_str!("example/access.json")), ("privacy", include_str!("example/privacy.json")), ("sound", include_str!("example/sound.json")), ("network", include_str!("example/network.json")), ("bluetooth", include_str!("example/bluetooth.json")), ("ai", include_str!("example/ai.json")), ("game", include_str!("example/game.json")), ("remote", include_str!("example/remote.json")), ("devices", include_str!("example/devices.json"))] {
+        for (id, said) in [("system", include_str!("example/system.json")), ("printers", include_str!("example/printers.json")), ("apps", include_str!("example/apps.json")), ("accounts", include_str!("example/accounts.json")), ("time", include_str!("example/time.json")), ("access", include_str!("example/access.json")), ("privacy", include_str!("example/privacy.json")), ("sound", include_str!("example/sound.json")), ("network", include_str!("example/network.json")), ("bluetooth", include_str!("example/bluetooth.json")), ("ai", include_str!("example/ai.json")), ("game", include_str!("example/game.json")), ("remote", include_str!("example/remote.json")), ("devices", include_str!("example/devices.json")), ("help", include_str!("example/help.json"))] {
             let mut s = with(id);
             s.panel = panel::Panel::example(id, &serde_json::from_str::<Value>(said).unwrap()["blocks"]);
             s.panel.heard(Some(json!({ "is": "meter", "id": "hears", "at": 0.625 })));
