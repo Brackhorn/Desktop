@@ -1,6 +1,6 @@
 //! Applies changes made in Brackhorn Settings to the running session and saves them.
 
-use smithay::{input::keyboard::{Keysym, ModifiersState}, output::Output, reexports::calloop::timer::{TimeoutAction, Timer}};
+use smithay::{input::keyboard::{Keysym, ModifiersState}, output::Output, reexports::calloop::timer::{TimeoutAction, Timer}, utils::IsAlive};
 
 use crate::{
     config::{Edge, VrrMode},
@@ -284,6 +284,8 @@ impl Brackhorn {
             "access": { "text": self.config.access.text, "zoom": self.config.access.zoom, "contrast": self.config.access.contrast, "one_key": self.config.access.one_key, "keyboard": self.osk_on(), "colors": self.config.access.colors, "flash": self.config.access.flash, "keyboard_by_itself": self.config.access.keyboard },
             "time": { "hours_24": self.config.time.hours_24, "monday": self.config.time.monday },
             "bar": self.config.bar,
+            // (a game or a movie is open: somebody who'd ask something waits)
+            "busy": self.idle_inhibitors.iter().any(|s| s.is_alive()) || self.outputs.iter().any(|o| self.fullscreen_window(o).is_some()),
             "replay": { "on": self.config.recorder.replay, "seconds": self.config.recorder.replay_seconds, "runs": self.recording.replays() },
             "input": { "speed": i.pointer_accel, "faster": i.accel_profile == "adaptive", "scroll": crate::input::scroll_speed(i.scroll_speed), "left_handed": i.left_handed,
                 "size": self.cursor.size, "touchpad": self.backend.touchpad(), "tap": i.tap_to_click, "natural": i.natural_scroll,
