@@ -51,10 +51,13 @@ def kept():
         except (OSError, ValueError): pass
     return {}
 say('exit'); time.sleep(0.8)
-say('clear; cat notes.txt'); right = w - 138 - 24 + 12
+# (the sign that an AI is at it lies over a smaller window's buttons)
+ask(keys='super+Up'); time.sleep(1); x, y, w, h = there()[0]['rect']; print('the window:', x, y, w, h)
+say('stty size > ~/big'); big = read('big').split()
+say('clear; ls; cat notes.txt'); right = w - 138 - 24
 def tool(n): click(right - (5 - n) * 36 + 16, 19)
 tool(4); time.sleep(0.6); see('settings'); say('stty size > ~/beside'); beside = read('beside').split()
-check('the settings are beside the text: %s, was %s' % (beside, big), len(beside) == 2 and int(beside[1]) < int(big[1]) or w < 760)
+check('the settings are beside the text: %s, was %s' % (beside, big), len(beside) == 2 and int(beside[1]) < int(big[1]) - 20)
 px = w - 440
 click(px + 24 + 196 + 8 + 60, 38 + 83 + 30); see('look-ember'); check('another look is kept: %s' % kept(), kept().get('colors') == 1)
 click(px + 440 - 24 - 20, 38 + 226 + 64 * 1.5); click(px + 440 - 24 - 20, 38 + 226 + 64 * 1.5); see('see-through'); check('see-through is kept', kept().get('see_through') == 10)

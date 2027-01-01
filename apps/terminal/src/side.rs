@@ -29,7 +29,7 @@ pub struct Panel {
 pub fn place(w: f32, h: f32) -> Rect { let wide = WIDE.min(w); Rect { x: w - wide, y: 0.0, w: wide, h } }
 
 /// How much of the window's width the text keeps beside them.
-pub fn beside(w: f32) -> f32 { if w - WIDE >= 320.0 { w - WIDE } else { w } }
+pub fn beside(w: f32) -> f32 { if w - WIDE >= 280.0 { w - WIDE } else { w } }
 
 const KEYS: [(&str, &str); 24] = [
     ("Copy", "Ctrl C, when something is chosen"), ("Paste", "Ctrl V"), ("Stop a program", "Ctrl C"), ("Select all", "Ctrl Shift A"), ("Clear", "Ctrl Shift K"), ("Find", "Ctrl Shift F"),
@@ -258,7 +258,7 @@ mod tests {
         let f = brackhorn_app::fonts();
         for (w, h) in [(1560.0, 900.0), (360.0, 310.0)] {
             let panel = place(w, h);
-            assert!(panel.x >= 0.0 && beside(w) >= 320.0);
+            assert!(panel.x >= 0.0 && beside(w) >= 280.0);
             for keys in [false, true] {
                 let mut s = Panel { keys, ..Panel::new() };
                 let all = s.controls(panel.w, "bash", &f);
