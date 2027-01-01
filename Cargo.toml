@@ -41,6 +41,7 @@ thiserror = "2"
 signal-hook = "0.4"
 brackhorn-ui = { path = "crates/brackhorn-ui" }
 zeroize = "1"
+libc = "0.2"
 
 [dev-dependencies]
 wayland-client = "0.31"

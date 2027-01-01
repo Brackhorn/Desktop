@@ -83,7 +83,15 @@ fn sibling(name: &str) -> String {
 
 fn spawn(cmd: &str) {
     use std::os::unix::process::CommandExt;
-    let _ = std::process::Command::new("/bin/sh").arg("-c").arg(cmd).process_group(0).spawn();
+    let mut command = std::process::Command::new("/bin/sh");
+    command.arg("-c").arg(cmd);
+    unsafe {
+        command.pre_exec(|| {
+            libc::setsid();
+            Ok(())
+        });
+    }
+    let _ = command.spawn();
 }
 
 fn quote(s: &str) -> String {

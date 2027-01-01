@@ -575,13 +575,16 @@ pub fn launch(app: &AppEntry, path: &Path) {
 
 pub fn spawn(cmd: &str) {
     use std::os::unix::process::CommandExt;
-    if let Ok(mut child) = Command::new("/bin/sh")
-        .arg("-c")
-        .arg(cmd)
-        .stdin(Stdio::null())
-        .process_group(0)
-        .spawn()
-    {
+    let mut command = Command::new("/bin/sh");
+    command.arg("-c").arg(cmd).stdin(Stdio::null());
+    // (a session of its own, like the desktop starts apps: see the desktop's session.rs)
+    unsafe {
+        command.pre_exec(|| {
+            libc::setsid();
+            Ok(())
+        });
+    }
+    if let Ok(mut child) = command.spawn() {
         std::thread::spawn(move || {
             let _ = child.wait();
         });
