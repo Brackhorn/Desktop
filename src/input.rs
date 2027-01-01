@@ -1324,7 +1324,7 @@ impl Brackhorn {
             self.rest_over();
             let under = self.under(pos);
             // A press anywhere else closes the panel that's open; on what opened it, that does.
-            if self.fly_open() && !matches!(under, Under::Ui(Hit::Fly | Hit::Clock | Hit::Volume | Hit::Network | Hit::Bluetooth | Hit::Status | Hit::Bell | Hit::TrayMore)) { self.fly_close(); }
+            if self.fly_open() && !matches!(under, Under::Ui(Hit::Fly | Hit::Clock | Hit::Volume | Hit::Network | Hit::Bluetooth | Hit::Status | Hit::Bell | Hit::TrayMore | Hit::Quick)) { self.fly_close(); }
             if self.overview_on() && !matches!(under, Under::Ui(Hit::Overview | Hit::TaskView)) { self.overview_close(); }
             match under {
                 Under::Ui(hit) => {
@@ -1545,6 +1545,8 @@ impl Brackhorn {
             }
             Hit::Start(spot) => self.start_clicked(spot, button),
             Hit::PowerButton => self.toggle_power_menu(),
+            Hit::Sky => { self.ui.close_all(); if let Some(app) = self.ui.apps.iter().find(|a| a.id.ends_with("-weather")).cloned() { self.launch_app(&app); } }
+            Hit::Quick => { self.refresh_volume(); self.fly_toggle(crate::flyouts::Fly::Quick); }
             Hit::Volume => {
                 self.refresh_volume();
                 self.fly_toggle(crate::flyouts::Fly::Sound { outputs: false });
@@ -1756,7 +1758,7 @@ impl Brackhorn {
                         self.ui.hover = match self.under(pos) { Under::Ui(hit) => Some(hit), _ => None };
                         self.ui.mark_dirty();
                     }
-                    Hit::Volume | Hit::VolumeFlyout | Hit::VolumeSlider(_) | Hit::VolumeMute => {
+                    Hit::Volume | Hit::Quick | Hit::VolumeFlyout | Hit::VolumeSlider(_) | Hit::VolumeMute => {
                         let cur = self.ui.volume.map(|(v, _)| v).unwrap_or(0.5);
                         self.set_volume((cur - steps.signum() as f32 * 0.02).clamp(0.0, 1.0), true);
                     }

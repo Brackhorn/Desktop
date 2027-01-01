@@ -199,7 +199,7 @@ pub fn lay_out(f: &Fonts, blocks: &[Block], x: f32, width: f32) -> Layout {
                             let rect = Rect { x: x + PAD + k as f32 * (w + gap), y: y + 14.0, w, h: w * PICTURE };
                             l.controls.push(Placed { rect, control: Control { id: format!("picture:{k}"), kind: Kind::Picture { path: path.clone(), chosen: *at == Some(k) }, on: true } });
                         }
-                        y += w * PICTURE + 28.0;
+                        y += w * PICTURE + 28.0 + if paths.iter().any(|p| p.starts_with("look:")) { 24.0 } else { 0.0 };
                         continue;
                     }
                     let left = x + PAD + if r.icon.is_some() { 42.0 } else { 0.0 };
@@ -332,6 +332,15 @@ pub fn draw_control(c: &mut Canvas, f: &Fonts, p: &AppPalette, look: &Look, plac
         Kind::Picture { path, chosen } => {
             let round = r.w * 0.062;
             if *chosen { c.rounded_rect(x - 3.0, y - 3.0, r.w + 6.0, r.h + 6.0, round + 3.0, look.accent); }
+            if let Some(name) = path.strip_prefix("look:") {
+                start_look(c, name, (x, y, r.w, r.h), round, look);
+                let mut words = name.to_string();
+                if let Some(first) = words.get_mut(0..1) { first.make_ascii_uppercase(); }
+                c.text(f, &words, x + r.w / 2.0, y + r.h + 17.0, 14.0, Weight::Medium, Align::Center, look.text);
+                if hover && !*chosen { c.rounded_rect_outline(x, y, r.w, r.h, round, 2.0, look.text.with_alpha(0.6)); }
+                if focus { c.rounded_rect_outline(x - 3.0, y - 3.0, r.w + 6.0, r.h + 6.0, 13.0, 2.0, look.text); }
+                return;
+            }
             let there = THUMBS.with_borrow(|t| t.get(path).and_then(Option::as_ref).map(|p| c.image(p, x, y, r.w, r.h, 1.0)).is_some());
             if !there { c.rounded_rect(x, y, r.w, r.h, round, look.button); }
             if hover && !*chosen { c.rounded_rect_outline(x, y, r.w, r.h, round, 2.0, look.text.with_alpha(0.6)); }
@@ -351,6 +360,36 @@ pub fn draw_control(c: &mut Canvas, f: &Fonts, p: &AppPalette, look: &Look, plac
     if focus {
         let round = match placed.control.kind { Kind::Choice { .. } => 13.0, Kind::Picture { .. } => 13.0, _ => r.h / 2.0 + 3.0 };
         c.rounded_rect_outline(x - 3.0, y - 3.0, r.w + 6.0, r.h + 6.0, round, 2.0, look.text);
+    }
+}
+
+/// A start menu and its bar, small: which of the looks it is can be seen at once.
+fn start_look(c: &mut Canvas, name: &str, (x, y, w, h): (f32, f32, f32, f32), round: f32, look: &Look) {
+    let of = |r, g, b| Color::from_u8(r, g, b);
+    c.rounded_rect(x, y, w, h, round, of(0x3c, 0x18, 0x10));
+    c.corners_rect(x, y, w, h * 0.5, [round, round, 0.0, 0.0], of(0x5c, 0x23, 0x14));
+    // (drawn for 210 by 112, and as big as it's shown)
+    let (sx, sy) = (w / 210.0, h / 112.0);
+    let mut b = |l: f32, t: f32, bw: f32, bh: f32, col: Color| c.rounded_rect(x + l * sx, y + t * sy, bw * sx, bh * sy, 3.0, col);
+    let (dark, soft) = (of(0x1f, 0x1f, 0x21), of(0x77, 0x77, 0x7f));
+    match name {
+        "eleven" => {
+            b(0.0, 98.0, 210.0, 10.0, of(0x2a, 0x2a, 0x2f));
+            b(56.0, 20.0, 96.0, 72.0, of(0x30, 0x30, 0x36));
+            for i in 0..8 { b(66.0 + (i % 4) as f32 * 20.0, 36.0 + (i / 4) as f32 * 18.0, 12.0, 12.0, soft); }
+            b(84.0, 100.0, 42.0, 6.0, look.accent);
+        }
+        "glass" => {
+            b(0.0, 98.0, 210.0, 10.0, dark);
+            b(5.0, 22.0, 54.0, 72.0, of(0xff, 0xfa, 0xf3));
+            b(61.0, 22.0, 38.0, 72.0, of(255, 255, 255).with_alpha(0.25));
+        }
+        _ => {
+            b(0.0, 98.0, 210.0, 10.0, dark);
+            b(6.0, 28.0, 96.0, 66.0, of(0x2b, 0x2b, 0x2e));
+            b(10.0, 32.0, 20.0, 58.0, of(0x19, 0x19, 0x1b));
+            for (i, col) in [look.accent, soft, soft].into_iter().enumerate() { b(36.0 + i as f32 * 18.0, 34.0, 14.0, 14.0, col); }
+        }
     }
 }
 

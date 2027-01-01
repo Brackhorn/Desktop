@@ -65,8 +65,9 @@ impl Ui {
         let free = beside(output, self.edge);
         if self.launcher.is_open() {
             // (above its button, which is at the foot of the start menu)
-            let card = super::launcher::card_rect(output, self.edge, self.start.size);
-            return Rectangle::new((card.loc.x + 10, (card.loc.y + card.size.h - 66 - h).max(4)).into(), (MENU_W, h).into());
+            let card = super::launcher::card_rect(output, self.edge, &self.start);
+            let x = if self.start.look == crate::start::Look::Lumen { card.loc.x + 10 } else { card.loc.x + card.size.w - MENU_W - 12 };
+            return Rectangle::new((x, (card.loc.y + card.size.h - 66 - h).max(4)).into(), (MENU_W, h).into());
         }
         let x = if self.edge == Edge::Right { free.size.w - MENU_W - 8 } else { free.loc.x + 8 };
         let y = if self.edge == Edge::Bottom { free.size.h - 8 - h } else { free.loc.y + 8 };

@@ -87,7 +87,7 @@ jobs:
           for n in 'Red Road' Neverdeep; do printf '[Desktop Entry]\nType=Application\nName=%s\nExec=true\nIcon=applications-games\nCategories=Game;\n' "$n" > "${XDG_DATA_HOME:-home/.local/share}/applications/$(echo $n | tr -d ' ').desktop"; done
           printf '[Desktop Entry]\nType=Application\nName=Weather\nExec=true\nIcon=weather\n' > "${XDG_DATA_HOME:-home/.local/share}/applications/hearth-weather.desktop"
           printf '{"temp":"38°","text":"Clear","code":0,"day":false,"updated":%s000}' $(date +%s) > "${XDG_CACHE_HOME:-home/.cache}/hearth-weather/summary.json"
-          BRACKHORN_DEV_SPAWN='python3 '$PWD'/.github/a-song.py' dbus-run-session timeout 200 brackhorn --nested > shots/start.txt 2>&1 & desk=$!; sleep 13
+          BRACKHORN_DEV_SPAWN='python3 '$PWD'/.github/a-song.py' dbus-run-session timeout 280 brackhorn --nested > shots/start.txt 2>&1 & desk=$!; sleep 13
           python3 .github/start-try.py $(ls rt/brackhorn-*.settings | head -1) shots > shots/start-said.txt 2>&1; cat shots/start-said.txt; pkill -x brackhorn; wait $desk
           grep -q '^ALL RIGHT' shots/start-said.txt || { bad="$bad start"; echo "::error title=The start menu::$(grep -v "^{.*'done'" shots/start-said.txt | tail -24 | tr '\n' '|') $(tail -3 shots/start.txt | tr '\n' ' ')"; }
           SHELL=/bin/bash BRACKHORN_DEV_SPAWN=brackhorn-terminal dbus-run-session timeout 210 brackhorn --nested > shots/terminal.txt 2>&1 & desk=$!; sleep 13

@@ -55,4 +55,17 @@ for size in ('small', 'whole', 'big'):
     check('it can be %s' % size, put('start-size', size)['size'] == size); open_it(); see(size); ask(keys='Escape')
 check('not a size there is none of', put('start-size', 'huge')['size'] == 'big')
 put('start-lately', False); open_it(); see('without-lately'); ask(keys='Escape'); put('start-lately', True)
+# The look like Windows 11's: its start menu, its bar and its quick panel.
+check('it can look like Eleven', put('start-look', 'eleven')['look'] == 'eleven'); time.sleep(1.2); see('eleven-bar')
+calc = subprocess.Popen(['brackhorn-calculator'], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL); time.sleep(3)
+open_it(); see('eleven'); ask(type='trip'); time.sleep(1); see('eleven-found'); ask(keys='Escape')
+EX, EY = 280, 800 - 56 - 14 - 690
+click(EX + 720 - 34 - 40, EY + 84 + 18); see('eleven-everything'); ask(keys='Escape'); ask(keys='Escape')
+click(1120, 772); time.sleep(2.5); see('eleven-quick')
+ask(keys='Escape'); click(1120, 772, 'right'); see('eleven-quick-menu'); ask(keys='Escape')
+click(500, 300, 'left'); ask(keys='alt+F4'); calc.terminate()
+# The start menu like Windows 7's, on Lumen's own bar.
+check('it can look like Glass', put('start-look', 'glass')['look'] == 'glass'); time.sleep(1); open_it(); see('glass')
+click(8 + 60, 800 - 44 - 8 - 78); see('glass-all'); ask(type='calc'); see('glass-found'); ask(keys='Escape'); ask(keys='Escape'); ask(keys='Escape')
+check('and back', put('start-look', 'lumen')['look'] == 'lumen'); check('not a look there is none of', put('start-look', 'xp')['look'] == 'lumen'); time.sleep(1); see('back')
 print('ALL RIGHT' if not wrong else 'WRONG: ' + ', '.join(wrong), flush=True)

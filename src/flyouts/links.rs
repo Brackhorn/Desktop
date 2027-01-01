@@ -32,6 +32,8 @@ const SHARED: &str = "Brackhorn hotspot";
 pub enum Tap {
     WifiOn(bool), Net(String), Join(String), Leave(String), Share(bool), Airplane(bool), LookAgain, Blue(String, bool), Connect(String), Pair(String), Drop(String), LookFor(String, bool), Yes, No,
     Profile(String), Bright, Night, Note(u32), Do(u32, String), ClearNotes, Quiet, Open(&'static str),
+    /// Another of the panels, in place of this one.
+    Panel(Box<Fly>),
 }
 
 enum Ask { Wifi, Net(net::Command), Share(bool), Airplane(bool), Power, Profile(String) }
@@ -240,6 +242,17 @@ pub fn install(state: &mut Brackhorn, tell: channel::Sender<News>) {
     state.fly.links.work = Some(work);
 }
 
+impl Links {
+    /// Whether there's Wi-Fi here that can be switched, whether it's on, and what it's connected to. None until it's known.
+    pub fn wifi_now(&self) -> Option<(bool, bool, Option<String>)> {
+        let w = self.wifi.as_ref()?.as_ref().ok()?;
+        Some((w.snap.devices > 0 && w.snap.hardware, w.snap.enabled, w.snap.networks.iter().find(|n| n.connected).map(|n| n.name.clone())))
+    }
+    /// The Bluetooth there is, and whether it's on.
+    pub fn blue_now(&self) -> Option<(String, bool)> { let all = &self.blue.as_ref()?.adapters; all.iter().find(|a| a.powered).or(all.first()).map(|a| (a.path.clone(), a.powered)) }
+    pub fn time_left(&self) -> String { self.power.left.clone().unwrap_or_default() }
+}
+
 impl Brackhorn {
     fn link_do(&self, a: Ask) { if let Some(w) = &self.fly.links.work { let _ = w.send(a); } }
     fn blue_do(&self, c: blue::Command) { if let Some(w) = &self.fly.links.blue_work { let _ = w.send(c); } }
@@ -253,7 +266,9 @@ impl Brackhorn {
     }
 
     pub(super) fn links_open(&mut self, what: &Fly) {
-        let again: fn() -> Ask = match what { Fly::Wifi { .. } => || Ask::Wifi, Fly::Battery => || Ask::Power, Fly::Bluetooth => return self.blue_open(), _ => return };
+        // (the quick panel shows a little of all of them)
+        if *what == Fly::Quick { self.blue_open(); self.link_do(Ask::Power); }
+        let again: fn() -> Ask = match what { Fly::Wifi { .. } | Fly::Quick => || Ask::Wifi, Fly::Battery => || Ask::Power, Fly::Bluetooth => return self.blue_open(), _ => return };
         self.fly.links.opened += 1;
         let this = self.fly.links.opened;
         self.link_do(again());
@@ -305,7 +320,7 @@ impl Brackhorn {
 
     fn lit(&self) -> Option<(smithay::output::Output, crate::backlight::Backlight)> { self.outputs.iter().find_map(|o| Some((o.clone(), ostate(o).backlight.clone()?))) }
 
-    fn brightness_now(&self) -> Option<f32> {
+    pub(super) fn brightness_now(&self) -> Option<f32> {
         let (o, b) = self.lit()?;
         self.config.display.get(&o.name()).and_then(|d| d.brightness).or_else(|| b.get())
     }
@@ -368,6 +383,7 @@ impl Brackhorn {
             Tap::Do(id, what) => { self.fly_close(); self.note_done(id, &what); }
             Tap::ClearNotes => self.clear_notes(),
             Tap::Quiet => { self.config.comfort.quiet = !self.config.comfort.quiet; self.config.save(); }
+            Tap::Panel(fly) => self.fly_toggle(*fly),
             Tap::Open(what) => { self.fly_close(); crate::session::spawn(&format!("brackhorn-settings {what}")); }
         }
     }
@@ -409,11 +425,13 @@ impl Brackhorn {
             Fly::Bluetooth => self.draw_blue(d),
             Fly::Battery => self.draw_battery(d),
             Fly::Bell { scroll } => self.draw_bell(d, *scroll),
+            Fly::Quick => self.draw_quick(d),
             _ => 10.0,
         };
         // (drawn once to see how tall it is)
-        let h = body(&mut Pen::new(W, 8.0, 1.0, f, p, &self.fly.hover));
-        let mut d = Pen::new(W, h, scale, f, p, &self.fly.hover);
+        let w = if *open == Fly::Quick { super::quick::W } else { W };
+        let h = body(&mut Pen::new(w, 8.0, 1.0, f, p, &self.fly.hover));
+        let mut d = Pen::new(w, h, scale, f, p, &self.fly.hover);
         body(&mut d);
         d
     }

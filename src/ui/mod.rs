@@ -12,6 +12,7 @@ pub mod icons;
 pub(crate) mod game_icons;
 mod tray_glyphs;
 pub mod launcher;
+mod eleven;
 pub mod notify;
 pub mod overlays;
 pub mod polkit;
@@ -60,7 +61,9 @@ static BAR_SIZE: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(
 pub(super) fn set_bar_size(size: crate::config::Size) { BAR_SIZE.store(size as u8, std::sync::atomic::Ordering::Relaxed); }
 fn of_size(all: [i32; 3]) -> i32 { all[BAR_SIZE.load(std::sync::atomic::Ordering::Relaxed).min(2) as usize] }
 /// How tall it is along the top or bottom, and how wide down a side.
-pub fn bar_height() -> i32 { of_size([36, BAR_HEIGHT, 56]) }
+pub fn bar_height() -> i32 { if ELEVEN.load(std::sync::atomic::Ordering::Relaxed) { of_size([46, 56, 64]) } else { of_size([36, BAR_HEIGHT, 56]) } }
+/// The bar is the taller one of the look like Windows 11's.
+static ELEVEN: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
 pub fn bar_width() -> i32 { of_size([58, BAR_WIDTH, 84]) }
 /// A bar down a side of the screen is as wide as the date.
 pub const BAR_WIDTH: i32 = 68;
@@ -91,6 +94,9 @@ pub enum Hit {
     /// The start menu where there's nothing to press.
     LauncherSearch,
     LauncherBackdrop,
+    /// The weather, and the signs that open the quick panel (Eleven's bar).
+    Sky,
+    Quick,
     PowerItem(PowerAction),
     PowerBackdrop,
     Notification(u32),
@@ -400,6 +406,10 @@ pub struct Ui {
     /// The start menu as it's set, and what plays for its music tile.
     pub start: crate::start::Start,
     pub start_song: Option<launcher::Song>,
+    frost: eleven::Frost,
+    wallpaper: Option<Arc<image::RgbaImage>>,
+    sky: Option<crate::start::Weather>,
+    sky_at: Option<Instant>,
     pub switcher: Option<Switcher>,
     /// Every window is shown at once (`overview`).
     pub overview: bool,
@@ -512,6 +522,10 @@ impl Ui {
             launcher: Launcher::default(),
             start: config.start.clone(),
             start_song: None,
+            frost: Default::default(),
+            wallpaper: theme.wallpaper.clone(),
+            sky: None,
+            sky_at: None,
             switcher: None,
             overview: false,
             touched: false,
@@ -539,7 +553,7 @@ impl Ui {
             slide: None,
             order: Vec::new(),
             looked: HashMap::new(),
-            bar_is: { set_bar_size(config.bar.size); config.bar.clone() },
+            bar_is: { set_bar_size(config.bar.size); ELEVEN.store(config.start.look == crate::start::Look::Eleven && !bar::upright(config.bar.edge), std::sync::atomic::Ordering::Relaxed); config.bar.clone() },
             meters: Default::default(),
             meters_before: (0, 0),
             meters_at: Instant::now() - Duration::from_secs(60),
@@ -636,6 +650,7 @@ impl Ui {
     /// Replaces the palette after a theme change and drops every cached drawing.
     pub fn set_theme(&mut self, theme: &Theme) {
         self.palette = theme.palette.clone();
+        self.set_frost(theme.wallpaper.as_ref());
         self.radius = theme.radius;
         self.bar.clear();
         self.overlays.clear();
@@ -647,6 +662,7 @@ impl Ui {
     pub fn set_bar(&mut self, bar: &crate::config::Bar, see_through: u32) {
         (self.edge, self.bar_hide, self.solid, self.bar_is) = (bar.edge, bar.hide, solid_of(see_through), bar.clone());
         set_bar_size(bar.size);
+        ELEVEN.store(self.eleven(), std::sync::atomic::Ordering::Relaxed);
         self.clock_text = clock_text(bar.seconds);
         self.look_at_meters();
         self.bar_out = None;
@@ -812,6 +828,11 @@ impl Ui {
         if now.duration_since(self.last_tick) >= Duration::from_secs(1) {
             self.last_tick = now;
             if self.bar_is.meters && now.duration_since(self.meters_at) >= Duration::from_secs(3) { self.look_at_meters(); }
+            if self.eleven() && self.sky_at.is_none_or(|t| t.elapsed() > Duration::from_secs(60)) {
+                self.sky_at = Some(now);
+                let sky = crate::start::weather();
+                if sky != self.sky { self.sky = sky; self.dirty = true; }
+            }
             let text = clock_text(self.bar_is.seconds);
             if text != self.clock_text {
                 self.clock_text = text;

@@ -85,15 +85,21 @@ impl Brackhorn {
                 Some(Place::Folder(Some(dir))) => self.open_path(&dir),
                 Some(Place::Computer) => self.open_path(Path::new("/")),
                 Some(Place::Settings) => { self.ui.close_all(); self.open_settings_app(); }
+                Some(Place::Page(page)) => { self.ui.close_all(); crate::session::spawn(&format!("brackhorn-settings {page}")); }
+                Some(Place::App(id)) => if let Some(app) = self.ui.app_by_id(&id).and_then(|i| self.ui.apps.get(i).cloned()) { self.ui.close_all(); self.launch_app(&app); },
                 None => {}
             },
             Spot::Power => self.toggle_power_menu(),
+            Spot::ShutDown => { self.ui.close_all(); self.power_action(crate::ui::PowerAction::Shutdown); }
+            Spot::Person => { self.ui.close_all(); crate::session::spawn("brackhorn-settings accounts"); }
+            Spot::Everything => { let on = !self.ui.launcher.everything_shown(); self.ui.launcher.show_everything(on); }
+            Spot::Jump(of) => { self.open_context_menu(&Hit::Start(*of)); }
             Spot::Tile(..) => if let Some(t) = self.ui.spot_tile(&spot).filter(|t| t.is_folder()) { self.ui.launcher.open_folder(Some(t.folder)); },
             Spot::Off(g, t) => if let Some(t) = self.ui.spot_tile(&Spot::Tile(g, t)) { self.start_change(Change::Off(known_by(&t).to_string())); },
             Spot::Name(g) => if let Some(group) = self.ui.groups().get(g) { self.ui.launcher.start_naming(g, group.name.clone()); },
             Spot::AddGroup => self.start_change(Change::Add),
             Spot::Edit => { self.ui.launcher.edit = !self.ui.launcher.edit; self.ui.launcher.touch(); }
-            Spot::Back => self.ui.launcher.open_folder(None),
+            Spot::Back => self.ui.launcher.back(),
             Spot::Sort => { self.open_context_menu(&Hit::Start(Spot::Sort)); }
             Spot::More => self.ui.launcher.show_all_late(),
             Spot::Late(i) => if let Some(LateOf::File(f)) = self.ui.launcher.late.get(i).map(|l| l.what.clone()) { self.open_path(&f); },
@@ -114,7 +120,8 @@ impl Brackhorn {
         let change = |label: &str, what: Change| row(label, Doing::Start(what));
         match spot {
             Spot::Sort => { let by = self.config.start.by_use; return vec![row("A to Z", Doing::ByUse(false)).tick(!by), row("Used last", Doing::ByUse(true)).tick(by)]; }
-            Spot::Place(_) | Spot::Search | Spot::Power | Spot::Back | Spot::More | Spot::Song(_) | Spot::AddGroup | Spot::Edit => return Vec::new(),
+            Spot::Jump(of) => return self.start_spot_rows(of),
+            Spot::Place(_) | Spot::Search | Spot::Power | Spot::ShutDown | Spot::Person | Spot::Everything | Spot::Back | Spot::More | Spot::Song(_) | Spot::AddGroup | Spot::Edit => return Vec::new(),
             Spot::Name(g) => return self.ui.groups().get(*g).map(|x| vec![row("Give it another name", Doing::Naming(*g, x.name.clone()))]).unwrap_or_default(),
             _ => {}
         }

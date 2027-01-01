@@ -7,6 +7,7 @@ use crate::{
     config::{Edge, Names, Size},
     flyouts::Fly,
     shell::is_managed,
+    start::Look,
     state::{Brackhorn, WindowMode, wstate},
     ui::{Hit, MenuAction, MenuRow, PowerAction},
 };
@@ -104,19 +105,27 @@ impl Brackhorn {
 
     fn bar_rows(&self) -> Vec<MenuRow> {
         let b = &self.config.bar;
+        // (Eleven's bar has its own shape: what it has no place for isn't asked)
+        let eleven = self.ui.eleven();
         let on = |label: &str, what: &'static str, is: bool| row(label, Doing::Bar(what, json!(!is))).tick(is);
-        let mut shown = vec![on("Search box", "bar-search", b.search), on("All windows button", "bar-windows", b.windows),
-            row("Names beside the icons", Doing::Bar("bar-names", json!(if b.names == Names::Never { "open" } else { "never" }))).tick(b.names != Names::Never),
-            on("CPU and memory", "bar-meters", b.meters), on("Seconds on the clock", "bar-seconds", b.seconds), on("Bell", "bar-bell", b.bell)];
+        let mut shown = vec![on("Search box", "bar-search", b.search)];
+        if !eleven {
+            shown.extend([on("All windows button", "bar-windows", b.windows), row("Names beside the icons", Doing::Bar("bar-names", json!(if b.names == Names::Never { "open" } else { "never" }))).tick(b.names != Names::Never), on("CPU and memory", "bar-meters", b.meters)]);
+        }
+        shown.extend([on("Seconds on the clock", "bar-seconds", b.seconds), on("Bell", "bar-bell", b.bell)]);
         // (with a touchscreen it's always there)
         if !self.ui.touched { shown.push(on("Keyboard button", "bar-keyboard", b.keyboard)); }
-        shown.push(on("Edge that shows the desktop", "bar-end", b.end));
+        if !eleven { shown.push(on("Edge that shows the desktop", "bar-end", b.end)); }
         let edges = [("Bottom", "bottom", Edge::Bottom), ("Top", "top", Edge::Top), ("Left", "left", Edge::Left), ("Right", "right", Edge::Right)].map(|(t, v, e)| row(t, Doing::Bar("bar-edge", json!(v))).tick(b.edge == e));
-        vec![MenuRow::more("What’s on the bar", shown), MenuRow::more("Where the bar is", edges.into()), MenuRow::rule(),
-            on("Icons in the middle", "bar-middle", b.middle), row("Small bar", Doing::Bar("bar-size", json!(if b.size == Size::Small { "normal" } else { "small" }))).tick(b.size == Size::Small),
+        let look = self.config.start.look;
+        let looks = [("Lumen", "lumen", Look::Lumen), ("Eleven", "eleven", Look::Eleven), ("Glass", "glass", Look::Glass)].map(|(t, v, l)| row(t, Doing::Bar("start-look", json!(v))).tick(look == l));
+        let mut out = vec![MenuRow::more("What’s on the bar", shown), MenuRow::more("Where the bar is", edges.into()), MenuRow::more("How Start looks", looks.into()), MenuRow::rule()];
+        if !eleven { out.push(on("Icons in the middle", "bar-middle", b.middle)); }
+        out.extend([row("Small bar", Doing::Bar("bar-size", json!(if b.size == Size::Small { "normal" } else { "small" }))).tick(b.size == Size::Small),
             on("Hide it by itself", "bar-hide", b.hide), on("Lock the bar", "bar-lock", b.lock), MenuRow::rule(),
             row("Show all windows", Doing::AllWindows).keys(self.keys_of("windows")), row("Show the desktop", Doing::ShowDesktop).keys(self.keys_of("desktop")), row("Put windows side by side", Doing::SideBySide), MenuRow::rule(),
-            row("Task Manager", Doing::Run("brackhorn-monitor".into())), row("Bar settings", Doing::Settings("bar"))]
+            row("Task Manager", Doing::Run("brackhorn-monitor".into())), row("Bar settings", Doing::Settings("bar"))]);
+        out
     }
 
     fn sound_rows(&self) -> Vec<MenuRow> {
@@ -171,7 +180,8 @@ impl Brackhorn {
         let none = String::new();
         Some(match hit {
             Hit::LauncherButton => (none, self.start_rows()),
-            Hit::BarEmpty | Hit::Search | Hit::TaskView | Hit::Meters | Hit::DeskEnd => (none, self.bar_rows()),
+            Hit::BarEmpty | Hit::Search | Hit::Sky | Hit::TaskView | Hit::Meters | Hit::DeskEnd => (none, self.bar_rows()),
+            Hit::Quick => (none, vec![row("Show networks", Doing::Panel(Fly::Wifi { asks: None, scroll: 0 })), row("Show devices", Doing::Panel(Fly::Bluetooth)), row("Volume of each app", Doing::Panel(Fly::Sound { outputs: false })), MenuRow::rule(), row("Network settings", Doing::Settings("network")), row("Sound settings", Doing::Settings("sound"))]),
             Hit::Volume => (none, self.sound_rows()),
             Hit::Network => (none, vec![row("Show networks", Doing::Panel(Fly::Wifi { asks: None, scroll: 0 })), row("Network settings", Doing::Settings("network"))]),
             Hit::Bluetooth => (none, vec![row("Show devices", Doing::Panel(Fly::Bluetooth)), row("Bluetooth settings", Doing::Settings("bluetooth"))]),

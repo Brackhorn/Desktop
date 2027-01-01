@@ -16,10 +16,16 @@ use crate::{config, ui::apps::App};
 #[serde(rename_all = "lowercase")]
 pub enum Big { Small, #[default] Big, Whole }
 
+/// Lumen's own, one like Windows 11's, or one like Windows 7's (that one is the start menu alone).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Look { #[default] Lumen, Eleven, Glass }
+
 /// The start menu as it's set.
 #[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
 #[serde(default)]
 pub struct Start {
+    pub look: Look,
     pub size: Big,
     /// The app used last is first in the list, in place of A to Z.
     pub by_use: bool,
@@ -29,7 +35,7 @@ pub struct Start {
     pub groups: Vec<Group>,
 }
 
-impl Default for Start { fn default() -> Self { Self { size: Big::Big, by_use: false, lately: true, groups: Vec::new() } } }
+impl Default for Start { fn default() -> Self { Self { look: Look::Lumen, size: Big::Big, by_use: false, lately: true, groups: Vec::new() } } }
 
 #[derive(Debug, Clone, PartialEq, Default, Deserialize, Serialize)]
 #[serde(default)]
@@ -476,7 +482,7 @@ mod tests {
         let mut g = groups();
         change(&mut g, Change::Fold("web".into(), None));
         change(&mut g, Change::Wide("music".into(), true));
-        let s = Start { size: Big::Whole, by_use: true, lately: false, groups: g };
+        let s = Start { look: Look::Eleven, size: Big::Whole, by_use: true, lately: false, groups: g };
         assert_eq!(toml::from_str::<Start>(&toml::to_string(&s).unwrap()).unwrap(), s);
         assert_eq!(toml::from_str::<Start>("").unwrap(), Start::default());
     }

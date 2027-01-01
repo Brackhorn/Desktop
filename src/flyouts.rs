@@ -24,6 +24,7 @@ use smithay::{
 
 mod links;
 mod peek;
+mod quick;
 
 use crate::{render::BrackhornElement, state::Brackhorn, theme::Palette, config::Edge};
 
@@ -35,7 +36,7 @@ enum What { Text(String), Link(String), Picture(Option<Arc<tiny::Pixmap>>), File
 use resvg::tiny_skia as tiny;
 
 #[derive(Debug, Clone, PartialEq)]
-pub enum Fly { Calendar { month: i32 }, Sound { outputs: bool }, Clips { at: usize }, Emoji { find: String, group: usize, at: usize, scroll: usize }, Wifi { asks: Option<String>, scroll: usize }, Bluetooth, Battery, Bell { scroll: usize }, Peek { windows: Vec<usize>, app: String, name: String }, Tray }
+pub enum Fly { Calendar { month: i32 }, Sound { outputs: bool }, Clips { at: usize }, Emoji { find: String, group: usize, at: usize, scroll: usize }, Wifi { asks: Option<String>, scroll: usize }, Bluetooth, Battery, Bell { scroll: usize }, Peek { windows: Vec<usize>, app: String, name: String }, Tray, Quick }
 
 #[derive(Debug, Clone, PartialEq)]
 enum Spot { Peek(usize), PeekClose(usize), Tray(usize), Link(links::Tap), Month(i32), Clock, Mute, Volume, App(u64), AppMute(u64), Outputs, Output(String), SoundSettings, Song(&'static str), Clip(usize), Pin(usize), Clear, Group(usize), Emoji(usize), Nothing }
@@ -306,6 +307,8 @@ impl Pen<'_> {
 }
 
 const TRACK: (f32, f32) = (176.0, 214.0);
+/// The sliders' place on the quick panel.
+const QUICK: (f32, f32) = (66.0, 284.0);
 
 impl Brackhorn {
     pub fn fly_open(&self) -> bool { self.fly.open.is_some() }
@@ -458,7 +461,7 @@ impl Brackhorn {
         let (w, h) = (shown.size.0 as f64, shown.size.1 as f64);
         let (right, low) = (area.loc.x + area.size.w - w - 12.0, area.loc.y + area.size.h - h - 12.0);
         let loc = match open {
-            Fly::Calendar { .. } | Fly::Sound { .. } => match self.ui.edge { Edge::Top => (right, area.loc.y + 12.0), Edge::Left => (area.loc.x + 12.0, low), _ => (right, low) },
+            Fly::Calendar { .. } | Fly::Sound { .. } | Fly::Quick => match self.ui.edge { Edge::Top => (right, area.loc.y + 12.0), Edge::Left => (area.loc.x + 12.0, low), _ => (right, low) },
             // Above its own sign on the bar, as far as the screen goes.
             Fly::Wifi { .. } | Fly::Bluetooth | Fly::Battery | Fly::Bell { .. } | Fly::Peek { .. } | Fly::Tray => {
                 let (x, y) = ((self.fly.near.x - w / 2.0).clamp(area.loc.x + 12.0, right.max(area.loc.x + 12.0)), (self.fly.near.y - h / 2.0).clamp(area.loc.y + 12.0, low.max(area.loc.y + 12.0)));
@@ -495,7 +498,8 @@ impl Brackhorn {
 
     fn fly_slide(&mut self, pos: Point<f64, Logical>) {
         let Some(r) = self.fly_rect() else { return };
-        let v = (((pos.x - r.loc.x) as f32 - TRACK.0) / TRACK.1).clamp(0.0, 1.0);
+        let track = match (&self.fly.open, &self.fly.drag) { (Some(Fly::Quick), Some(Spot::Volume)) => (QUICK.0, QUICK.1 - 26.0), (Some(Fly::Quick), _) => QUICK, _ => TRACK };
+        let v = (((pos.x - r.loc.x) as f32 - track.0) / track.1).clamp(0.0, 1.0);
         match self.fly.drag.clone() {
             Some(Spot::Volume) => self.set_volume(v, true),
             Some(Spot::Link(links::Tap::Bright)) => self.links_slide(v),
@@ -620,7 +624,7 @@ impl Brackhorn {
         if self.fly_output().as_ref() != Some(output) { return Vec::new() }
         let scale = output.current_scale().fractional_scale();
         let now = Local::now();
-        let ours = if matches!(open, Fly::Wifi { .. } | Fly::Bluetooth | Fly::Battery | Fly::Bell { .. }) { self.links_key() } else { self.peek_key() };
+        let ours = if matches!(open, Fly::Wifi { .. } | Fly::Bluetooth | Fly::Battery | Fly::Bell { .. } | Fly::Quick) { self.links_key() } else { self.peek_key() };
         let key = format!("{ours} {scale} {open:?} {:?} {} {:?} {:?} {} {} {:?} {}", self.fly.hover, now.format("%F %H:%M"), self.ui.volume, self.fly.sound, self.fly.art.as_ref().map_or("", |a| &a.0), self.fly.clips.len(), self.fly.clips.iter().map(|c| (Arc::as_ptr(c) as usize, c.pinned)).collect::<Vec<_>>(), self.ui.palette.primary.hex());
         if self.fly.shown.as_ref().is_none_or(|s| s.key != key) {
             // (their pictures are looked for before anything is drawn)

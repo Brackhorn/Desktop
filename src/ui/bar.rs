@@ -455,7 +455,7 @@ impl Ui {
     }
 
     /// What's on an app's icon: a number, how far it is, or that it wants to be looked at.
-    fn badge(&self, item: &BarItem, info: &UiInfo) -> (Option<String>, Option<f32>) {
+    pub(super) fn badge(&self, item: &BarItem, info: &UiInfo) -> (Option<String>, Option<f32>) {
         if !self.bar_is.numbers { return (None, None); }
         let key = self.key_of(item);
         let ids = [item.app_id.to_lowercase(), key.to_lowercase()];
@@ -499,7 +499,7 @@ impl Ui {
         hash_of(&(
             (size, self.edge, (scale * 1000.0) as i64, &self.taskbar_pins),
             (tasks, &self.clock_text, self.battery, format!("{:?}", self.hover)),
-            (self.launcher.is_open(), &self.launcher.query),
+            (self.launcher.is_open(), &self.launcher.query, self.eleven(), self.sky.as_ref().map(|s| (&s.temp, &s.said, s.code))),
             (self.volume.map(|(v, m)| ((v * 100.0) as i32, m)), self.switcher.is_some() || self.overview || self.touched),
             (&self.bar_is, &self.meters, &self.order, self.slide.as_ref().filter(|s| s.moved).map(|s| (&s.key, s.at as i64))),
             self.bar_items(info).iter().map(|i| { let b = self.badge(i, info); (b.0, b.1.map(|p| (p * 200.0) as i32)) }).collect::<Vec<_>>(),
@@ -522,7 +522,8 @@ impl Ui {
         let key = self.bar_key(info, (rect.size.w, rect.size.h), scale);
         if self.bar.get(output_name).is_none_or(|l| l.key != key) {
             let t = std::time::Instant::now();
-            let canvas = self.draw_bar((rect.size.w, rect.size.h), scale as f32, info);
+            let size = (rect.size.w, rect.size.h);
+            let canvas = if self.eleven() { self.draw_eleven_bar(size, output_geo.size, scale as f32, info) } else { self.draw_bar(size, scale as f32, info) };
             tracing::debug!(elapsed = ?t.elapsed(), "drew taskbar");
             self.bar.insert(output_name.to_string(), Layer::from_canvas(&canvas, rect, key));
         }
@@ -533,6 +534,7 @@ impl Ui {
 
     /// Hit regions relative to the taskbar's top-left corner.
     pub fn bar_hits(&mut self, size: (i32, i32), info: &UiInfo) -> Vec<(Rectangle<i32, Logical>, Hit)> {
+        if self.eleven() { return self.eleven_hits(size, info); }
         let up = upright(self.edge);
         // Everything stands one after the other along the bar: `at` is how far along, `n` how much of it.
         let long = if up { size.1 } else { size.0 } as f32;
@@ -667,18 +669,27 @@ impl Ui {
         }).collect()
     }
 
+    /// What an app said is read once its window is used.
+    pub(super) fn looked_at(&mut self, items: &[BarItem]) {
+        let Some(i) = items.iter().find(|i| i.focused) else { return };
+        let key = self.key_of(i);
+        self.badges.looked(&[i.app_id.to_lowercase(), key.to_lowercase()]);
+        self.looked.insert(key, chrono::Local::now());
+    }
+
+    /// The icon that's being dragged, and where it is.
+    pub(super) fn held_at(&self, items: &[BarItem]) -> Option<(Hit, f32)> {
+        let s = self.slide.as_ref().filter(|s| s.moved)?;
+        Some((items.iter().find(|i| self.key_of(i) == s.key)?.hit.clone(), s.at as f32))
+    }
+
     fn draw_bar(&mut self, size: (i32, i32), scale: f32, info: &UiInfo) -> Canvas {
         let up = upright(self.edge);
         let mut hits = self.bar_hits(size, info);
         let items = self.bar_items(info);
-        // (what an app said is read once its window is used)
-        if let Some(i) = items.iter().find(|i| i.focused) {
-            let key = self.key_of(i);
-            self.badges.looked(&[i.app_id.to_lowercase(), key.to_lowercase()]);
-            self.looked.insert(key, chrono::Local::now());
-        }
+        self.looked_at(&items);
         // The one that's held goes over the others.
-        let held = self.slide.as_ref().filter(|s| s.moved).and_then(|s| Some((items.iter().find(|i| self.key_of(i) == s.key)?.hit.clone(), s.at as f32)));
+        let held = self.held_at(&items);
         if let Some((h, _)) = &held && let Some(i) = hits.iter().position(|x| x.1 == *h) { let it = hits.remove(i); hits.push(it); }
         let tray_icons = self.tray_icons((TRAY_ICON * scale).ceil() as u32);
         let p = self.palette.clone();

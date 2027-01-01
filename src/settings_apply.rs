@@ -185,6 +185,14 @@ impl Brackhorn {
             }
             "bar-size" => { self.config.bar.size = match serde_json::from_value(value.clone()) { Ok(v) => v, Err(_) => return wrong() }; self.rebar(); }
             "start-size" => { self.config.start.size = match serde_json::from_value(value.clone()) { Ok(v) => v, Err(_) => return wrong() }; self.ui.set_start(self.config.start.clone()); }
+            "start-look" => {
+                self.config.start.look = match serde_json::from_value(value.clone()) { Ok(v) => v, Err(_) => return wrong() };
+                // (the bar of one is taller than the other's: windows get what's left)
+                self.ui.close_all();
+                self.fly_close();
+                self.ui.set_start(self.config.start.clone());
+                self.rebar();
+            }
             "start-lately" => { self.config.start.lately = on!(); self.ui.set_start(self.config.start.clone()); }
             "bar-names" => { self.config.bar.names = match serde_json::from_value(value.clone()) { Ok(v) => v, Err(_) => return wrong() }; self.rebar(); }
             "pointer-speed" => { self.config.input.pointer_accel = (number!().clamp(-1.0, 1.0) * 100.0).round() / 100.0; inputs = true; }
