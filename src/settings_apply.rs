@@ -184,6 +184,8 @@ impl Brackhorn {
                 self.rebar();
             }
             "bar-size" => { self.config.bar.size = match serde_json::from_value(value.clone()) { Ok(v) => v, Err(_) => return wrong() }; self.rebar(); }
+            "start-size" => { self.config.start.size = match serde_json::from_value(value.clone()) { Ok(v) => v, Err(_) => return wrong() }; self.ui.set_start(self.config.start.clone()); }
+            "start-lately" => { self.config.start.lately = on!(); self.ui.set_start(self.config.start.clone()); }
             "bar-names" => { self.config.bar.names = match serde_json::from_value(value.clone()) { Ok(v) => v, Err(_) => return wrong() }; self.rebar(); }
             "pointer-speed" => { self.config.input.pointer_accel = (number!().clamp(-1.0, 1.0) * 100.0).round() / 100.0; inputs = true; }
             "pointer-faster" => { self.config.input.accel_profile = if on!() { "adaptive" } else { "flat" }.into(); inputs = true; }
@@ -284,6 +286,7 @@ impl Brackhorn {
             "access": { "text": self.config.access.text, "zoom": self.config.access.zoom, "contrast": self.config.access.contrast, "one_key": self.config.access.one_key, "keyboard": self.osk_on(), "colors": self.config.access.colors, "flash": self.config.access.flash, "keyboard_by_itself": self.config.access.keyboard },
             "time": { "hours_24": self.config.time.hours_24, "monday": self.config.time.monday },
             "bar": self.config.bar,
+            "start": self.config.start,
             // (a game or a movie is open: somebody who'd ask something waits)
             "busy": self.idle_inhibitors.iter().any(|s| s.is_alive()) || self.outputs.iter().any(|o| self.fullscreen_window(o).is_some()),
             "replay": { "on": self.config.recorder.replay, "seconds": self.config.recorder.replay_seconds, "runs": self.recording.replays() },

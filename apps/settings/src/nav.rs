@@ -24,7 +24,7 @@ pub const SECTIONS: [Section; 23] = [
     s("printers", "Printers", "print", false, "print scan paper"),
     s("input", "Mouse and keyboard", "mouse", false, "touchpad pointer speed scroll layout typing keys repeat"),
     s("personalization", "Personalization", "brush", false, "theme wallpaper background colors accent dark light fonts look animations"),
-    s("bar", "Bar", "bar", false, "taskbar panel icons middle small clock seconds cpu memory names hide edge"),
+    s("bar", "Start and bar", "bar", false, "taskbar panel menu tiles icons middle small clock seconds cpu memory names hide edge"),
     s("apps", "Apps", "apps", false, "default browser remove uninstall start up"),
     s("accounts", "Accounts", "user", false, "password sign in user picture people"),
     s("time", "Time and language", "time", false, "clock date zone region language format"),
@@ -67,7 +67,7 @@ mod tests {
     #[test]
     fn what_people_type_is_found() {
         let first = |t: &str| find(t).first().map(|&i| SECTIONS[i].id);
-        for (typed, id) in [("disp", "display"), ("hz", "display"), ("night light", "display"), ("wifi", "network"), ("jelly", "server"), ("Home", "server"), ("wallp", "personalization"), ("taskb", "bar"), ("Bar", "bar"), ("nvidia", "updates"), ("up", "updates")] {
+        for (typed, id) in [("disp", "display"), ("hz", "display"), ("night light", "display"), ("wifi", "network"), ("jelly", "server"), ("Home", "server"), ("wallp", "personalization"), ("taskb", "bar"), ("Bar", "bar"), ("start menu", "bar"), ("nvidia", "updates"), ("up", "updates")] {
             assert_eq!(first(typed), Some(id), "{typed}");
         }
         assert_eq!(find("").len(), SECTIONS.len());

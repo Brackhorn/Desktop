@@ -447,19 +447,15 @@ impl Brackhorn {
 
                     if state.ui.launcher.is_open() && !mods.logo {
                         state.suppressed_keys.push(raw);
-                        let apps = std::mem::take(&mut state.ui.apps);
-                        let result = state.ui.launcher.key(&apps, sym, mods, handle.modified_sym().key_char().map(String::from));
-                        state.ui.apps = apps;
-                        state.ui.mark_dirty();
-                        return match result {
-                            crate::ui::launcher::LauncherAction::Launch(app) => {
-                                state.ui.launcher.close();
-                                state.launch_app(&app);
-                                FilterResult::Intercept(None)
-                            }
-                            crate::ui::launcher::LauncherAction::Close => FilterResult::Intercept(Some(Action::ToggleLauncher)),
-                            crate::ui::launcher::LauncherAction::None => FilterResult::Intercept(None),
-                        };
+                        let text = handle.modified_sym().key_char().map(String::from);
+                        let output = state.output_under(state.pointer.current_location()).and_then(|o| state.output_geometry(&o)).unwrap_or_default();
+                        match state.ui.start_key(output, sym, mods, text) {
+                            crate::ui::launcher::Act::Press(spot) => state.start_pressed(spot),
+                            crate::ui::launcher::Act::Change(what) => state.start_change(what),
+                            crate::ui::launcher::Act::Close => return FilterResult::Intercept(Some(Action::ToggleLauncher)),
+                            crate::ui::launcher::Act::None => {}
+                        }
+                        return FilterResult::Intercept(None);
                     }
                     if state.ui.settings.is_some() && raw_sym == Keysym::Escape {
                         state.suppressed_keys.push(raw);
@@ -542,6 +538,7 @@ impl Brackhorn {
                     self.ui.launcher.close();
                 } else {
                     self.ui.open_launcher();
+                    self.look_at_sound();
                 }
                 self.ui.mark_dirty();
             }
@@ -1322,7 +1319,7 @@ impl Brackhorn {
         }
 
         if state == ButtonState::Released && std::mem::take(&mut self.bar_pulled) { self.config.save(); }
-        if state == ButtonState::Released { self.slide_released(); self.fly_released(); self.overview_released(); }
+        if state == ButtonState::Released { self.slide_released(); self.start_released(pos); self.fly_released(); self.overview_released(); }
         if state == ButtonState::Pressed && !pointer.is_grabbed() && !self.locked {
             self.rest_over();
             let under = self.under(pos);
@@ -1546,15 +1543,8 @@ impl Brackhorn {
                 self.ui.close_all();
                 self.switch_workspace(i);
             }
-            Hit::Rail(RailItem::Settings) => {
-                self.ui.close_all();
-                self.open_settings_app();
-            }
-            Hit::Rail(RailItem::Files) => {
-                self.ui.close_all();
-                crate::session::spawn(&self.config.files());
-            }
-            Hit::Rail(RailItem::Power) | Hit::PowerButton => self.toggle_power_menu(),
+            Hit::Start(spot) => self.start_clicked(spot, button),
+            Hit::PowerButton => self.toggle_power_menu(),
             Hit::Volume => {
                 self.refresh_volume();
                 self.fly_toggle(crate::flyouts::Fly::Sound { outputs: false });
@@ -1583,12 +1573,7 @@ impl Brackhorn {
                 self.ui.launcher.close();
                 self.ui.mark_dirty();
             }
-            Hit::LauncherApp(i) | Hit::LauncherTile(i) => {
-                if let Some(app) = self.ui.apps.get(i).cloned() {
-                    self.ui.launcher.close();
-                    self.launch_app(&app);
-                }
-            }
+            Hit::LauncherSearch => if let Some(what) = self.ui.launcher.take_name() { self.start_change(what); },
             Hit::Notification(id) => {
                 self.ui.notes.retain(|n| n.id != id);
                 self.ui.notifications.retain(|n| n.id != id);
@@ -1617,7 +1602,7 @@ impl Brackhorn {
             Hit::Status => self.fly_toggle(crate::flyouts::Fly::Battery),
             Hit::Bell => { self.ui.notes_seen = true; self.ui.mark_dirty(); self.fly_toggle(crate::flyouts::Fly::Bell { scroll: 0 }); }
             Hit::Tray(index) => self.tray_pressed(index),
-            Hit::BarEmpty | Hit::LauncherSearch => {
+            Hit::BarEmpty => {
                 self.bar_pulled = button == BTN_LEFT && hit == Hit::BarEmpty && !self.config.bar.lock;
                 self.ui.close_all();
             }
@@ -1702,15 +1687,6 @@ impl Brackhorn {
         }
     }
 
-    /// Start menu tiles as desktop ids (the defaults until the user pins something).
-    pub(crate) fn start_pins(&self) -> Vec<String> {
-        if self.ui.pinned.is_empty() {
-            self.ui.pinned_apps().into_iter().map(|i| self.ui.apps[i].id.clone()).collect()
-        } else {
-            self.ui.pinned.clone()
-        }
-    }
-
     pub(crate) fn menu_action(&mut self, action: crate::ui::MenuAction) {
         use crate::ui::MenuAction;
         match action {
@@ -1730,22 +1706,6 @@ impl Brackhorn {
             MenuAction::UnpinTaskbar(id) => {
                 self.ui.taskbar_pins.retain(|p| *p != id);
                 self.config.taskbar = Some(self.ui.taskbar_pins.clone());
-                self.config.save();
-            }
-            MenuAction::PinStart(id) => {
-                let mut pins = self.start_pins();
-                if !pins.contains(&id) {
-                    pins.push(id);
-                }
-                self.ui.pinned = pins.clone();
-                self.config.pinned = pins;
-                self.config.save();
-            }
-            MenuAction::UnpinStart(id) => {
-                let mut pins = self.start_pins();
-                pins.retain(|p| *p != id);
-                self.ui.pinned = pins.clone();
-                self.config.pinned = pins;
                 self.config.save();
             }
             MenuAction::CloseWindows(ids) => {
@@ -1790,8 +1750,8 @@ impl Brackhorn {
                 self.scroll_accum -= steps as f64 * 15.0;
                 match hit {
                     Hit::Fly => self.fly_scroll(steps),
-                    Hit::LauncherApp(_) | Hit::LauncherSearch | Hit::LauncherBackdrop => {
-                        self.ui.launcher.scroll(steps, 600.0);
+                    Hit::Start(_) | Hit::LauncherSearch => {
+                        if let Some(geo) = self.output_under(pos).and_then(|o| self.output_geometry(&o)) { self.ui.scroll_start(geo, pos, steps); }
                         // Scrolling changes the row under a stationary mouse.
                         self.ui.hover = match self.under(pos) { Under::Ui(hit) => Some(hit), _ => None };
                         self.ui.mark_dirty();

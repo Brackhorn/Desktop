@@ -20,6 +20,7 @@ pub struct App {
     pub wm_class: Option<String>,
     /// What else it can be started for ("New private window"): the words and the command.
     pub can: Vec<(String, String)>,
+    pub game: bool,
 }
 
 pub fn data_dirs() -> Vec<PathBuf> {
@@ -155,6 +156,7 @@ fn builtin() -> Vec<App> {
         terminal: false,
         wm_class: Some(id.into()),
         can: Vec::new(),
+        game: false,
     };
     vec![
         app("brackhorn-terminal", "Terminal", "Terminal emulator", &["terminal", "shell", "console", "command"]),
@@ -252,6 +254,7 @@ pub fn discover() -> Vec<App> {
                     exec: clean_exec(exec),
                     icon: map.get("Icon").cloned(),
                     terminal: truthy("Terminal"),
+                    game: list("Categories").iter().any(|c| c == "game") && !id.to_lowercase().contains("steam.desktop"),
                     wm_class: map.get("StartupWMClass").map(|s| s.to_ascii_lowercase()),
                     can: if map.contains_key("Actions") { std::fs::read_to_string(&path).map(|t| actions(&t, map["Actions"].as_str(), &locale)).unwrap_or_default() } else { Vec::new() },
                 });

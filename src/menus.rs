@@ -35,10 +35,18 @@ pub enum Doing {
     Mute,
     Panel(Fly),
     Quiet(bool),
+    Start(crate::start::Change),
+    /// How the list of everything is ordered: by when it was used.
+    ByUse(bool),
+    Forget(Option<crate::start::LateOf>),
+    Naming(usize, String),
+    OpenFolder(String),
+    /// The folder something is in.
+    Beside(std::path::PathBuf),
     ClearNotes,
 }
 
-fn row(label: impl Into<String>, what: Doing) -> MenuRow { MenuRow::new(label, MenuAction::Do(what)) }
+pub(crate) fn row(label: impl Into<String>, what: Doing) -> MenuRow { MenuRow::new(label, MenuAction::Do(what)) }
 
 /// "super+e" as it's said: Win E.
 fn said(keys: &str) -> String {
@@ -158,15 +166,6 @@ impl Brackhorn {
         out
     }
 
-    fn start_app_rows(&self, i: usize) -> Option<Vec<MenuRow>> {
-        let a = self.ui.apps.get(i)?;
-        let id = || a.id.clone();
-        let mut out = vec![MenuRow::new("Open", MenuAction::Launch(i))];
-        out.push(if self.start_pins().contains(&a.id) { MenuRow::new("Unpin from Start", MenuAction::UnpinStart(id())) } else { MenuRow::new("Pin to Start", MenuAction::PinStart(id())) });
-        out.push(if self.ui.is_pinned_taskbar(&a.id) { MenuRow::new("Unpin from the bar", MenuAction::UnpinTaskbar(id())) } else { MenuRow::new("Pin to the bar", MenuAction::PinTaskbar(id())) });
-        Some(out)
-    }
-
     /// What opens for this part of the bar or of the start menu: its heading, its lines.
     fn rows_for(&mut self, hit: &Hit) -> Option<(String, Vec<MenuRow>)> {
         let none = String::new();
@@ -186,7 +185,7 @@ impl Brackhorn {
                 let item = self.ui.bar_items(&info).into_iter().find(|i| &i.hit == hit)?;
                 (none, self.app_rows(&item))
             }
-            Hit::LauncherApp(i) | Hit::LauncherTile(i) => (self.ui.apps.get(*i)?.name.clone(), self.start_app_rows(*i)?),
+            Hit::Start(spot) => (none, self.start_spot_rows(spot)),
             _ => return None,
         })
     }
@@ -207,7 +206,7 @@ impl Brackhorn {
             return true;
         }
         let Some((title, rows)) = self.rows_for(hit).filter(|r| !r.1.is_empty()) else { return false };
-        let in_start = matches!(hit, Hit::LauncherApp(_) | Hit::LauncherTile(_));
+        let in_start = matches!(hit, Hit::Start(_));
         let (anchor, up) = if in_start { (local, false) } else { self.ui.close_all(); self.fly_close(); self.ui.bar_menu_anchor(geo, local) };
         self.ui.show_menu(anchor, up, title, rows, Some(hit.clone()));
         // (what plays and where is looked for while it's open)
@@ -267,6 +266,12 @@ impl Brackhorn {
         match what {
             Doing::Settings(page) => { self.ui.close_all(); if page.is_empty() { self.open_settings_app(); } else { crate::session::spawn(&format!("brackhorn-settings {page}")); } }
             Doing::Run(cmd) => { self.ui.close_all(); crate::session::spawn(&cmd); }
+            Doing::Start(what) => self.start_change(what),
+            Doing::ByUse(on) => { self.config.start.by_use = on; self.config.save(); self.ui.set_start(self.config.start.clone()); }
+            Doing::Forget(what) => { crate::start::forget(what.as_ref()); self.ui.launcher.late.retain(|l| what.as_ref().is_some_and(|w| l.what != *w)); self.ui.launcher.touch(); }
+            Doing::Naming(g, name) => { self.ui.launcher.edit = true; self.ui.launcher.start_naming(g, name); }
+            Doing::OpenFolder(name) => self.ui.launcher.open_folder(Some(name)),
+            Doing::Beside(path) => { self.ui.close_all(); if let Some(dir) = path.parent() { crate::session::spawn(&format!("{} {}", self.config.files(), crate::start_press::quoted(dir))); } }
             Doing::AllWindows => self.overview_toggle(),
             Doing::ShowDesktop => self.show_desktop(),
             Doing::SideBySide => self.side_by_side(),

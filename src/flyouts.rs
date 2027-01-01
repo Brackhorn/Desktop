@@ -352,13 +352,28 @@ impl Brackhorn {
     pub fn play_on(&self, output: String) { self.fly_do(Do::Output(output)); }
     pub fn mute_apps(&self, ids: &[u64]) { for id in ids { self.fly_do(Do::Mute(*id)); } }
 
+    /// The start menu's music tile has the song that plays, with its picture.
+    fn start_hears(&mut self) {
+        let art = self.fly.sound.song.as_ref().and_then(|s| self.fly.art.as_ref().filter(|a| a.0 == s.art).and_then(|a| a.1.clone()));
+        self.ui.start_song = self.fly.sound.song.as_ref().map(|s| crate::ui::launcher::Song { title: s.title.clone(), playing: s.playing, art });
+        if self.ui.launcher.is_open() { self.ui.mark_dirty(); }
+    }
+
+    /// Pauses what plays, or goes to the next one.
+    pub fn song_do(&self, what: &'static str) { if let Some(s) = &self.fly.sound.song { self.fly_do(Do::Song(s.bus.clone(), what)); } }
+
+    pub fn copy_words(&mut self, text: &str) {
+        let clip = Arc::new(Clip { forms: vec![("text/plain;charset=utf-8".into(), text.as_bytes().to_vec())], what: What::Text(String::new()), pinned: false });
+        self.set_copied(clip);
+    }
+
     fn fly_do(&self, d: Do) { if let Some(w) = &self.fly.work { let _ = w.send(d); } }
 
     fn fly_news(&mut self, news: News) {
         match news {
-            News::Sound(s) => { if self.fly.drag.is_some() { return } if s == self.fly.sound { return } self.fly.sound = s; self.refresh_menu(); }
+            News::Sound(s) => { if self.fly.drag.is_some() { return } if s == self.fly.sound { return } self.fly.sound = s; self.start_hears(); self.refresh_menu(); }
             News::Link(said) => self.links_news(said),
-            News::Art(url, p) => self.fly.art = Some((url, p.map(Arc::new))),
+            News::Art(url, p) => { self.fly.art = Some((url, p.map(Arc::new))); self.start_hears(); }
             News::Copied(forms) => {
                 let Some(what) = pictured(&forms) else { return };
                 // The same thing again is the newest one, not a second one.

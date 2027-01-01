@@ -43,6 +43,8 @@ mod session;
 mod settings_apply;
 mod shortcuts;
 mod shell;
+mod start;
+mod start_press;
 mod state;
 mod talk;
 mod theme;

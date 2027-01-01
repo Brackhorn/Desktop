@@ -541,8 +541,20 @@ pub fn apps_for(apps: &[AppEntry], mime: &str) -> Vec<AppEntry> {
     out
 }
 
+/// For the start menu's Lately: this file, now. Only the last few are kept, here on this PC.
+fn note_opened(path: &Path) {
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+    let mut all: Vec<serde_json::Value> = brackhorn_app::kept::load("lately")["files"].as_array().cloned().unwrap_or_default();
+    let name = path.to_string_lossy();
+    all.retain(|f| f[0] != *name);
+    all.insert(0, serde_json::json!([name, now]));
+    all.truncate(40);
+    brackhorn_app::kept::save("lately", serde_json::json!({ "files": all }));
+}
+
 /// Launches `app` on `path`, substituting desktop-entry field codes.
 pub fn launch(app: &AppEntry, path: &Path) {
+    if path.is_file() { note_opened(path); }
     let file = shell_quote(&path.to_string_lossy());
     let uri = shell_quote(&format!("file://{}", path.display()));
     let mut used = false;

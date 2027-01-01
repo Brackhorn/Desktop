@@ -16,6 +16,7 @@ pub struct Config {
     pub comfort: Comfort,
     pub recorder: Recorder,
     pub bar: Bar,
+    pub start: crate::start::Start,
     /// Shortcuts the person changed: what it does, and its keys (`super+shift+h`).
     pub shortcuts: BTreeMap<String, String>,
     /// Per-connector display settings, keyed by connector name (e.g. `DP-1`).
@@ -43,6 +44,7 @@ impl Default for Config {
             comfort: Comfort::default(),
             recorder: Recorder::default(),
             bar: Bar::default(),
+            start: Default::default(),
             shortcuts: BTreeMap::new(),
             display: HashMap::new(),
             workspaces: 4,

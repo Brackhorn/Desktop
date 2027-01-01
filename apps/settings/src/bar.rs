@@ -1,4 +1,4 @@
-//! The bar: where it is, how big, what's on it and how the apps stand there.
+//! Start and the bar: how big Start is, where the bar is, what's on it and how the apps stand there.
 
 use serde_json::{Value, json};
 
@@ -6,6 +6,7 @@ use crate::{page::{Block, Did, row}, personal::Ask};
 
 const EDGES: [&str; 4] = ["bottom", "top", "left", "right"];
 const SIZES: [&str; 3] = ["small", "normal", "big"];
+const STARTS: [&str; 3] = ["small", "big", "whole"];
 const NAMES: [&str; 3] = ["never", "open", "always"];
 
 pub fn blocks(desk: &Value) -> Vec<Block> {
@@ -13,9 +14,14 @@ pub fn blocks(desk: &Value) -> Vec<Block> {
     let at = |list: &[&str], v: &Value| list.iter().position(|x| *v == **x);
     let words = |w: &[&str]| -> Vec<String> { w.iter().map(|s| s.to_string()).collect() };
     let two = |v: &Value| v.as_bool().map(usize::from);
+    let start = &desk["start"];
     vec![
         Block::Card(vec![
-            row("Where it is", "").choice("bar-edge", words(&["Bottom", "Top", "Left", "Right"]), at(&EDGES, &b["edge"])),
+            row("How big Start is", "").choice("start-size", words(&["Small", "Big", "Whole screen"]), at(&STARTS, &start["size"])),
+            row("Lately", "What you opened last, in Start").switch("start-lately", start["lately"] == true),
+        ]),
+        Block::Card(vec![
+            row("Where the bar is", "").choice("bar-edge", words(&["Bottom", "Top", "Left", "Right"]), at(&EDGES, &b["edge"])),
             row("Icons", "").choice("bar-middle", words(&["At the left", "In the middle"]), two(&b["middle"])),
             row("Size", "").choice("bar-size", words(&["Small", "Normal", "Big"]), at(&SIZES, &b["size"])),
             row("Hide it by itself", "It comes back when the mouse goes there").switch("bar-hide", b["hide"] == true),
@@ -37,6 +43,8 @@ pub fn blocks(desk: &Value) -> Vec<Block> {
 pub fn did(id: &str, did: &Did) -> Ask {
     let one = |what: &'static str, list: &[&str], i: usize| list.get(i).map_or(Ask::Nothing, |s| Ask::Set(what, json!(s)));
     match (id, did) {
+        ("start-size", Did::Chose(i)) => one("start-size", &STARTS, *i),
+        ("start-lately", Did::Switched(on)) => Ask::Set("start-lately", json!(on)),
         ("bar-edge", Did::Chose(i)) => one("bar-edge", &EDGES, *i),
         ("bar-size", Did::Chose(i)) => one("bar-size", &SIZES, *i),
         ("bar-names", Did::Chose(i)) => one("bar-names", &NAMES, *i),
@@ -62,6 +70,7 @@ mod tests {
         assert_eq!(set("bar-together", Did::Chose(1)), ("bar-together", json!(false)));
         assert_eq!(set("bar-middle", Did::Chose(1)), ("bar-middle", json!(true)));
         assert_eq!(set("bar-size", Did::Chose(2)), ("bar-size", json!("big")));
+        assert_eq!(set("start-size", Did::Chose(2)), ("start-size", json!("whole")));
         assert_eq!(set("bar-size", Did::Chose(7)), ("", Value::Null));
     }
 }

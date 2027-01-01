@@ -65,7 +65,7 @@ pub fn bar_width() -> i32 { of_size([58, BAR_WIDTH, 84]) }
 /// A bar down a side of the screen is as wide as the date.
 pub const BAR_WIDTH: i32 = 68;
 
-pub use launcher::RailItem;
+pub use launcher::Spot;
 
 /// What the pointer is over inside the shell UI.
 #[derive(Debug, Clone, PartialEq)]
@@ -86,13 +86,11 @@ pub enum Hit {
     Status,
     PowerButton,
     BarEmpty,
-    /// An app in the alphabetical list, by index into `Ui::apps`.
-    LauncherApp(usize),
-    /// A pinned tile has a separate hover identity, even for the same app.
-    LauncherTile(usize),
+    /// Something in the start menu that can be pressed.
+    Start(Spot),
+    /// The start menu where there's nothing to press.
     LauncherSearch,
     LauncherBackdrop,
-    Rail(RailItem),
     PowerItem(PowerAction),
     PowerBackdrop,
     Notification(u32),
@@ -131,8 +129,6 @@ pub enum MenuAction {
     Launch(usize),
     PinTaskbar(String),
     UnpinTaskbar(String),
-    PinStart(String),
-    UnpinStart(String),
     CloseWindows(Vec<usize>),
     /// An entry of a tray app's own menu.
     Tray { bus: String, path: String, id: i32, enabled: bool, shows_window: bool },
@@ -401,6 +397,9 @@ pub struct Ui {
     window_outlines: HashMap<usize, [SolidColorBuffer; 4]>,
     titlebar_seams: HashMap<usize, SolidColorBuffer>,
     pub launcher: Launcher,
+    /// The start menu as it's set, and what plays for its music tile.
+    pub start: crate::start::Start,
+    pub start_song: Option<launcher::Song>,
     pub switcher: Option<Switcher>,
     /// Every window is shown at once (`overview`).
     pub overview: bool,
@@ -423,7 +422,7 @@ pub struct Ui {
     pub audio_input_name: String,
     pub microphone_level: u16,
     pub microphone_monitor: crate::audio::MonitorStatus,
-    /// Desktop-file ids pinned to the start menu.
+    /// Desktop-file ids pinned to the start menu before it had groups.
     pub pinned: Vec<String>,
     /// Desktop-file ids pinned to the taskbar.
     pub taskbar_pins: Vec<String>,
@@ -511,6 +510,8 @@ impl Ui {
             window_outlines: HashMap::new(),
             titlebar_seams: HashMap::new(),
             launcher: Launcher::default(),
+            start: config.start.clone(),
+            start_song: None,
             switcher: None,
             overview: false,
             touched: false,
@@ -779,7 +780,7 @@ impl Ui {
             });
         if changed {
             self.apps = apps;
-            self.launcher.sync_apps(&self.apps);
+            self.sync_start();
             self.dirty = true;
         }
     }
@@ -799,6 +800,7 @@ impl Ui {
         let now = Instant::now();
         let mut redraw = false;
         self.finish_apps_scan();
+        if self.launcher.tend(&self.apps) { redraw = true; }
         // Flatpak writes exported desktop files asynchronously while an app
         // is installed. Periodic discovery makes the launcher notice them
         // without restarting Brackhorn, while avoiding a filesystem walk every
