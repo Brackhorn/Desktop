@@ -10,7 +10,6 @@ mod nav;
 mod page;
 mod panel;
 mod personal;
-mod server;
 mod tool;
 mod updates;
 
@@ -43,7 +42,6 @@ struct Settings {
     lost: bool,
     display: Display,
     updates: updates::Updates,
-    server: server::Server,
     input: input::Input,
     papers: Vec<String>,
     panel: panel::Panel,
@@ -109,7 +107,7 @@ fn clock() -> i64 { std::time::SystemTime::now().duration_since(std::time::UNIX_
 impl Settings {
     fn new(section: usize) -> Settings {
         Settings {
-            palette: AppPalette::load(), fonts: brackhorn_app::fonts(), desk: None, lost: false, display: Display::default(), updates: updates::Updates::default(), server: server::Server::default(), input: input::Input::default(), papers: Vec::new(), panel: panel::Panel::default(), dialog: None, section, search: Editor::new(String::new()),
+            palette: AppPalette::load(), fonts: brackhorn_app::fonts(), desk: None, lost: false, display: Display::default(), updates: updates::Updates::default(), input: input::Input::default(), papers: Vec::new(), panel: panel::Panel::default(), dialog: None, section, search: Editor::new(String::new()),
             focus: Focus::Side(section), keys: false, hot: None, down: 0.0, side_down: 0.0, list: None, slide: None, drag: None, wrong: None, trial: None, tools: Tools::look(),
         }
     }
@@ -146,7 +144,6 @@ impl Settings {
             },
             "notices" => self.desk.as_ref().map(|d| vec![Block::Card(vec![row("Quiet", "Nothing pops up. What programs say still lands on the bell on the bar.").icon("moon").switch("quiet", d["quiet"] == true)])]).unwrap_or_default(),
             "updates" => self.updates.blocks(clock()),
-            "server" => self.server.blocks(clock()),
             _ => vec![Block::Card(vec![row(s.name, "This page is still in the Settings from before.").icon(s.icon).button("open-before", "Open it there").off_unless(self.tools.before, "This page isn't here yet.")])],
         }
     }
@@ -216,7 +213,6 @@ impl Settings {
     /// A page that asks for what it shows does so when it's opened.
     fn arrived(&mut self, ctx: &mut Ctx<Self>) {
         if SECTIONS[self.section].id == "updates" && !self.updates.at_it() { self.look_for_updates(ctx); }
-        if SECTIONS[self.section].id == "server" && !self.server.at_it() { self.server_does(vec![], ctx); }
         let id = SECTIONS[self.section].id;
         if panel::PAGES.contains(&id) { self.open_panel(id, ctx); } else { self.panel.close(); }
         if id == "personalization" { self.papers = personal::papers(); self.make_thumbs(ctx); }
@@ -233,7 +229,11 @@ impl Settings {
     fn panel_said(&mut self, said: Option<Value>, ctx: &mut Ctx<Self>) {
         use panel::Said;
         let w = |v: &Value, k: &str| v[k].as_str().unwrap_or("").to_string();
-        let opened = match self.panel.heard(said) {
+        let was = self.panel.behind().to_string();
+        let heard = self.panel.heard(said);
+        // (another page starts at its top)
+        if self.panel.behind() != was { self.down = 0.0; self.focus = Focus::Page(0); }
+        let opened = match heard {
             Said::Meter => Ok(()),
             Said::Page => { self.hold(ctx.width, ctx.height); Ok(()) }
             Said::Say(why) => { self.say(why, ctx); Ok(()) }
@@ -250,6 +250,7 @@ impl Settings {
                 Ok(())
             }
             Said::Run(run) => match run.split_first() { Some((p, a)) => start(p, &a.iter().map(String::as_str).collect::<Vec<_>>()), None => Ok(()) },
+            Said::Copy(text, words) => { ctx.copy_text(text); self.say(words, ctx); Ok(()) }
             Said::Before(page) => start(BEFORE, &["--page", &page]),
             Said::Nothing => Ok(()),
         };
@@ -323,29 +324,6 @@ impl Settings {
         }
     }
 
-    fn server_does(&mut self, what: Vec<String>, ctx: &mut Ctx<Self>) {
-        if !what.is_empty() { self.server.busy(); }
-        let to = ctx.sender();
-        server::run(what, move |v, why| { let _ = to.send(Box::new(move |s: &mut Settings, ctx: &mut Ctx<Settings>| {
-            s.server.heard(v);
-            if let Some(w) = why { s.say(w, ctx); }
-            s.hold(ctx.width, ctx.height);
-            ctx.redraw();
-        })); });
-    }
-
-    fn server_did(&mut self, id: &str, did: &Did, ctx: &mut Ctx<Self>) -> Result<(), String> {
-        use server::Ask;
-        match self.server.did(id, did) {
-            Ask::Do(what) => self.server_does(what, ctx),
-            Ask::Link(link) => { ctx.copy_text(link.as_str()); self.say(format!("Copied: {link}"), ctx); }
-            Ask::Web(at) => return start("xdg-open", &[&at]),
-            Ask::Page(page) => return start(BEFORE, &["--page", &page]),
-            Ask::Nothing => {}
-        }
-        Ok(())
-    }
-
     fn look_for_updates(&mut self, ctx: &mut Ctx<Self>) {
         self.updates.looking();
         let to = ctx.sender();
@@ -394,7 +372,6 @@ impl Settings {
         let opened = match id {
             "cooler" => start(COOLER, &[]),
             id if SECTIONS[self.section].id == "updates" => self.updates_did(id, &did, ctx),
-            id if SECTIONS[self.section].id == "server" => self.server_did(id, &did, ctx),
             "panel-again" => { self.open_panel(SECTIONS[self.section].id, ctx); Ok(()) }
             id if panel::PAGES.contains(&SECTIONS[self.section].id) => { self.panel.did(id, &did); Ok(()) }
             id if SECTIONS[self.section].id == "personalization" => {
@@ -433,7 +410,7 @@ impl Settings {
         let Some(p) = l.controls.get(i).filter(|p| p.control.on) else { return };
         let (id, r) = (p.control.id.clone(), p.rect);
         match &p.control.kind {
-            Kind::Button { .. } => self.did(&id, Did::Pressed, ctx),
+            Kind::Button { .. } | Kind::Go | Kind::Back => self.did(&id, Did::Pressed, ctx),
             Kind::Switch(on) => self.did(&id, Did::Switched(!on), ctx),
             Kind::Choice { names, at } => {
                 let to = match x { Some(x) => Layout::segment(&self.fonts, names, r.x, x), None => Some(at.map_or(0, |a| (a + 1) % names.len())) };
@@ -935,9 +912,6 @@ mod tests {
         s.updates.running("");
         s.updates.heard(updates::News::Line(json!({ "app": "brackhorn-desktop", "state": "downloading", "pct": 40 })));
         shot(&s, "updates-running", 1240.0, 930.0, 1.0);
-        let mut s = with("server");
-        s.server = server::example();
-        shot(&s, "server", 1240.0, 700.0, 1.0);
         for (i, p) in personal::example().into_iter().enumerate() {
             let file = std::env::var_os("BRACKHORN_WALLPAPERS").map(std::path::PathBuf::from).and_then(|d| { let mut l: Vec<_> = std::fs::read_dir(d).ok()?.flatten().map(|e| e.path()).collect(); l.sort(); l.get(i).cloned() });
             page::keep_thumb(p, file.and_then(|f| page::thumb(&f.to_string_lossy())));
@@ -954,11 +928,16 @@ mod tests {
         s.input.shortcuts = true;
         shot(&s, "input-shortcuts", 1240.0, 700.0, 1.0);
         // The pages hearth-pc-panel makes, from what it says about a made-up PC (written by its own test).
-        for (id, said) in [("system", include_str!("example/system.json")), ("printers", include_str!("example/printers.json")), ("apps", include_str!("example/apps.json")), ("accounts", include_str!("example/accounts.json")), ("time", include_str!("example/time.json")), ("access", include_str!("example/access.json")), ("privacy", include_str!("example/privacy.json")), ("sound", include_str!("example/sound.json")), ("network", include_str!("example/network.json")), ("bluetooth", include_str!("example/bluetooth.json")), ("ai", include_str!("example/ai.json")), ("game", include_str!("example/game.json")), ("remote", include_str!("example/remote.json")), ("devices", include_str!("example/devices.json")), ("help", include_str!("example/help.json")), ("lights", include_str!("example/lights.json"))] {
+        for (id, said) in [("system", include_str!("example/system.json")), ("printers", include_str!("example/printers.json")), ("apps", include_str!("example/apps.json")), ("accounts", include_str!("example/accounts.json")), ("time", include_str!("example/time.json")), ("access", include_str!("example/access.json")), ("privacy", include_str!("example/privacy.json")), ("sound", include_str!("example/sound.json")), ("network", include_str!("example/network.json")), ("bluetooth", include_str!("example/bluetooth.json")), ("ai", include_str!("example/ai.json")), ("game", include_str!("example/game.json")), ("remote", include_str!("example/remote.json")), ("devices", include_str!("example/devices.json")), ("help", include_str!("example/help.json")), ("lights", include_str!("example/lights.json")), ("server", include_str!("example/server.json"))] {
             let mut s = with(id);
             s.panel = panel::Panel::example(id, &serde_json::from_str::<Value>(said).unwrap()["blocks"]);
             s.panel.heard(Some(json!({ "is": "meter", "id": "hears", "at": 0.625 })));
             shot(&s, id, 1240.0, 930.0, 1.5);
+        }
+        for (name, said) in [("folders", include_str!("example/server-folders.json")), ("drives", include_str!("example/server-drives.json")), ("apps", include_str!("example/server-apps.json")), ("house", include_str!("example/server-house.json")), ("rules", include_str!("example/server-rules.json"))] {
+            let mut s = with("server");
+            s.panel = panel::Panel::example("server", &serde_json::from_str::<Value>(said).unwrap()["blocks"]);
+            shot(&s, &format!("server-{name}"), 1240.0, 930.0, 1.5);
         }
         let mut s = with("system");
         s.dialog = Some(Dialog { id: "x".into(), title: "Join Home 5G".into(), text: "Type its password. It's on the router, or ask whoever set it up.".into(), ok: "Join".into(), field: Some(Editor::at_end("secret12".into())), secret: true, hint: "Password".into(), only: false });

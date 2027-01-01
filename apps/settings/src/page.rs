@@ -32,6 +32,10 @@ pub enum Kind {
     Meter(f32),
     /// A few words at the end of a row. Only looked at.
     Note(String),
+    /// A page behind this row.
+    Go,
+    /// Back to the page before (beside the page's own name).
+    Back,
 }
 
 impl Kind {
@@ -58,6 +62,8 @@ pub struct Row {
 #[derive(Debug, Clone, PartialEq)]
 pub enum Block {
     Heading(String),
+    /// The name of a page behind another one, with the way back.
+    Back(String),
     Card(Vec<Row>),
     /// The screens as they stand beside each other, to drag: name, x, y, width, height.
     Screens(Vec<(String, f32, f32, f32, f32)>),
@@ -107,7 +113,7 @@ pub struct Layout {
     /// Desktop pixels for one of the arranging board's.
     pub board: f32,
 }
-enum Part { Heading(String), Card, Line, Icon(&'static str), Title(String), Sub(String), Board }
+enum Part { Heading(String), Page(String), Card, Line, Icon(&'static str), Title(String), Sub(String), Board }
 
 const TITLE: f32 = 15.0;
 const SUB: f32 = 13.0;
@@ -134,6 +140,7 @@ fn control_width(f: &Fonts, k: &Kind) -> f32 {
         Kind::Picture { .. } => 120.0,
         Kind::Meter(_) => 250.0,
         Kind::Note(t2) => t(t2).ceil(),
+        Kind::Go | Kind::Back => BUTTON_H,
     }
 }
 fn segment_width(f: &Fonts, name: &str) -> f32 { Canvas::text_width(f, name, 14.0, Weight::Medium).ceil() + 30.0 }
@@ -158,6 +165,11 @@ pub fn lay_out(f: &Fonts, blocks: &[Block], x: f32, width: f32) -> Layout {
             Block::Heading(text) => {
                 l.parts.push((Rect { x, y: y + 12.0, w: width, h: 24.0 }, Part::Heading(text.clone())));
                 y += 46.0;
+            }
+            Block::Back(text) => {
+                l.controls.push(Placed { rect: Rect { x, y, w: BUTTON_H, h: BUTTON_H }, control: Control { id: "back".into(), kind: Kind::Back, on: true } });
+                l.parts.push((Rect { x: x + BUTTON_H + 12.0, y, w: width - BUTTON_H - 12.0, h: BUTTON_H }, Part::Page(text.clone())));
+                y += BUTTON_H + 18.0;
             }
             Block::Screens(screens) => {
                 let h = 260.0;
@@ -247,6 +259,7 @@ impl Layout {
             if y > seen || y + r.h < 0.0 { continue; }
             match part {
                 Part::Heading(t) => { c.text(f, t, r.x, y + r.h / 2.0, 16.0, Weight::Medium, Align::Start, look.text); }
+                Part::Page(t) => { let t = Canvas::ellipsize(f, t, 20.0, Weight::Medium, r.w); c.text(f, &t, r.x, y + r.h / 2.0, 20.0, Weight::Medium, Align::Start, look.text); }
                 Part::Card => c.rounded_rect(r.x, y, r.w, r.h, 12.0, look.card),
                 Part::Board => { c.rounded_rect(r.x, y, r.w, r.h, 12.0, look.field); c.rounded_rect_outline(r.x, y, r.w, r.h, 12.0, 1.0, look.line); }
                 Part::Line => c.rounded_rect(r.x, y, r.w, r.h, 0.0, look.line),
@@ -327,6 +340,11 @@ pub fn draw_control(c: &mut Canvas, f: &Fonts, p: &AppPalette, look: &Look, plac
             let (n, gap) = (24, 4.0);
             let w = (r.w - gap * (n - 1) as f32) / n as f32;
             for i in 0..n { c.rounded_rect(x + i as f32 * (w + gap), y + r.h / 2.0 - 7.0, w, 14.0, 3.0, if (i as f32) < v * n as f32 { look.accent } else { look.button }); }
+        }
+        Kind::Go | Kind::Back => {
+            let back = placed.control.kind == Kind::Back;
+            if back || (hover && on) { c.circle(x + r.w / 2.0, y + r.h / 2.0, r.h / 2.0, ink(if hover { look.button.layer(look.text, 0.10) } else { look.button })); }
+            c.symbol(if back { Symbol::ArrowLeft } else { Symbol::ChevronRight }, x + r.w / 2.0, y + r.h / 2.0, 18.0, ink(if back { look.text } else { look.soft }));
         }
         Kind::Note(t) => { c.text(f, t, x + r.w, y + r.h / 2.0, 14.0, Weight::Regular, Align::End, look.soft); }
     }

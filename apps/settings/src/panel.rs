@@ -8,7 +8,7 @@ use serde_json::{Value, json};
 use crate::page::{Block, Control, Did, Kind, Row, row};
 
 const PANEL: &str = "/usr/share/nimbus/desktop/shell/hearth-pc-panel";
-pub const PAGES: [&str; 16] = ["system", "sound", "network", "bluetooth", "printers", "apps", "accounts", "time", "access", "privacy", "ai", "game", "remote", "devices", "help", "lights"];
+pub const PAGES: [&str; 17] = ["system", "sound", "network", "bluetooth", "printers", "apps", "accounts", "time", "access", "privacy", "ai", "game", "remote", "devices", "help", "lights", "server"];
 
 #[derive(Default)]
 pub struct Panel {
@@ -24,7 +24,7 @@ fn s(v: &Value, k: &str) -> String { v[k].as_str().unwrap_or("").to_string() }
 
 /// The names a page may use for its pictures (icon.rs).
 fn icon(name: &str) -> Option<&'static str> {
-    ["pc", "sun", "sound", "net", "bt", "print", "mouse", "game", "flag", "server", "music", "folder", "doc", "lock", "fan", "battery", "wifi", "keyboard", "phone", "mic", "ai", "apps", "user", "cube", "time", "cast", "help"].into_iter().find(|n| *n == name)
+    ["pc", "sun", "sound", "net", "bt", "print", "mouse", "game", "flag", "server", "music", "folder", "doc", "lock", "fan", "battery", "wifi", "keyboard", "phone", "mic", "ai", "apps", "user", "cube", "time", "cast", "help", "movie", "picture"].into_iter().find(|n| *n == name)
 }
 
 fn control(v: &Value) -> Option<Control> {
@@ -38,6 +38,7 @@ fn control(v: &Value) -> Option<Control> {
         "slider" => Kind::Slider { at: v["at"].as_f64()?.clamp(0.0, 1.0) as f32, says: s(v, "says") },
         "meter" => Kind::Meter(v["at"].as_f64()?.clamp(0.0, 1.0) as f32),
         "note" => Kind::Note(s(v, "text")),
+        "go" => Kind::Go,
         _ => return None,
     };
     Some(Control { id: s(v, "id"), kind, on: v["able"] != false })
@@ -46,6 +47,7 @@ fn control(v: &Value) -> Option<Control> {
 pub fn blocks(v: &Value) -> Vec<Block> {
     v.as_array().into_iter().flatten().filter_map(|b| {
         if let Some(h) = b["heading"].as_str() { return Some(Block::Heading(h.into())); }
+        if let Some(h) = b["back"].as_str() { return Some(Block::Back(h.into())); }
         let rows: Vec<Row> = b["card"].as_array()?.iter().map(|r| {
             let mut line = row(&s(r, "title"), &s(r, "sub"));
             line.icon = icon(r["icon"].as_str().unwrap_or(""));
@@ -56,7 +58,7 @@ pub fn blocks(v: &Value) -> Vec<Block> {
     }).collect()
 }
 
-pub enum Said { Page, Meter, Say(String), Dialog(Value), Pick(Value), Run(Vec<String>), Before(String), Nothing }
+pub enum Said { Page, Meter, Say(String), Dialog(Value), Pick(Value), Run(Vec<String>), Copy(String, String), Before(String), Nothing }
 
 impl Panel {
     /// Starts the page's program. `tell` hears each line it says, and None when it has gone.
@@ -100,6 +102,9 @@ impl Panel {
         self.blocks = Some(vec![Block::Card(vec![row("This page didn't answer", "The part of the system that knows about it stopped, or isn't on this PC.").button("panel-again", "Try again")])]);
     }
 
+    /// Which of the pages behind this one it is ("" for the page itself).
+    pub fn behind(&self) -> &str { self.blocks.iter().flatten().find_map(|b| if let Block::Back(t) = b { Some(t.as_str()) } else { None }).unwrap_or("") }
+
     pub fn blocks(&self) -> Vec<Block> { self.blocks.clone().unwrap_or_default() }
 
     pub fn heard(&mut self, said: Option<Value>) -> Said {
@@ -123,6 +128,7 @@ impl Panel {
             "dialog" => Said::Dialog(v),
             "pick" => Said::Pick(v),
             "run" => Said::Run(v["run"].as_array().into_iter().flatten().filter_map(|a| a.as_str().map(String::from)).collect()),
+            "copy" => Said::Copy(s(&v, "text"), s(&v, "say")),
             "before" => Said::Before(s(&v, "page")),
             _ => Said::Nothing,
         }
