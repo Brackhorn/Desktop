@@ -305,6 +305,7 @@ pub struct Ui {
     clock_text: String,
     /// (percent, charger connected)
     battery: Option<(u8, bool)>,
+    battery_watch: BatteryWatch,
     pub network: crate::tray::NetworkLink,
     pub tray_items: Vec<crate::tray::TrayItem>,
     /// Bumped when the tray apps change, so the taskbar knows to redraw.
@@ -384,7 +385,8 @@ impl Ui {
             hover: None,
             titlebar_hover: None,
             clock_text: clock_text(),
-            battery: read_battery(),
+            battery: None,
+            battery_watch: BatteryWatch::start(read_battery),
             network: crate::tray::NetworkLink::None,
             tray_items: Vec::new(),
             tray_generation: 0,
@@ -630,7 +632,7 @@ impl Ui {
                 self.dirty = true;
             }
             // Checked every tick so plugging in shows up straight away.
-            let battery = read_battery();
+            let battery = self.battery_watch.now();
             if battery != self.battery {
                 self.battery = battery;
                 self.dirty = true;
@@ -919,6 +921,53 @@ pub fn emphasized_decelerate(t: f64) -> f64 {
 /// "time|date", split by the taskbar into two lines.
 fn clock_text() -> String {
     chrono::Local::now().format(&crate::config::hours("%-I:%M %p|%-m/%-d/%Y")).to_string()
+}
+
+/// Reads the battery on a thread of its own. Many laptops' firmware takes its time over each answer (70 ms on the first one this ran on), and nothing may
+/// wait for that here: the pointer and the keys stood still once a second.
+pub struct BatteryWatch(std::sync::Arc<std::sync::Mutex<Option<(u8, bool)>>>);
+
+impl BatteryWatch {
+    fn start(read: impl Fn() -> Option<(u8, bool)> + Send + 'static) -> Self {
+        let last = std::sync::Arc::new(std::sync::Mutex::new(None));
+        let to = std::sync::Arc::downgrade(&last);
+        let run = move || {
+            loop {
+                let found = read();
+                let Some(to) = to.upgrade() else { return };
+                if let Ok(mut to) = to.lock() { *to = found; }
+                drop(to);
+                std::thread::sleep(Duration::from_secs(1));
+            }
+        };
+        if let Err(e) = std::thread::Builder::new().name("battery".into()).spawn(run) {
+            tracing::warn!("the battery isn't shown: {e}");
+        }
+        Self(last)
+    }
+
+    /// What was read last, without waiting.
+    fn now(&self) -> Option<(u8, bool)> {
+        self.0.lock().ok().and_then(|b| *b)
+    }
+}
+
+#[cfg(test)]
+mod battery_tests {
+    use super::*;
+
+    #[test]
+    fn a_slow_battery_holds_nothing_up() {
+        let begun = Instant::now();
+        let watch = BatteryWatch::start(|| {
+            std::thread::sleep(Duration::from_millis(400));
+            Some((57, false))
+        });
+        assert_eq!(watch.now(), None);
+        assert!(begun.elapsed() < Duration::from_millis(200), "it waited for the battery");
+        let found = (0..100).find_map(|_| { std::thread::sleep(Duration::from_millis(50)); watch.now() });
+        assert_eq!(found, Some((57, false)));
+    }
 }
 
 /// The laptop's own battery level and whether it is on a charger. Device batteries
