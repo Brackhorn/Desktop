@@ -1,9 +1,11 @@
 //! What's in the text on screen: finding words in all of it, and web addresses that can be opened.
 
 use alacritty_terminal::{
+    event::EventListener,
     grid::Dimensions,
     index::{Column, Direction, Line, Point},
     term::{Term, cell::Flags, search::{Match, RegexIter, RegexSearch}},
+    vte::ansi::{ClearMode, Handler},
 };
 
 /// More than this many aren't counted.
@@ -86,6 +88,18 @@ pub fn link_at<T>(term: &Term<T>, at: Point) -> Option<String> {
     links(term).into_iter().find(|l| l.at.contains(&at)).map(|l| l.to)
 }
 
+/// Takes everything away but the line being typed, which goes to the top.
+pub fn clear<T: EventListener>(term: &mut Term<T>) {
+    let mut line = term.grid().cursor.point.line.0;
+    while line > 0 && term.grid()[Line(line - 1)][term.last_column()].flags.contains(Flags::WRAPLINE) { line -= 1; }
+    if line > 0 {
+        term.scroll_up(line as usize);
+        term.move_up(line as usize);
+    }
+    term.clear_screen(ClearMode::Saved);
+    term.selection = None;
+}
+
 #[cfg(test)]
 mod tests {
     use alacritty_terminal::{event::VoidListener, term::Config, vte::ansi::Processor};
@@ -111,6 +125,18 @@ mod tests {
         assert_eq!(find(&t, "(error)").len(), 1);
         assert_eq!(find(&t, "nothing").len(), 0);
         assert_eq!(find(&t, "").len(), 0);
+    }
+
+    #[test]
+    fn clearing_keeps_the_line_being_typed() {
+        let mut t = term(10, "a\r\nb\r\nc\r\nd\r\ne\r\n$ abcdefghijk");
+        assert!(t.history_size() > 0);
+        clear(&mut t);
+        let row = |t: &Term<VoidListener>, l: i32| (0..10).map(|c| t.grid()[Line(l)][Column(c)].c).collect::<String>();
+        assert_eq!((row(&t, 0).as_str(), row(&t, 1).trim_end(), row(&t, 2).trim_end()), ("$ abcdefgh", "ijk", ""), "also when it goes over the edge");
+        assert_eq!((t.history_size(), t.grid().cursor.point), (0, Point::new(Line(1), Column(3))));
+        clear(&mut t);
+        assert_eq!(row(&t, 0), "$ abcdefgh", "twice does no harm");
     }
 
     #[test]

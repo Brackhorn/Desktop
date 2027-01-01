@@ -425,11 +425,12 @@ impl App {
 
     fn open_menu(&mut self, x: f64, y: f64) {
         let link = self.point_in(self.focus(), x, y).and_then(|(p, _)| text::link_at(&self.part()?.term.lock(), p));
-        let chosen = self.part().is_some_and(|p| p.term.lock().selection_to_string().is_some_and(|t| !t.is_empty()));
+        let chosen = self.has_chosen();
         let pastes = self.data_device.as_ref().is_some_and(|d| d.data().selection_offer().is_some());
         let can = panel::ITEMS.map(|(what, ..)| match what {
             Do::Copy => chosen,
             Do::Paste => pastes,
+            Do::Clear => self.at_the_shell(),
             Do::OpenLink => link.is_some(),
             Do::SplitRight => self.can_split(false),
             Do::SplitDown => self.can_split(true),
@@ -439,11 +440,23 @@ impl App {
         self.dirty = true;
     }
 
+    fn has_chosen(&self) -> bool { self.part().is_some_and(|p| p.term.lock().selection_to_string().is_some_and(|t| !t.is_empty())) }
+
+    /// Not in a program that has the window to itself (an editor, a pager).
+    fn at_the_shell(&self) -> bool { self.part().is_some_and(|p| !p.term.lock().mode().contains(TermMode::ALT_SCREEN)) }
+
+    fn clear(&mut self) {
+        if !self.at_the_shell() { return; }
+        if let Some(part) = self.part() { text::clear(&mut part.term.lock()); }
+        self.look_again();
+    }
+
     fn run(&mut self, what: Do, link: Option<String>) {
         match what {
             Do::Copy => self.pending_copy = true,
             Do::Paste => self.paste(),
             Do::SelectAll => self.select_all(),
+            Do::Clear => self.clear(),
             Do::OpenLink => if let Some(link) = link { open(&link) },
             Do::NewTab => self.new_tab(),
             Do::SplitRight => self.split(false),
@@ -840,6 +853,7 @@ impl App {
                 Keysym::C | Keysym::c => Some(Do::Copy),
                 Keysym::V | Keysym::v => Some(Do::Paste),
                 Keysym::A | Keysym::a => Some(Do::SelectAll),
+                Keysym::K | Keysym::k => Some(Do::Clear),
                 Keysym::T | Keysym::t => Some(Do::NewTab),
                 Keysym::D | Keysym::d => Some(Do::SplitRight),
                 Keysym::E | Keysym::e => Some(Do::SplitDown),
@@ -876,6 +890,17 @@ impl App {
             }
             self.dirty = true;
             return;
+        }
+        // As everywhere else: Ctrl C copies what's chosen (and stops a program when nothing is), Ctrl V pastes. An editor that fills the
+        // window keeps its own Ctrl V.
+        if !mods.alt {
+            match key {
+                Keysym::c | Keysym::C if mods.ctrl && !mods.shift && self.has_chosen() => return self.pending_copy = true,
+                Keysym::Insert if mods.ctrl && !mods.shift => return self.pending_copy = true,
+                Keysym::v | Keysym::V if mods.ctrl && !mods.shift && self.at_the_shell() => return self.paste(),
+                Keysym::Insert if mods.shift && !mods.ctrl => return self.paste(),
+                _ => {}
+            }
         }
         let Some(mode) = self.part().map(|p| *p.term.lock().mode()) else { return };
         if let Some(bytes) = input::key_bytes(&event, &mods, mode) {
@@ -925,6 +950,11 @@ impl KeyboardHandler for App {
         self.handle_key(event, false);
         if std::mem::take(&mut self.pending_copy) {
             self.copy(qh);
+            // Once it's copied with Ctrl C nothing is chosen, so the next one stops the program.
+            if !self.modifiers.shift && self.find.as_ref().is_none_or(|f| !f.typing) {
+                if let Some(part) = self.part() { part.term.lock().selection = None; }
+                self.dirty = true;
+            }
         }
     }
     fn repeat_key(&mut self, _: &Connection, _: &QueueHandle<Self>, _: &wl_keyboard::WlKeyboard, _: u32, event: KeyEvent) {
