@@ -407,6 +407,31 @@ pub fn configure_device(device: &mut smithay::reexports::input::Device, cfg: &cr
     }
 }
 
+
+/// Longer than this for one picture and the pointer is seen to hang.
+const HITCH: Duration = Duration::from_millis(50);
+thread_local! { static HITCHES: std::cell::RefCell<Vec<std::time::Instant>> = const { std::cell::RefCell::new(Vec::new()) }; }
+
+/// Whether one more may be said: 20 in any minute.
+fn allowed(said: &mut Vec<std::time::Instant>, now: std::time::Instant) -> bool {
+    said.retain(|t| now.saturating_duration_since(*t) < Duration::from_secs(60));
+    let ok = said.len() < 20;
+    if ok { said.push(now); }
+    ok
+}
+
+#[cfg(test)]
+mod hitch_tests {
+    use super::*;
+
+    #[test]
+    fn hitches_are_said_but_never_flood_the_log() {
+        let (mut said, start) = (Vec::new(), std::time::Instant::now());
+        assert_eq!((0..100).filter(|i| allowed(&mut said, start + Duration::from_millis(*i))).count(), 20);
+        assert!(allowed(&mut said, start + Duration::from_secs(61)));
+    }
+}
+
 fn scan_connectors(state: &mut Brackhorn) {
     let events: Vec<DrmScanEvent> = {
         let Backend::Udev(u) = &mut state.backend else { return };
@@ -1007,6 +1032,11 @@ fn render(state: &mut Brackhorn, crtc: crtc::Handle) {
     let total = frame_start.elapsed();
     if total > Duration::from_millis(4) {
         tracing::debug!(?scene_time, ?total, elements = scene.elements.len(), "slow frame");
+    }
+    // One that a person sees as a hitch is in the log as it is, so a slow PC can be found out about (20 a minute at most).
+    if total > HITCH && HITCHES.with(|h| allowed(&mut h.borrow_mut(), std::time::Instant::now())) {
+        let window = state.focused_window().map(|w| crate::handlers::xdg::window_app_id(&w)).unwrap_or_default();
+        info!(?scene_time, rest = ?total.saturating_sub(scene_time), elements = scene.elements.len(), animating = scene.animating, %window, size = ?output.current_mode().map(|m| m.size), "the screen stood still for a moment");
     }
     // Animation smoothness report: how many frames missed a refresh.
     if let Backend::Udev(u) = &mut state.backend
