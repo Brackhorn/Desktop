@@ -38,6 +38,8 @@ pub struct Device {
     pub connected: bool,
     /// Percent, from the ones that say.
     pub battery: Option<u8>,
+    /// What it is, in BlueZ's words (audio-headset, input-mouse), or nothing.
+    pub kind: String,
 }
 #[derive(Debug)]
 pub enum Command {
@@ -109,6 +111,7 @@ pub fn decode(objects: Objects) -> Snapshot {
                 paired: flag(p, "Paired"),
                 connected: flag(p, "Connected"),
                 battery: interfaces.get("org.bluez.Battery1").and_then(|b| b.get("Percentage")).and_then(|v| u8::try_from(v).ok()),
+                kind: text(p, "Icon"),
             });
         }
     }

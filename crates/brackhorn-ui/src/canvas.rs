@@ -943,6 +943,9 @@ pub enum Symbol {
     Brightness,
     Gamepad,
     Airplane,
+    Mouse,
+    Keyboard,
+    Phone,
     /// The night: a moon that leaves what it's drawn on whole.
     Moon,
 }
@@ -1534,6 +1537,25 @@ impl Canvas {
             Symbol::Airplane => {
                 let shape = [(12.0, 2.5), (13.4, 4.5), (13.4, 9.5), (21.0, 14.2), (21.0, 16.0), (13.4, 13.8), (13.4, 18.6), (15.6, 20.2), (15.6, 21.6), (12.0, 20.6), (8.4, 21.6), (8.4, 20.2), (10.6, 18.6), (10.6, 13.8), (3.0, 16.0), (3.0, 14.2), (10.6, 9.5), (10.6, 4.5)];
                 self.polygon(&shape.map(|(x, y)| p(x, y)), color, 0.6 * u, color);
+            }
+            Symbol::Mouse => {
+                let (x, y) = p(6.5, 2.5);
+                if let Some(path) = rounded_rect_path(x, y, 11.0 * u, 19.0 * u, 5.5 * u) { self.stroke_path(&path, 1.6 * u, color); }
+                let (a, b) = (p(12.0, 6.5), p(12.0, 9.5));
+                self.line(a.0, a.1, b.0, b.1, stroke, color);
+            }
+            Symbol::Keyboard => {
+                let (x, y) = p(2.0, 6.0);
+                if let Some(path) = rounded_rect_path(x, y, 20.0 * u, 12.0 * u, 2.0 * u) { self.stroke_path(&path, 1.6 * u, color); }
+                for i in 0..4 { let (x, y) = p(5.3 + i as f32 * 3.9, 9.2); self.rounded_rect(x, y, 1.8 * u, 1.8 * u, 0.4 * u, color); }
+                let (a, b) = (p(8.0, 14.8), p(16.0, 14.8));
+                self.line(a.0, a.1, b.0, b.1, stroke, color);
+            }
+            Symbol::Phone => {
+                let (x, y) = p(6.5, 2.0);
+                if let Some(path) = rounded_rect_path(x, y, 11.0 * u, 20.0 * u, 2.2 * u) { self.stroke_path(&path, 1.6 * u, color); }
+                let (a, b) = (p(10.8, 18.6), p(13.2, 18.6));
+                self.line(a.0, a.1, b.0, b.1, stroke, color);
             }
             Symbol::Moon => {
                 let mut pb = PathBuilder::new();

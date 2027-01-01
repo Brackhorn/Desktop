@@ -74,8 +74,22 @@ fn plain(why: &str) -> String {
     if w.contains("timeout") || w.contains("timed out") || w.contains("noreply") { return "It didn't answer in time. Is it on, and near?".into(); }
     if w.contains("authenticationfailed") || w.contains("authenticationrejected") || w.contains("authenticationcanceled") { return "The two didn't agree on the code. Try again.".into(); }
     if w.contains("serviceunknown") || w.contains("nameha") || w.contains("namehasnoowner") { return "The part of the system for this isn't running.".into(); }
+    // (the system talking to itself: nothing in it for a person)
+    if w.contains("org.freedesktop") || w.contains("org.bluez") || w.contains("unknownmethod") || w.contains("dbus") { return "It didn't work. Try again, or open the settings below.".into(); }
     let end = why.rsplit(": ").next().unwrap_or(why).trim();
     if end.is_empty() { "It didn't work. Try again.".into() } else { end.to_string() }
+}
+
+/// The sign for what a Bluetooth device is.
+fn kind(what: &str) -> Symbol {
+    match what {
+        "audio-headset" | "audio-headphones" => Symbol::Music,
+        w if w.starts_with("audio") || w.starts_with("multimedia") => Symbol::Volume,
+        "input-gaming" => Symbol::Gamepad, "input-mouse" | "input-tablet" => Symbol::Mouse, "input-keyboard" => Symbol::Keyboard,
+        "phone" => Symbol::Phone, "computer" | "video-display" => Symbol::Monitor,
+        w if w.starts_with("camera") => Symbol::Camera,
+        _ => Symbol::Bluetooth,
+    }
 }
 
 /// A PC's sign on a Wi-Fi: how strong, in a word.
@@ -402,6 +416,29 @@ impl Brackhorn {
         d
     }
 
+    /// The pictures the battery's and the bell's panels show, looked for before anything is drawn.
+    pub(super) fn links_pictures(&mut self, open: &Fly, scale: f32) {
+        let px = (22.0 * scale).round() as u32;
+        let wanted: Vec<(String, String)> = match open {
+            Fly::Battery => self.fly.links.power.top.iter().flatten().map(|t| (String::new(), t.0.clone())).collect(),
+            Fly::Bell { scroll } => self.ui.notes.iter().skip(*scroll).take(MOST).map(|n| (n.icon.clone(), n.app_name.clone())).collect(),
+            _ => return,
+        };
+        for (icon, app) in wanted { for n in self.names_of(&icon, &app) { if self.ui.icons.get(&n, px).is_some() { break } } }
+    }
+
+    /// What an app's picture may be called, the likeliest first.
+    fn names_of(&self, icon: &str, app: &str) -> Vec<String> {
+        let low = app.to_lowercase();
+        let of_app = self.ui.app_for_app_id(app).or_else(|| self.ui.app_for_app_id(&low)).and_then(|i| self.ui.apps[i].icon.clone());
+        let ours = crate::ui::icons::our_picture(&format!("brackhorn-{}", low.replace(' ', "-"))).map(|n| format!("brackhorn:{n}"));
+        [(!icon.is_empty()).then(|| icon.trim_start_matches("file://").to_string()), of_app, ours, (!low.is_empty()).then_some(low)].into_iter().flatten().collect()
+    }
+
+    fn app_picture(&self, icon: &str, app: &str, scale: f32) -> Option<resvg::tiny_skia::Pixmap> {
+        self.names_of(icon, app).iter().find_map(|n| self.ui.icons.seen(n, (22.0 * scale).round() as u32))
+    }
+
     fn draw_wifi(&self, d: &mut Pen, asks: Option<&str>, scroll: usize) -> f32 {
         let l = &self.fly.links;
         let (text, soft) = (d.p.on_surface, d.p.on_surface_variant);
@@ -488,7 +525,7 @@ impl Brackhorn {
             let doing = l.busy.as_deref() == Some(v.path.as_str());
             let (word, tap) = if v.connected { ("Disconnect", Tap::Drop(v.path.clone())) } else if v.paired { ("Connect", Tap::Connect(v.path.clone())) } else { ("Add", Tap::Pair(v.path.clone())) };
             let sub = match (doing, v.connected, v.battery) { (true, true, _) => "Disconnecting…".into(), (true, ..) => "Connecting…".into(), (_, true, Some(b)) => format!("Connected, {b}% battery"), (_, true, None) => "Connected".into(), _ => String::new() };
-            line(d, y, Symbol::Bluetooth, &v.name, &sub, v.connected, 150.0);
+            line(d, y, kind(&v.kind), &v.name, &sub, v.connected, 150.0);
             end_button(d, y + ROW / 2.0, word, false, l.busy.is_none(), tap);
         };
         let word = |d: &mut Pen, y: f32, t: &str| d.text(t, 24.0, y + 14.0, 12.5, Weight::Regular, Align::Start, soft);
@@ -546,8 +583,9 @@ impl Brackhorn {
             None => { d.text("Looking…", 24.0, y + 18.0, 13.5, Weight::Regular, Align::Start, soft); y += 36.0; }
             Some(v) if v.is_empty() => { d.text("Nothing much is running", 24.0, y + 18.0, 13.5, Weight::Regular, Align::Start, soft); y += 36.0; }
             Some(v) => for (name, n) in v {
-                let t = d.cut(name, 14.0, Weight::Regular, W - 130.0);
-                d.text(&t, 24.0, y + 18.0, 14.0, Weight::Regular, Align::Start, text);
+                match self.app_picture("", name, d.c.scale) { Some(i) => d.c.image(&i, 24.0, y + 7.0, 22.0, 22.0, 1.0), None => d.c.symbol(if name == "Lumen" { Symbol::Monitor } else { Symbol::Apps }, 35.0, y + 18.0, 18.0, text) }
+                let t = d.cut(name, 14.0, Weight::Regular, W - 166.0);
+                d.text(&t, 60.0, y + 18.0, 14.0, Weight::Regular, Align::Start, text);
                 d.text(&format!("{n}%"), W - 24.0, y + 18.0, 13.5, Weight::Regular, Align::End, soft);
                 y += 36.0;
             },
@@ -574,7 +612,7 @@ impl Brackhorn {
             let tap = Spot::Link(Tap::Note(n.id));
             d.c.rounded_rect(14.0, y, W - 28.0, h, 12.0, if d.over(&tap) { d.p.surface_container_high } else { d.p.surface_container });
             d.spot((14.0, y, W - 28.0, h), tap);
-            d.c.symbol(Symbol::Bell, 36.0, y + 21.0, 18.0, d.p.primary);
+            match self.app_picture(&n.icon, &n.app_name, d.c.scale) { Some(i) => d.c.image(&i, 25.0, y + 10.0, 22.0, 22.0, 1.0), None => d.c.symbol(Symbol::Bell, 36.0, y + 21.0, 18.0, d.p.primary) }
             let when = n.at.format(&crate::config::hours(if n.at.date_naive() == today { "%-I:%M %p" } else { "%a %-I:%M %p" })).to_string();
             let taken = d.c_text(&when, W - 28.0, y + 21.0, soft);
             let title = d.cut(if n.summary.is_empty() { &n.app_name } else { &n.summary }, 14.0, Weight::Medium, W - 100.0 - taken);
@@ -679,6 +717,19 @@ mod tests {
         assert_eq!(hours(3_600), "1 hour");
         assert_eq!(hours(3_960), "1 hour 5 minutes");
         assert_eq!(hours(40), "5 minutes");
+    }
+
+    #[test]
+    fn nothing_of_the_systems_own_talk_is_shown() {
+        for why in ["AddAndActivateConnection2 is not a valid method of interface org.freedesktop.NetworkManager", "org.bluez.Error.Failed"] {
+            assert!(plain(why).starts_with("It didn't work."), "{}", plain(why));
+        }
+        assert_eq!(plain("Error: nm: The password is wrong"), "The password is wrong");
+    }
+
+    #[test]
+    fn each_kind_of_device_has_its_sign() {
+        assert!(matches!(kind("input-gaming"), Symbol::Gamepad) && matches!(kind("audio-headset"), Symbol::Music) && matches!(kind("audio-card"), Symbol::Volume) && matches!(kind(""), Symbol::Bluetooth));
     }
 
     #[test]

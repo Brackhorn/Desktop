@@ -598,6 +598,7 @@ impl Brackhorn {
                     if let Some(n) = self.ui.icon_for_app_id(&a.icon).or_else(|| self.ui.icon_for_app_id(&a.name.to_lowercase())) { self.ui.icons.get(&n, (22.0 * scale).round() as u32); }
                 }
             }
+            self.links_pictures(&open, scale as f32);
             let (f, p) = (self.ui.fonts.clone(), self.ui.palette.clone());
             let pen = match &open {
                 Fly::Calendar { month } => self.draw_calendar(*month, now, scale as f32, &f, &p),

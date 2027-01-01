@@ -21,6 +21,7 @@ procs = [mock('networkmanager', 'org.freedesktop.NetworkManager', '/', ''), mock
 M = dbusmock.MOCK_IFACE
 NM, NMP = 'org.freedesktop.NetworkManager', '/org/freedesktop/NetworkManager'
 nm = dbus.Interface(bus.get_object(NM, NMP), M)
+nm.AddMethod(NM, 'AddAndActivateConnection2', 'a{sa{sv}}ooa{sv}', 'ooa{sv}', 'ret = (dbus.ObjectPath("/"), dbus.ObjectPath("/"), dbus.Dictionary({}, signature="sv"))')   # (the made-up one only has the older way)
 wlan = str(nm.AddWiFiDevice('wlan0', 'wlan0', dbus.UInt32(100)))
 aps = {}
 for n, (name, power, rsn) in enumerate([('Home', 88, 0x100), ('Shop', 61, 0x100), ('Truck', 48, 0x100), ('Guest', 33, 0)]):
@@ -37,6 +38,7 @@ props(aps['Guest'], NM + '.AccessPoint', Flags=dbus.UInt32(0))
 bz = dbus.Interface(bus.get_object('org.bluez', '/org/bluez'), 'org.bluez.Mock')
 bz.AddAdapter('hci0', 'laptop')
 head = str(bz.AddDevice('hci0', '11:22:33:44:55:66', 'Headphones')); bz.AddDevice('hci0', '11:22:33:44:55:77', 'Mouse')
+for a, k in (('66', 'audio-headphones'), ('77', 'input-mouse')): dbus.Interface(bus.get_object('org.bluez', '/org/bluez/hci0/dev_11_22_33_44_55_' + a), M).AddProperty('org.bluez.Device1', 'Icon', k)
 bz.PairDevice('hci0', '11:22:33:44:55:66'); bz.PairDevice('hci0', '11:22:33:44:55:77'); bz.ConnectDevice('hci0', '11:22:33:44:55:66')
 adapter = dbus.Interface(bus.get_object('org.bluez', '/org/bluez/hci0'), dbus.PROPERTIES_IFACE)
 dbus.Interface(bus.get_object('org.bluez', '/org/bluez/hci0'), M).UpdateProperties('org.bluez.Adapter1', {'Powered': True})
@@ -67,8 +69,10 @@ click(*WIFI); time.sleep(1.5)
 click(1268 - 48, 744 - 16 - 54 * 2 - 60 - 54 * 3 + 27)   # (looked at in the picture: the first network near)
 see('wifi-asks')
 ask(type='truckstop12'); see('wifi-typed'); ask(keys='Enter'); time.sleep(1.5); see('wifi-joined')
-new = [s for s in dbus.Interface(bus.get_object(NM, NMP + '/Settings'), NM + '.Settings').ListConnections()]
-check('a network with a password is joined', len(new) >= 1, new)
+asked = [c for c in nm.GetCalls() if str(c[1]) == 'AddAndActivateConnection2']
+check('a network with a password is joined', len(asked) == 1, asked)
+if asked:
+    how = asked[0][2][0]; check('with its name and the password that was typed', bytes(bytearray(how['802-11-wireless']['ssid'])) == b'Shop' and str(how['802-11-wireless-security']['psk']) == 'truckstop12', list(how))
 ask(keys='Escape')
 
 click(*BLUE); time.sleep(3); see('bluetooth')
