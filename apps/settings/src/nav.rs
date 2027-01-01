@@ -62,6 +62,9 @@ mod tests {
     use super::*;
 
     #[test]
+    fn every_sections_icon_draws_inside_its_field() { for s in SECTIONS.iter() { crate::icon::tests::inside(s.icon); } }
+
+    #[test]
     fn what_people_type_is_found() {
         let first = |t: &str| find(t).first().map(|&i| SECTIONS[i].id);
         for (typed, id) in [("disp", "display"), ("hz", "display"), ("night light", "display"), ("wifi", "network"), ("jelly", "server"), ("Home", "server"), ("wallp", "personalization"), ("taskb", "bar"), ("Bar", "bar"), ("nvidia", "updates"), ("up", "updates")] {

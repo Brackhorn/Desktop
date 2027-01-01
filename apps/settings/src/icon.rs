@@ -178,16 +178,20 @@ pub fn draw(c: &mut Canvas, name: &str, cx: f32, cy: f32, size: f32, color: Colo
 }
 
 #[cfg(test)]
-mod tests {
+pub mod tests {
     use super::*;
 
     #[test]
     fn every_icon_draws_inside_its_field() {
-        for name in crate::nav::SECTIONS.iter().map(|s| s.icon).chain(["find", "open", "pc", "doc", "movie", "music", "folder", "picture"]) {
-            let b = path(words(name), 16.0, 16.0, 32.0).unwrap_or_else(|| panic!("{name} can't be read")).bounds();
-            assert!(b.left() >= 2.0 && b.top() >= 2.0 && b.right() <= 30.0 && b.bottom() <= 30.0, "{name}: {b:?}");
-            assert!(b.width() > 9.0 && b.height() > 9.0, "{name} is too small: {b:?}");
+        for name in ["find", "open", "pc", "doc", "movie", "music", "folder", "picture", "down"] {
+            inside(name);
         }
+    }
+
+    pub fn inside(name: &str) {
+        let b = path(words(name), 16.0, 16.0, 32.0).unwrap_or_else(|| panic!("{name} can't be read")).bounds();
+        assert!(b.left() >= 2.0 && b.top() >= 2.0 && b.right() <= 30.0 && b.bottom() <= 30.0, "{name}: {b:?}");
+        assert!(b.width() > 9.0 && b.height() > 9.0, "{name} is too small: {b:?}");
     }
 
     #[test]
