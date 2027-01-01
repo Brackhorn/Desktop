@@ -237,20 +237,18 @@ impl Brackhorn {
     pub(crate) fn menu_key(&mut self, sym: smithay::input::keyboard::Keysym) -> bool {
         use smithay::input::keyboard::Keysym as K;
         let Some(menu) = self.ui.context_menu.as_ref() else { return false };
-        let (at, more) = match &self.ui.hover { Some(Hit::MenuItem(i)) => (Some(*i), false), Some(Hit::MenuMore(i)) => (Some(*i), true), _ => (None, false) };
+        let (at, more) = match menu.keyed.as_ref().or(self.ui.hover.as_ref()) { Some(Hit::MenuItem(i)) => (Some(*i), false), Some(Hit::MenuMore(i)) => (Some(*i), true), _ => (None, false) };
         let rows: Vec<bool> = if more { menu.more.and_then(|m| menu.rows.get(m)).map(|r| r.more.iter().map(MenuRow::usable).collect()).unwrap_or_default() } else { menu.rows.iter().map(MenuRow::usable).collect() };
         let parent = menu.more;
         let hit = |i: usize| Some(if more { Hit::MenuMore(i) } else { Hit::MenuItem(i) });
         match sym {
-            K::Down | K::Up => if let Some(i) = next(&rows, at, sym == K::Down) { self.ui.hover = hit(i); if !more { self.ui.context_menu.as_mut().unwrap().more = None; } },
+            K::Down | K::Up => if let Some(i) = next(&rows, at, sym == K::Down) { self.menu_at(hit(i), if more { parent } else { None }); },
             K::Right if !more => if let Some(i) = at.filter(|i| menu.rows.get(*i).is_some_and(|r| !r.more.is_empty())) {
                 let first = menu.rows[i].more.iter().position(MenuRow::usable);
-                self.ui.context_menu.as_mut().unwrap().more = Some(i);
-                self.ui.measure_more();
-                self.ui.hover = first.map(Hit::MenuMore);
+                self.menu_at(first.map(Hit::MenuMore), Some(i));
             },
-            K::Left if more => { self.ui.hover = parent.map(Hit::MenuItem); self.ui.context_menu.as_mut().unwrap().more = None; }
-            K::Escape if more => { self.ui.hover = parent.map(Hit::MenuItem); self.ui.context_menu.as_mut().unwrap().more = None; }
+            K::Left if more => self.menu_at(parent.map(Hit::MenuItem), None),
+            K::Escape if more => self.menu_at(parent.map(Hit::MenuItem), None),
             K::Escape => self.ui.context_menu = None,
             K::Return | K::KP_Enter | K::space => if let Some(i) = at { self.menu_pressed(i, more); if self.ui.context_menu.as_ref().is_some_and(|m| m.more == Some(i)) && !more { self.menu_key(K::Right); } },
             _ => return true,
@@ -258,6 +256,11 @@ impl Brackhorn {
         self.ui.mark_dirty();
         self.queue_redraw_all();
         true
+    }
+
+    fn menu_at(&mut self, at: Option<Hit>, more: Option<usize>) {
+        if let Some(m) = self.ui.context_menu.as_mut() { (m.keyed, m.more) = (at, more); }
+        self.ui.measure_more();
     }
 
     pub(crate) fn do_from_menu(&mut self, what: Doing) {

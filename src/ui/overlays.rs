@@ -352,7 +352,7 @@ impl Ui {
     ) {
         let Some(rect) = self.context_menu_rect(output) else { return };
         let Some(menu) = self.context_menu.clone() else { return };
-        let (main, more) = match &self.hover { Some(Hit::MenuItem(i)) => (Some(*i), None), Some(Hit::MenuMore(i)) => (menu.more, Some(*i)), _ => (menu.more, None) };
+        let (main, more) = match menu.keyed.as_ref().or(self.hover.as_ref()) { Some(Hit::MenuItem(i)) => (Some(*i), None), Some(Hit::MenuMore(i)) => (menu.more, Some(*i)), _ => (menu.more, None) };
         let alpha = super::anim_t(menu.opened, std::time::Duration::from_millis(100)) as f32;
         if let Some((r, row)) = self.more_menu_rect(output).zip(menu.more.and_then(|i| menu.rows.get(i))) {
             let key = hash_of(&(rk(r), format!("{:?}", row.more), more, (scale * 1000.0) as i64));

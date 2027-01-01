@@ -148,6 +148,8 @@ pub struct ContextMenu {
     pub opened: Instant,
     /// Which line's own menu is open beside it.
     pub more: Option<usize>,
+    /// The line the arrow keys are at. (Not the pointer's: that stays where the pointer is.)
+    pub keyed: Option<Hit>,
     /// What it belongs to, to make its lines again when something changes.
     pub of: Option<Hit>,
     size: (i32, i32),
@@ -247,7 +249,7 @@ impl Ui {
 
     pub fn show_menu(&mut self, anchor: Point<i32, Logical>, up: bool, title: String, rows: Vec<MenuRow>, of: Option<Hit>) {
         let size = self.menu_size(&title, &rows);
-        self.context_menu = Some(ContextMenu { anchor, up, title, rows, opened: Instant::now(), more: None, of, size, more_size: (0, 0) });
+        self.context_menu = Some(ContextMenu { anchor, up, title, rows, opened: Instant::now(), more: None, keyed: None, of, size, more_size: (0, 0) });
         self.dirty = true;
     }
 
@@ -265,8 +267,9 @@ impl Ui {
 
     /// The pointer went to another line: what's behind it opens, what was behind another closes.
     pub fn menu_hover(&mut self) {
-        let Some(Hit::MenuItem(i)) = self.hover else { return };
         let Some(m) = &mut self.context_menu else { return };
+        if matches!(self.hover, Some(Hit::MenuItem(_) | Hit::MenuMore(_))) { m.keyed = None; }
+        let Some(Hit::MenuItem(i)) = self.hover else { return };
         let more = m.rows.get(i).is_some_and(|r| !r.more.is_empty()).then_some(i);
         if m.more != more { m.more = more; self.dirty = true; self.measure_more(); }
     }
