@@ -144,7 +144,7 @@ fn builtin() -> Vec<App> {
         app("brackhorn-monitor", "Task Manager", "System monitor", &["task", "manager", "monitor", "processes", "cpu", "memory", "performance"]),
         app("brackhorn-network", "Network", "Wi-Fi and network connections", &["network", "wifi", "wi-fi", "internet", "wireless"]),
         app("brackhorn-bluetooth", "Bluetooth", "Bluetooth devices", &["bluetooth", "pair", "headphones", "wireless"]),
-        app("brackhorn-settings", "Settings", "Brackhorn Settings", &["settings", "display", "hdr", "vrr", "wallpaper", "theme"]),
+        app("brackhorn-settings", "Settings", "All of this PC's settings", &["settings", "display", "hdr", "vrr", "wallpaper", "theme"]),
     ]
 }
 
@@ -246,8 +246,26 @@ fn is_older_twin(app: &App, native: &App) -> bool {
     app.id.starts_with(OLDER) && native.id != "brackhorn-settings" && app.name.eq_ignore_ascii_case(&native.name)
 }
 
+/// Our own apps go by what they are: Notes, not Brackhorn Notes (the owner, Dec 31, 2026). The older Settings has to differ from the one there is now
+/// for as long as both are in the menu.
+fn plain_name(app: &mut App) {
+    if app.id == "hearth-settings" {
+        app.name = "Older settings".into();
+        return;
+    }
+    if !(app.id.starts_with(OLDER) || app.id.starts_with("brackhorn-")) { return; }
+    for brand in ["Brackhorn ", "Hearth "] {
+        let Some(rest) = app.name.strip_prefix(brand) else { continue };
+        let rest = rest.trim_start_matches('(').trim_end_matches(')');
+        let mut letters = rest.chars();
+        if let Some(first) = letters.next() { app.name = first.to_uppercase().chain(letters).collect(); }
+        return;
+    }
+}
+
 fn merge_builtin(apps: &mut Vec<App>) {
     let native = builtin();
+    apps.iter_mut().for_each(plain_name);
     apps.retain(|app| !native.iter().any(|builtin| builtin.id == app.id || is_older_twin(app, builtin)));
     apps.extend(native);
 }
@@ -255,6 +273,22 @@ fn merge_builtin(apps: &mut Vec<App>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn our_apps_go_by_what_they_are() {
+        let named = |id: &str, name: &str| {
+            let mut a = builtin().remove(0);
+            (a.id, a.name) = (id.into(), name.into());
+            plain_name(&mut a);
+            a.name
+        };
+        assert_eq!(named("hearth-notes", "Brackhorn Notes"), "Notes");
+        assert_eq!(named("hearth-store-part-hearth-forge-app", "Hearth Forge"), "Forge");
+        assert_eq!(named("hearth-store-command-center", "Hearth AI Command Center"), "AI Command Center");
+        assert_eq!(named("hearth-join", "Brackhorn (game invites)"), "Game invites");
+        assert_eq!(named("hearth-settings", "Brackhorn Settings"), "Older settings");
+        assert_eq!(named("org.example.Hearth", "Hearth Stone"), "Hearth Stone", "somebody else's keeps its name");
+    }
 
     #[test]
     fn installed_native_launchers_merge_with_builtins_without_losing_other_apps() {
