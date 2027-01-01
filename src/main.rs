@@ -20,6 +20,7 @@ mod flyouts;
 mod focus;
 mod handlers;
 mod hdr;
+mod hitch;
 mod input;
 mod lock;
 mod magnifier;
@@ -78,7 +79,10 @@ fn init_logging(to_file: bool) {
         // Keep the previous session's log for debugging crashes.
         let _ = std::fs::rename(&path, dir.join("brackhorn.log.old"));
         if let Ok(file) = std::fs::File::create(&path) {
-            tracing_subscriber::registry().with(tracing_subscriber::fmt::layer().with_ansi(false).with_writer(std::sync::Mutex::new(file)).with_filter(filter)).init();
+            // What it prints as well goes into the system's own log, which is what "Send logs" sends: its file alone was never in it.
+            let said = tracing_subscriber::fmt::layer().with_ansi(false).without_time().with_target(false).with_writer(std::io::stderr);
+            let kept = tracing_subscriber::fmt::layer().with_ansi(false).with_writer(std::sync::Mutex::new(file));
+            tracing_subscriber::registry().with(filter).with(kept).with(said).init();
             return;
         }
     }

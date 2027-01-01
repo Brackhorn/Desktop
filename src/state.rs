@@ -344,9 +344,9 @@ impl Brackhorn {
                 Generic::new(display, Interest::READ, Mode::Level),
                 |_, display, state| {
                     // Safety: the display is never dropped while the loop runs.
-                    unsafe {
+                    crate::hitch::piece("what a program asked for", || unsafe {
                         display.get_mut().dispatch_clients(state).unwrap();
-                    }
+                    });
                     Ok(PostAction::Continue)
                 },
             )

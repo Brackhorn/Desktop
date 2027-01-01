@@ -126,6 +126,8 @@ pub struct UdevData {
     drm: DrmDevice,
     gbm: GbmDevice<DrmDeviceFd>,
     scanner: DrmScanner,
+    /// When the plugs were last asked what's on them.
+    asked: std::time::Instant,
     surfaces: HashMap<crtc::Handle, Surface>,
     pub keyboards: Vec<smithay::reexports::input::Device>,
     /// All input devices, so Settings can reconfigure them live.
@@ -263,6 +265,7 @@ pub fn run(config: Config) -> Result<(), Box<dyn std::error::Error>> {
         drm,
         gbm,
         scanner: DrmScanner::new(),
+        asked: std::time::Instant::now(),
         surfaces: HashMap::new(),
         keyboards: Vec::new(),
         devices: Vec::new(),
@@ -312,7 +315,10 @@ pub fn run(config: Config) -> Result<(), Box<dyn std::error::Error>> {
             u.keyboards.retain(|d| d != device);
             u.devices.retain(|d| d != device);
         }
-        state.process_input_event(event);
+        if let InputEvent::PointerMotion { event } = &event {
+            crate::hitch::waited(Duration::from(state.clock.now()).saturating_sub(Duration::from_micros(smithay::backend::input::Event::time(event))));
+        }
+        crate::hitch::piece("a key or the mouse", || state.process_input_event(event));
     })?;
 
     handle.insert_source(notifier, |event, _, state| match event {
@@ -371,15 +377,15 @@ pub fn run(config: Config) -> Result<(), Box<dyn std::error::Error>> {
     // before EDID/modes or its DRM surface are ready. The scanner consumes the
     // transition even if setup fails, so reconcile missing surfaces as well.
     handle.insert_source(Timer::from_duration(Duration::from_secs(2)), |_, _, state| {
-        scan_connectors(state);
+        look_at_connectors(state);
         TimeoutAction::ToDuration(Duration::from_secs(2))
     })?;
     crate::startup(&mut state);
 
     event_loop.run(None, &mut state, |state| {
-        rebuild_pending(state);
-        state.refresh();
-        if state.ui.tick() {
+        crate::hitch::piece("starting a screen again", || rebuild_pending(state));
+        crate::hitch::piece("putting things in order", || state.refresh());
+        if crate::hitch::piece("the bar and its panels", || state.ui.tick()) {
             state.queue_redraw_all();
         }
     })?;
@@ -408,35 +414,13 @@ pub fn configure_device(device: &mut smithay::reexports::input::Device, cfg: &cr
 }
 
 
-/// Longer than this for one picture and the pointer is seen to hang.
-const HITCH: Duration = Duration::from_millis(50);
-thread_local! { static HITCHES: std::cell::RefCell<Vec<std::time::Instant>> = const { std::cell::RefCell::new(Vec::new()) }; }
-
-/// Whether one more may be said: 20 in any minute.
-fn allowed(said: &mut Vec<std::time::Instant>, now: std::time::Instant) -> bool {
-    said.retain(|t| now.saturating_duration_since(*t) < Duration::from_secs(60));
-    let ok = said.len() < 20;
-    if ok { said.push(now); }
-    ok
-}
-
-#[cfg(test)]
-mod hitch_tests {
-    use super::*;
-
-    #[test]
-    fn hitches_are_said_but_never_flood_the_log() {
-        let (mut said, start) = (Vec::new(), std::time::Instant::now());
-        assert_eq!((0..100).filter(|i| allowed(&mut said, start + Duration::from_millis(*i))).count(), 20);
-        assert!(allowed(&mut said, start + Duration::from_secs(61)));
-    }
-}
-
 fn scan_connectors(state: &mut Brackhorn) {
     let events: Vec<DrmScanEvent> = {
         let Backend::Udev(u) = &mut state.backend else { return };
         if !u.session.is_active() { return; }
-        match u.scanner.scan_connectors(&u.drm) {
+        // Every plug is asked what's on it: a third of a second on some cards, and the pointer stands still that long.
+        u.asked = std::time::Instant::now();
+        match crate::hitch::piece("asking the screens", || u.scanner.scan_connectors(&u.drm)) {
             Ok(r) => r.into_iter().collect(),
             Err(err) => {
                 warn!("connector scan failed: {err}");
@@ -444,6 +428,35 @@ fn scan_connectors(state: &mut Brackhorn) {
             }
         }
     };
+    screens_found(state, events);
+}
+
+/// What the kernel knows of a plug without asking the screen: is something on it, and does it have any size to show.
+type Plug = (connector::State, bool);
+
+/// Whether the screens have to be asked again: one came or went, nothing is shown at all, or (now and then) one is there without a size yet.
+fn ask_again<K: std::hash::Hash + Eq>(known: &HashMap<K, connector::State>, now: &HashMap<K, Plug>, shows: bool, since: Duration) -> bool {
+    !shows
+        || known.len() != now.len()
+        || now.iter().any(|(k, (state, _))| known.get(k) != Some(state))
+        || since >= Duration::from_secs(30) && now.values().any(|(state, sizes)| *state == connector::State::Connected && !sizes)
+}
+
+/// Every two seconds: a plug whose news was missed is found, from what the kernel has written down, which takes no time.
+fn look_at_connectors(state: &mut Brackhorn) {
+    let ask = {
+        let Backend::Udev(u) = &state.backend else { return };
+        if !u.session.is_active() { return; }
+        let known = u.scanner.connectors().iter().map(|(h, i)| (*h, i.state())).collect();
+        let now = u.drm.resource_handles().map(|r| r.connectors().iter()
+            .filter_map(|h| u.drm.get_connector(*h, false).ok().map(|i| (*h, (i.state(), !i.modes().is_empty())))).collect()).unwrap_or_default();
+        ask_again(&known, &now, !u.surfaces.is_empty(), u.asked.elapsed())
+    };
+    if ask { scan_connectors(state) } else { screens_found(state, Vec::new()) }
+}
+
+/// Screens that came and went, and any that should be shown and aren't.
+fn screens_found(state: &mut Brackhorn, events: Vec<DrmScanEvent>) {
     for event in events {
         match event {
             DrmScanEvent::Disconnected {
@@ -1030,11 +1043,12 @@ fn render(state: &mut Brackhorn, crtc: crtc::Handle) {
     if !is_empty { state.screen_changed(&output); }
     super::post_repaint(state, &output, state.clock.now().into(), &states);
     let total = frame_start.elapsed();
+    crate::hitch::took("drawing", total);
     if total > Duration::from_millis(4) {
         tracing::debug!(?scene_time, ?total, elements = scene.elements.len(), "slow frame");
     }
     // One that a person sees as a hitch is in the log as it is, so a slow PC can be found out about (20 a minute at most).
-    if total > HITCH && HITCHES.with(|h| allowed(&mut h.borrow_mut(), std::time::Instant::now())) {
+    if total > crate::hitch::HITCH && crate::hitch::may_say() {
         let window = state.focused_window().map(|w| crate::handlers::xdg::window_app_id(&w)).unwrap_or_default();
         info!(?scene_time, rest = ?total.saturating_sub(scene_time), elements = scene.elements.len(), animating = scene.animating, %window, size = ?output.current_mode().map(|m| m.size), "the screen stood still for a moment");
     }
@@ -1110,4 +1124,25 @@ fn frame_finished(state: &mut Brackhorn, crtc: crtc::Handle, meta: &mut Option<D
     surface.last_vblank = Some(std::time::Instant::now());
     surface.redraw = RedrawState::Idle;
     schedule_redraw(state, &output);
+}
+
+#[cfg(test)]
+mod plug_tests {
+    use super::*;
+    use connector::State::{Connected, Disconnected};
+
+    /// The owner's PC (Jan 1, 2027): the mouse stood still for up to half a second, over and over. Every plug was asked every two seconds.
+    #[test]
+    fn the_screens_are_only_asked_when_something_changed() {
+        let known = HashMap::from([(1, Connected), (2, Disconnected)]);
+        let same = HashMap::from([(1, (Connected, true)), (2, (Disconnected, false))]);
+        let (soon, long) = (Duration::from_secs(2), Duration::from_secs(3600));
+        assert!(!ask_again(&known, &same, true, soon) && !ask_again(&known, &same, true, long));
+        assert!(ask_again(&known, &same, false, soon), "nothing is shown: looked for all the time");
+        assert!(ask_again(&known, &HashMap::from([(1, (Connected, true)), (2, (Connected, false))]), true, soon), "one came");
+        assert!(ask_again(&known, &HashMap::from([(1, (Disconnected, false)), (2, (Disconnected, false))]), true, soon), "one went");
+        assert!(ask_again(&known, &HashMap::from([(1, (Connected, true))]), true, soon), "a dock went, with its plug");
+        let bare = HashMap::from([(1, (Connected, false)), (2, (Disconnected, false))]);
+        assert!(!ask_again(&known, &bare, true, soon) && ask_again(&known, &bare, true, long), "a screen without a size: now and then");
+    }
 }
