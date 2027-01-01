@@ -79,7 +79,7 @@ use crate::{
     part::{Begin, Part},
     prefs::Prefs,
     render::{Marks, Renderer},
-    side::{Ctl, Quick, Side},
+    side::{Ctl, Panel, Quick},
 };
 
 const APP_ID: &str = "brackhorn-terminal";
@@ -156,7 +156,7 @@ struct App {
     prefs: Prefs,
     shells: Vec<prefs::Shell>,
     pcs: Vec<String>,
-    side: Option<Side>,
+    side: Option<Panel>,
     quick_hover: Option<usize>,
     /// Ctrl and Alt from the quick keys: they count for the next key.
     held: (bool, bool),
@@ -225,7 +225,7 @@ impl App {
     }
 
     fn open_side(&mut self, open: bool) {
-        self.side = open.then(Side::new);
+        self.side = open.then(Panel::new);
         self.menu = None;
         self.resize_parts();
     }

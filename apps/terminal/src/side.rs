@@ -16,7 +16,7 @@ const CURSORS: [&str; 3] = ["Line", "Block", "Under"];
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Ctl { Shut, Back, Look(usize), Size(i32), See(i32), Cursor(usize), Blinks, Shell, Quick, Keys }
 
-pub struct Side {
+pub struct Panel {
     pub hover: Option<Ctl>,
     /// The one the keyboard is at; the keys go to the text when there's none.
     pub at: Option<Ctl>,
@@ -40,8 +40,8 @@ const KEYS: [(&str, &str); 24] = [
     ("These settings", "Ctrl ,"), ("What was typed before", "Up, or Ctrl R to look for it"),
 ];
 
-impl Side {
-    pub fn new() -> Side { Side { hover: None, at: None, keys: false, scroll: 0.0 } }
+impl Panel {
+    pub fn new() -> Panel { Panel { hover: None, at: None, keys: false, scroll: 0.0 } }
 
     fn tall(&self) -> f32 { if self.keys { 70.0 + KEYS.len() as f32 * 38.0 + 16.0 } else { ROWS + ROW * 7.0 + 12.0 } }
 
@@ -260,7 +260,7 @@ mod tests {
             let panel = place(w, h);
             assert!(panel.x >= 0.0 && beside(w) >= 320.0);
             for keys in [false, true] {
-                let mut s = Side { keys, ..Side::new() };
+                let mut s = Panel { keys, ..Panel::new() };
                 let all = s.controls(panel.w, "bash", &f);
                 for (i, (a, ra)) in all.iter().enumerate() {
                     assert!(ra.x >= 0.0 && ra.x + ra.w <= panel.w, "{a:?} is in it at {w}");
