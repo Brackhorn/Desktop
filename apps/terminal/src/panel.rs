@@ -6,11 +6,12 @@ use brackhorn_ui::Color;
 use crate::layout::Rect;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Do { Copy, Paste, OpenLink, NewTab, SplitRight, SplitDown, Find, Close }
+pub enum Do { Copy, Paste, SelectAll, OpenLink, NewTab, SplitRight, SplitDown, Find, Close }
 
-pub const ITEMS: [(Do, &str, &str); 8] = [
+pub const ITEMS: [(Do, &str, &str); 9] = [
     (Do::Copy, "Copy", "Ctrl Shift C"),
     (Do::Paste, "Paste", "Ctrl Shift V"),
+    (Do::SelectAll, "Select all", "Ctrl Shift A"),
     (Do::OpenLink, "Open the link", "Ctrl click"),
     (Do::NewTab, "New tab", "Ctrl Shift T"),
     (Do::SplitRight, "Split to the right", "Ctrl Shift D"),
@@ -115,7 +116,7 @@ mod tests {
     fn the_menu_stays_in_the_window_and_skips_what_cant_be_done() {
         let mut can = [true; ITEMS.len()];
         can[0] = false;
-        can[2] = false;
+        can[3] = false;
         let mut m = Menu::at(990.0, 690.0, (1000.0, 700.0), can, None);
         assert!(m.place.x + m.place.w <= 1000.0 && m.place.y + m.place.h <= 700.0);
         assert_eq!(m.hit(m.place.x + 20.0, m.place.y + 10.0), None, "copy with nothing chosen");
@@ -123,10 +124,12 @@ mod tests {
         m.step(1);
         assert_eq!(m.hover, Some(1));
         m.step(1);
-        assert_eq!(m.hover, Some(3));
+        m.step(1);
+        assert_eq!(m.hover, Some(4));
         m.step(-1);
         m.step(-1);
-        assert_eq!(m.hover, Some(7));
+        m.step(-1);
+        assert_eq!(m.hover, Some(8));
     }
 
     #[test]

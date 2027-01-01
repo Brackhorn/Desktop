@@ -443,6 +443,7 @@ impl App {
         match what {
             Do::Copy => self.pending_copy = true,
             Do::Paste => self.paste(),
+            Do::SelectAll => self.select_all(),
             Do::OpenLink => if let Some(link) = link { open(&link) },
             Do::NewTab => self.new_tab(),
             Do::SplitRight => self.split(false),
@@ -506,6 +507,20 @@ impl App {
             .create_copy_paste_source(qh, ["text/plain;charset=utf-8", "text/plain", "UTF8_STRING"]);
         source.set_selection(device, self.last_serial);
         self.copy_source = Some((source, text));
+    }
+
+    /// All there is, also what's scrolled away, without the empty lines at the end. It's copied, as what's chosen with the mouse is.
+    fn select_all(&mut self) {
+        let Some(part) = self.part() else { return };
+        let mut term = part.term.lock();
+        let (top, last) = (term.topmost_line(), term.last_column());
+        let mut end = term.bottommost_line();
+        while end > top && (0..=last.0).all(|c| term.grid()[end][Column(c)].c == ' ') { end -= 1; }
+        let mut all = Selection::new(SelectionType::Simple, Point::new(top, Column(0)), Side::Left);
+        all.update(Point::new(end, last), Side::Right);
+        term.selection = Some(all);
+        drop(term);
+        (self.pending_copy, self.dirty) = (true, true);
     }
 
     fn paste(&mut self) {
@@ -824,6 +839,7 @@ impl App {
             let what = match key {
                 Keysym::C | Keysym::c => Some(Do::Copy),
                 Keysym::V | Keysym::v => Some(Do::Paste),
+                Keysym::A | Keysym::a => Some(Do::SelectAll),
                 Keysym::T | Keysym::t => Some(Do::NewTab),
                 Keysym::D | Keysym::d => Some(Do::SplitRight),
                 Keysym::E | Keysym::e => Some(Do::SplitDown),
