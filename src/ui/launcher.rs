@@ -10,10 +10,10 @@ use smithay::{
     utils::{Logical, Point, Rectangle},
 };
 
-use crate::{config::{self, Edge}, render::BrackhornElement, start::{self, Big, Change, Group, Late, LateOf, News, Start, Tile, known_by}};
+use crate::{config::{self, Edge}, render::BrackhornElement, theme::Color, start::{self, Big, Change, Group, Late, LateOf, News, Start, Tile, known_by}};
 use super::{
     Hit, Layer, bar::beside, Ui, apps,
-    canvas::{Align, Canvas, Color, Symbol, Weight},
+    canvas::{Align, Canvas, Symbol, Weight},
     hash_of, rk,
 };
 

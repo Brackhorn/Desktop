@@ -58,7 +58,7 @@ use crate::{
     shell::{TITLEBAR, grabs::ResizeEdge, is_managed, titlebar_height},
     state::{Brackhorn, WindowMode, ostate, wstate},
     ui::{
-        Hit, PowerAction, RailItem, Switcher,
+        Hit, PowerAction, Switcher,
         canvas::Symbol,
         overlays::TitleButton,
     },
@@ -769,7 +769,7 @@ impl Brackhorn {
         self.queue_redraw_all();
     }
 
-    fn toggle_power_menu(&mut self) {
+    pub(crate) fn toggle_power_menu(&mut self) {
         self.ui.launcher.close();
         self.ui.power_menu = match self.ui.power_menu {
             Some(_) => None,
