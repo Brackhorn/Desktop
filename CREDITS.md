@@ -16,4 +16,7 @@ Also used:
   by Hermit Dave (OpenSubtitles 2018), under CC BY-SA 4.0
 - [msi](https://github.com/mdsteele/rust-msi), [cfb](https://github.com/mdsteele/rust-cfb) and [cab](https://github.com/mdsteele/rust-cab) by Matthew D. Steele, for
   reading Windows installers (MIT)
+- What those stand on: [lzxd](https://github.com/Lonami/lzxd) by Lonami Exo, and [time](https://github.com/time-rs/time) with time-core,
+  [deranged](https://github.com/jhpratt/deranged), [num-conv](https://github.com/jhpratt/num-conv) and [powerfmt](https://github.com/jhpratt/powerfmt) by Jacob Pratt
+  and the time contributors (each MIT or Apache-2.0)
 - The other Rust crates in `Cargo.lock`, each under its own license

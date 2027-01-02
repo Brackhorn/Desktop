@@ -8,7 +8,7 @@ use crate::sample::{Group, P};
 pub fn protected_name(n: &str) -> Option<&'static str> {
     Some(match n {
         "systemd" | "(sd-pam)" => "System services",
-        "brackhorn" => "Desktop",
+        "brackhorn" => "Lumen",
         "gamescope" | "gamescope-wl" | "gamescopereaper" => "Game Mode's screen",
         "firebox" | "labwc" | "kwin_wayland" | "kwin_wayland_wrapper" | "gnome-shell" | "plasmashell" | "ksmserver" | "kded6" | "startplasma-wayland" | "plasma_session" | "quickshell" | "qs" => "Desktop",
         "nimbus-session" | "nimbus-mode" | "nimbus-watchdog" | "autostart" | "nimbus" | "hearth" => "Brackhorn's session",
@@ -51,6 +51,40 @@ pub fn script_name(p: &P) -> String {
         }
     }
     args.iter().find(|a| !a.starts_with('-')).map(|a| basename(a)).unwrap_or_default()
+}
+
+/// What one of Brackhorn's own programs is called for people, from its file's name: "hearth-link" is Link. Another's name stays as it is. Only for
+/// looking at: what acts on a program goes on using its own name.
+pub fn plain(name: &str) -> String {
+    let known = match name {
+        "nimbus-session" | "hearth-session" | "brackhorn-session" | "brackhorn-desktop-session" => "Your session",
+        "hearth-init" => "Brackhorn's first program",
+        "hearth-sys" | "brackhorn-sys" => "The system's settings",
+        "hearth-log" | "brackhorn-log" => "The log",
+        "hearth-login" | "brackhorn-login" => "Signing in",
+        "hearth-devices" | "brackhorn-devices" => "Drivers",
+        "hearth-drives" | "brackhorn-drives" => "Drive letters",
+        "hearth-pad" | "hearth-pad-host" | "brackhorn-pad-host" => "Controller",
+        "hearth-buttons" => "Buttons of this PC",
+        "hearth-time" | "brackhorn-time" => "Clock and calendar",
+        "hearth-lightsd" | "brackhorn-lightsd" => "Lights",
+        "hearth-ctl" | "brackhorn-ctl" => "Services",
+        "hearth-update" | "brackhorn-update" => "Updates",
+        "brackhorn" => "Lumen",
+        _ => "",
+    };
+    if !known.is_empty() { return known.into(); }
+    let Some(rest) = ["brackhorn-", "hearth-", "hearth_", "nimbus-"].iter().find_map(|p| name.strip_prefix(p)).filter(|r| !r.is_empty()) else { return name.into() };
+    let words = rest.trim_end_matches(".py").trim_end_matches("-app").replace(['-', '_'], " ");
+    let mut c = words.chars();
+    c.next().map(|a| a.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_else(|| name.into())
+}
+
+/// A process by its program; one of Brackhorn's own that Python or a shell runs by its own name, and not by theirs.
+pub fn name_of(p: &P) -> String {
+    let script = script_name(p);
+    if plain(&script) != script { return script; }
+    if p.exe.is_empty() { p.comm.clone() } else { p.exe.clone() }
 }
 
 pub fn names_of(p: &P) -> Vec<String> {
@@ -443,7 +477,7 @@ pub fn build_groups(procs: &HashMap<i32, P>, uid: u32, me: i32, index: &AppIndex
             g.name = x.clone();
             g.tag = if rp.cmd.iter().take(3).any(|a| a.to_lowercase().contains("proton")) { "Game · Proton".into() } else { "Windows app".into() };
         } else {
-            g.name = if !rp.exe.is_empty() { rp.exe.clone() } else if !rp.comm.is_empty() { rp.comm.clone() } else { root.to_string() };
+            g.name = Some(name_of(rp)).filter(|n| !n.is_empty()).unwrap_or_else(|| root.to_string());
         }
         groups.push(g);
     }
@@ -601,6 +635,15 @@ mod tests {
         assert_eq!(g.iter().find(|x| x.pid == 30).unwrap().name, "python3");
         assert_eq!(script_name(&procs[&30]), "my-script");
         assert_eq!((shell.name.as_str(), shell.tag.as_str()), ("Desktop", "Brackhorn"));
+    }
+
+    #[test]
+    fn our_programs_have_plain_names() {
+        for (name, is) in [("hearth-link", "Link"), ("brackhorn-files", "Files"), ("hearth-store-app", "Store"), ("hearth_restore.py", "Restore"), ("nimbus-session", "Your session"), ("hearth-sys", "The system's settings"),
+            ("firefox", "firefox"), ("python3.13", "python3.13"), ("hearth-", "hearth-"), ("", "")] { assert_eq!(plain(name), is); }
+        assert_eq!(name_of(&p(1, 0, "python3.13", &["python3", "-B", "/usr/share/nimbus/desktop/shell/hearth-search", "watch"])), "hearth-search");
+        assert_eq!(name_of(&p(1, 0, "python3.13", &["python3", "/home/me/mine.py"])), "python3.13");
+        assert_eq!(name_of(&p(1, 0, "hearth-link", &["/bin/hearth-link", "serve"])), "hearth-link");
     }
 
     #[test]
