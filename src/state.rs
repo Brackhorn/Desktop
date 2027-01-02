@@ -97,6 +97,8 @@ pub enum WindowMode {
 /// Compositor-side bookkeeping attached to every window.
 pub struct WindowState {
     pub steam_app_id: Cell<Option<u32>>,
+    /// The Windows program it is, when Proton runs it: looked up once.
+    pub windows_program: std::cell::OnceCell<Option<String>>,
     pub ssd: Cell<bool>,
     /// Brackhorn draws the title bar whatever decoration mode the client asks for.
     pub forced_ssd: Cell<bool>,
@@ -120,6 +122,7 @@ impl Default for WindowState {
     fn default() -> Self {
         Self {
             steam_app_id: Cell::new(None),
+            windows_program: Default::default(),
             ssd: Cell::new(false),
             forced_ssd: Cell::new(false),
             mode: Cell::new(WindowMode::Floating),

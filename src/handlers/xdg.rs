@@ -395,6 +395,21 @@ pub fn window_title(window: &Window) -> String {
         .unwrap_or_default()
 }
 
+/// The name brackhorn-programs starts a Windows program under, from what stands around it.
+fn windows_program(environ: &[u8]) -> Option<String> {
+    environ.split(|b| *b == 0).find_map(|v| v.strip_prefix(b"BRACKHORN_APP_ID="))
+        .and_then(|v| std::str::from_utf8(v).ok())
+        .filter(|v| v.starts_with("brackhorn-windows-") && v.len() < 100 && v.bytes().all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-'))
+        .map(String::from)
+}
+
+#[cfg(test)]
+#[test]
+fn a_windows_program_is_known_by_what_its_box_says() {
+    assert_eq!(windows_program(b"A=b\0BRACKHORN_APP_ID=brackhorn-windows-sketcher-2\0C=d\0").as_deref(), Some("brackhorn-windows-sketcher-2"));
+    for v in [&b""[..], b"BRACKHORN_APP_ID=firefox\0", b"XBRACKHORN_APP_ID=brackhorn-windows-x", b"BRACKHORN_APP_ID=brackhorn-windows-../x\0"] { assert_eq!(windows_program(v), None); }
+}
+
 pub fn window_app_id(window: &Window) -> String {
     use smithay::wayland::{compositor::with_states, shell::xdg::XdgToplevelSurfaceData};
     if let Some(x11) = window.x11_surface() {
@@ -404,6 +419,14 @@ pub fn window_app_id(window: &Window) -> String {
         if !class.eq_ignore_ascii_case("steam")
             && let Some(id) = crate::state::wstate(window).steam_app_id.get() {
             return format!("steam_app_{id}");
+        }
+        // (Proton calls every program that isn't Steam's the same: its box says which one it is)
+        if (class.starts_with("steam_app_") || class.to_lowercase().ends_with(".exe"))
+            && let Some(id) = crate::state::wstate(window).windows_program.get_or_init(|| {
+                let pid = x11.get_client_pid().ok()?;
+                windows_program(&std::fs::read(format!("/proc/{pid}/environ")).ok()?)
+            }) {
+            return id.clone();
         }
         return class;
     }
