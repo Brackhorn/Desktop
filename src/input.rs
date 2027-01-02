@@ -990,7 +990,7 @@ impl Brackhorn {
             Under::Titlebar(window, local) => {
                 cursor_ui = true;
                 let w = self.titlebar_rect(&window).map(|r| r.size.w).unwrap_or(0);
-                tb_hover = crate::ui::Ui::titlebar_button_at(w, local).map(|b| (window.id(), b as u8));
+                tb_hover = crate::ui::Ui::titlebar_button_at(w, local, crate::shell::title_buttons(&window)).map(|b| (window.id(), b as u8));
                 None
             }
             Under::Resize(_, edges) => {
@@ -1484,7 +1484,8 @@ impl Brackhorn {
     fn titlebar_click(&mut self, window: &Window, local: Point<f64, Logical>, button: u32, serial: smithay::utils::Serial) {
         let w = self.titlebar_rect(window).map(|r| r.size.w).unwrap_or(0);
         self.focus_window(Some(window));
-        match (button, crate::ui::Ui::titlebar_button_at(w, local)) {
+        let has = crate::shell::title_buttons(window);
+        match (button, crate::ui::Ui::titlebar_button_at(w, local, has)) {
             (BTN_LEFT, Some(TitleButton::Close)) => self.close_window(window),
             (BTN_LEFT, Some(TitleButton::Maximize)) => self.toggle_mode(window, WindowMode::Maximized),
             (BTN_LEFT, Some(TitleButton::Minimize)) => self.minimize_window(window),
@@ -1495,7 +1496,7 @@ impl Brackhorn {
                     .last_titlebar_click
                     .is_some_and(|(id, t)| id == window.id() && now.duration_since(t).as_millis() < 400);
                 self.last_titlebar_click = Some((window.id(), now));
-                if double {
+                if double && has.contains(&TitleButton::Maximize) {
                     self.toggle_mode(window, WindowMode::Maximized);
                 } else {
                     let seat = self.seat.clone();

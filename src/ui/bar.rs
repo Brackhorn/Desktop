@@ -799,7 +799,7 @@ impl Ui {
                     if named {
                         // (one window says what it's about, more of them which app they are)
                         let title = if let [id] = item.windows[..] { info.tasks.iter().find(|t| t.id == id).map(|t| t.title.clone()).filter(|t| !t.trim().is_empty()) } else { None };
-                        let words = title.or_else(|| item.app.map(|a| self.apps[a].name.clone())).unwrap_or_else(|| item.app_id.clone());
+                        let words = title.or_else(|| item.app.map(|a| self.apps[a].name.clone())).or_else(|| super::apps::hidden_name(&item.app_id)).unwrap_or_else(|| item.app_id.clone());
                         let words = Canvas::ellipsize(&fonts, &words, 13.0, Weight::Regular, w - pic - 30.0);
                         c.text(&fonts, &words, ix + pic + 9.0, cy - 1.0, 13.0, Weight::Regular, Align::Start, p.on_surface.with_alpha(if item.all_minimized { 0.7 } else { 1.0 }));
                     }

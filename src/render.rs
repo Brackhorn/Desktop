@@ -514,6 +514,7 @@ fn output_elements_inner(state: &mut Brackhorn, output: &Output, capture: bool) 
                     frame,
                     focused.as_ref() == Some(window),
                     maximized,
+                    crate::shell::title_buttons(window),
                     scale.x,
                     alpha,
                 ) {
