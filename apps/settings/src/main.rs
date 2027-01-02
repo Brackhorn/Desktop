@@ -401,6 +401,7 @@ impl Settings {
             }
             Ask::Set(what, on) => updates::set(what, on, move |news, why| { let _ = to.send(Box::new(move |s: &mut Settings, ctx: &mut Ctx<Settings>| s.updates_said(news, why, ctx))); }),
             Ask::Open(program, args) => return start(program, &args.iter().map(String::as_str).collect::<Vec<_>>()),
+            Ask::Keep(on) => updates::keep(on, move |news| { let _ = to.send(Box::new(move |s: &mut Settings, ctx: &mut Ctx<Settings>| s.updates_said(news, None, ctx))); }),
             Ask::Restart => return start("systemctl", &["reboot"]),
             Ask::Nothing => {}
         }
@@ -972,6 +973,11 @@ mod tests {
         s.updates = updates::example();
         shot(&s, "updates", 1240.0, 930.0, 1.5);
         shot(&s, "updates-small", 700.0, 520.0, 1.5);
+        for (name, first) in [("updates-keep", false), ("updates-kept", true)] {
+            s.updates.heard(updates::News::Beside(json!({ "beside": true, "first": first }), None));
+            shot(&s, name, 1240.0, 930.0, 1.5);
+        }
+        s.updates.heard(updates::News::Beside(json!({ "beside": false }), None));
         s.updates.running("");
         s.updates.heard(updates::News::Line(json!({ "app": "brackhorn-desktop", "state": "downloading", "pct": 40 })));
         shot(&s, "updates-running", 1240.0, 930.0, 1.0);

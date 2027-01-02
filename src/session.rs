@@ -257,6 +257,20 @@ pub fn export_environment(vars: &[&str]) {
     info!(?vars, "exported session environment");
 }
 
+/// A PC that came to Brackhorn by an update still starts the system from before until somebody says to keep this one: Settings opens on that
+/// question after signing in, for as long as it isn't answered. On every other PC the file isn't there and nothing is asked.
+pub fn ask_what_to_keep() {
+    if !std::path::Path::new("/data/system/home.json").is_file() { return; }
+    std::thread::spawn(|| {
+        let said = Command::new("timeout").args(["60", "pkexec", "/bin/hearth-move", "status"]).stdin(std::process::Stdio::null()).stderr(std::process::Stdio::null()).output();
+        if said.is_ok_and(|o| still_to_choose(&String::from_utf8_lossy(&o.stdout))) { spawn("brackhorn-settings updates"); }
+    });
+}
+
+fn still_to_choose(said: &str) -> bool {
+    said.lines().rev().find_map(|l| serde_json::from_str::<serde_json::Value>(l.trim()).ok().filter(serde_json::Value::is_object)).is_some_and(|v| v["beside"] == true && v["first"] != true)
+}
+
 pub fn run_autostart(commands: &[String]) {
     for cmd in commands {
         info!(cmd, "autostart");
@@ -282,6 +296,13 @@ mod opened_tests {
         let said: Vec<&str> = said.split_whitespace().collect();
         assert_eq!(said[0], said[1], "a session of its own");
         assert_eq!(said[2], "0", "no terminal");
+    }
+
+    #[test]
+    fn what_to_keep_is_asked_until_its_answered() {
+        assert!(still_to_choose(r#"{"beside":true,"first":false,"homes":true}"#));
+        assert!(still_to_choose(r#"{"beside":true,"first":null}"#), "a PC that doesn't say what starts next");
+        assert!(!still_to_choose(r#"{"beside":true,"first":true}"#) && !still_to_choose(r#"{"beside":false,"first":false}"#) && !still_to_choose("error: no") && !still_to_choose(""));
     }
 
     #[test]
