@@ -90,7 +90,7 @@ def go(*a):
 quiet = go(few); i = next((f[:-5] for f in os.listdir(root) if f.endswith('.json') and record(f[:-5]).get('from') == few), 'none'); r = record(i); print(json.dumps(r, indent=1)); app = (glob.glob('%s/%s/Proton/*/' % (root, i)) + ['/none/'])[0]
 check('one that misses a few things opens, and nobody is asked', quiet and read('%s/%s/C/ways.txt' % (root, i)) == 'ours\n' and read(app + 'ways.txt') == 'proton\n', os.listdir(root))
 check('that is remembered, and counts as once', (r.get('way'), r.get('picked'), r.get('used'), r.get('closed')) == ('proton', False, 1, 0) and 'PaintDesktop' in r['tried']['missing'], r)
-check('what it kept went along', read(app + 'found.txt') == 'drawn with ours\n' and b'N\0o\0r\0t\0h' in open(app + 'prefix/imported.reg', 'rb').read(), glob.glob(app + '**', recursive=True))
+check('what it kept went along', read(app + 'found.txt') == 'drawn with ours\n' and b'N\0o\0r\0t\0h' in b''.join(open(f, 'rb').read() for f in glob.glob(app + 'prefix/imported.reg')), glob.glob(app + '**', recursive=True))
 check('it stays with what works', go('--run', i) and record(i)['way'] == 'proton' and record(i)['used'] == 2 and read('%s/%s/C/ways.txt' % (root, i)) == 'ours\n', record(i))
 open(st + '/brackhorn-exe', 'a').write('# newer\n')
 check('with a newer one of ours it is tried again', go('--run', i) and (record(i)['way'], record(i)['used'], record(i)['closed']) == ('ours', 3, 0), record(i))
