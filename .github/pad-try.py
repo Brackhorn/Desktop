@@ -53,7 +53,6 @@ gi.require_version("Gtk", "3.0")
 from gi.repository import Gtk, Gdk, GLib
 GLib.set_prgname(sys.argv[1]); say = lambda *a: print(*a, flush=True)
 w = Gtk.Window(title=sys.argv[2]); w.set_default_size(560, 380); E = Gdk.EventMask; w.add_events(E.BUTTON_PRESS_MASK | E.BUTTON_RELEASE_MASK | E.SCROLL_MASK | E.SMOOTH_SCROLL_MASK | E.KEY_PRESS_MASK)
-w.connect("button-press-event", lambda w, e: e.type == Gdk.EventType.BUTTON_PRESS and say("button", e.button)); w.connect("button-release-event", lambda w, e: say("up", e.button))
 def scrolls(w, e):
     smooth, x, y = e.get_scroll_deltas(); y = y if smooth else {Gdk.ScrollDirection.UP: -1, Gdk.ScrollDirection.DOWN: 1}.get(e.direction, 0)
     if y: say("wheel", "down" if y > 0 else "up", round(y, 3))
@@ -65,11 +64,18 @@ open('/tmp/pad-program.py', 'w').write(PROGRAM)
 class Program:
     def __init__(self, kind, title):
         self.title, self.file = title, '/tmp/pad-%s.txt' % title.replace(' ', '-')
-        self.p = subprocess.Popen([sys.executable, '/tmp/pad-program.py', kind, title], stdout=open(self.file, 'w'), stderr=subprocess.STDOUT, env=dict(HERE, GDK_BACKEND='wayland'))
+        self.p = subprocess.Popen([sys.executable, '/tmp/pad-program.py', kind, title], stdout=open(self.file, 'w'), stderr=subprocess.STDOUT, env=dict(HERE, GDK_BACKEND='wayland', WAYLAND_DEBUG='client'))
         self.there = until(lambda: next((w for w in windows() if w['title'] == title), None), 20); time.sleep(1)
-    def said(self): return open(self.file).read().split('\n')
+    def said(self):
+        # (the clicks as they come over the wire: GTK tells a window about each of them twice)
+        out = []
+        for l in open(self.file).read().split('\n'):
+            m = re.search(r'wl_pointer[#@]\d+\.button\(\d+, \d+, (\d+), (\d)\)', l)
+            if m: out.append('%s %d' % ('button' if m[2] == '1' else 'up', {272: 1, 274: 2, 273: 3}[int(m[1])]))
+            elif l and not l.lstrip().startswith('['): out.append(l)
+        return out
     def fresh(self): self.seen = len(self.said())
-    def new(self): time.sleep(0.3); return [l for l in self.said()[self.seen - 1:] if l]
+    def new(self): time.sleep(0.3); return [l for l in self.said()[self.seen:]]
     def rect(self): return next(w['rect'] for w in windows() if w['title'] == self.title)
     def end(self): self.p.terminate(); self.p.wait(); until(lambda: all(w['title'] != self.title for w in windows())); time.sleep(0.6)
 
@@ -141,7 +147,8 @@ kept = open(os.path.join(os.environ.get('XDG_CONFIG_HOME') or os.path.expanduser
 put(300, 300); do((3, RX, FULL)); press('B'); time.sleep(0.3); unplug(u); time.sleep(0.5); a = now(); time.sleep(0.3); check('unplugged it lets go of everything', not a['here'] and not a['ticks'] and now()['pointer'] == a['pointer'], a); check('and Settings says so', settings()['pad'] is False); put(640, 300); see('settings-none'); check('and the page says why it is gray', says('settings-none', 'connected.') or says('settings-none', 'connected')); app.terminate(); app.wait()
 
 # Locked: the pointer and the keyboard, and nothing else.
-u = make(); time.sleep(0.5); may(); check('plugged in again', until(lambda: now()['here'])); time.sleep(0.3); ask(keys='super+l'); time.sleep(1.5)
+u = make(); time.sleep(0.5); may(); check('plugged in again', until(lambda: now()['here'])); time.sleep(0.3); print('lock:', ask(keys='super+l')); time.sleep(1)
+if not now()['locked']: subprocess.run('xdotool windowfocus $(xdotool search --onlyvisible --name . | tail -1); sleep 0.5; xdotool key super+l', shell=True); time.sleep(1.5)
 if now()['locked']:
     check('locked, the stick moves the pointer', moved()[0] > 100); tap('MENU'); tap('VIEW'); tap('GUIDE'); tap('RB', 1.1); v = now(); check('and nothing else opens', not (v['start'] or v['overview'] or v['quick'] or v['switcher']), v); tap('Y', 0.8); check('but the keyboard does', now()['keyboard']); see('locked')
 else: print("(this PC can't lock its screen: that part isn't tried here)", flush=True)
