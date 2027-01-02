@@ -116,6 +116,14 @@ jobs:
           printf '#!/bin/sh\n[ "$1" = net-open ] && echo "{\\"ok\\": false, \\"need\\": \\"password\\", \\"user\\": \\"robin\\", \\"error\\": \\"Sign in to open it\\"}"\n' > st/helper; chmod +x st/helper
           BRACKHORN_FILES_HELPER=$PWD/st/helper XDG_STATE_HOME=$PWD/st BRACKHORN_DEV_SPAWN=brackhorn-files dbus-run-session timeout 40 brackhorn --nested > shots/others.txt 2>&1 & desk=$!; sleep 13; xdotool windowfocus $(xdotool search --onlyvisible --name . | tail -1); sleep 0.5; see others
           set -- $(python3 .github/find-word.py shots/others.png "server" 2>/dev/null); [ -z "$1" ] || { xdotool mousemove $1 $2 click 1; sleep 2; }; see others-sign-in; pkill -x brackhorn; wait $desk
+          # The Windows look: This PC, C:, a typed letter, a file's menu. (two places that are mounted here stand in for drives)
+          K=${XDG_CONFIG_HOME:-$HOME/.config}; mkdir -p $K/hearth $HOME/Downloads $HOME/Music $HOME/Pictures $HOME/Videos $HOME/Documents; echo x > "$HOME/Documents/Trip.txt"; mkdir -p "/dev/shm/Red Road/saves"
+          STICK=$(awk '$2 ~ "^/(boot/efi|boot|sys/fs/cgroup)$" {print $2; exit}' /proc/self/mounts); printf '{"version":1,"drives":{"uuid:1":{"letter":"D","name":"Games","path":"/dev/shm","kind":"games"},"uuid:2":{"letter":"E","name":"USB stick","path":"%s","kind":"usb"}}}' "$STICK" > $K/hearth/drive-letters.json
+          BRACKHORN_FILES_HELPER=$PWD/st/helper XDG_STATE_HOME=$PWD/st BRACKHORN_DEV_SPAWN="brackhorn-files 'This PC'" dbus-run-session timeout 70 brackhorn --nested > shots/places.txt 2>&1 & desk=$!; sleep 13; xdotool windowfocus $(xdotool search --onlyvisible --name . | tail -1); sleep 0.5; see places-this-pc
+          go() { xdotool key ctrl+l; sleep 0.4; xdotool type --delay 30 "$1"; sleep 0.3; xdotool key Return; sleep 1.2; }
+          go 'c:\'; see places-c; go 'D:\red road'; see places-d; go '%USERPROFILE%\documents'; xdotool key Home; sleep 0.5
+          see places-documents; set -- $(python3 .github/find-word.py shots/places-documents.png "Trip" 2>/dev/null); [ -z "$1" ] || { xdotool mousemove $1 $2 click 3; sleep 1; }; see places-menu
+          set -- $(python3 .github/find-word.py shots/places-menu.png "letter" 2>/dev/null); [ -z "$1" ] || { xdotool mousemove $1 $2 click 1; sleep 1; }; see places-letter; pkill -x brackhorn; wait $desk
           # Icons on the desktop.
           mkdir -p home/Desktop/Truck; cp assets/wallpaper.jpg home/Desktop/River.jpg; echo x > "home/Desktop/Trip plan.pdf"; echo x > home/Desktop/Costs.xlsx
           printf '[Desktop Entry]\nType=Application\nName=Red Road\nExec=true\nIcon=firefox\n' > home/Desktop/game.desktop; chmod +x home/Desktop/game.desktop

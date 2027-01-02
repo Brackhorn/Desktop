@@ -182,7 +182,7 @@ impl App {
     pub fn desk_entries(&mut self) {
         let Some(d) = &self.desk else { return };
         if d.hidden { self.all.clear(); return }
-        let place = |name: &str, path: PathBuf| Entry { path, name: name.into(), kind: Kind::Folder, is_dir: true, size: 0, mtime: 0, hidden: false };
+        let place = |name: &str, path: PathBuf| Entry { path, name: name.into(), kind: Kind::Folder, is_dir: true, size: 0, mtime: 0, hidden: false, about: None };
         for e in self.all.iter_mut().filter(|e| !e.is_dir && kind::ext(&e.path) == "desktop") {
             if let Some((name, ..)) = launcher(&e.path).filter(|l| !l.0.is_empty()) { e.name = name; }
         }
@@ -294,10 +294,10 @@ impl App {
         }
         let (size, hidden) = self.desk.as_ref().map_or((1, false), |d| (d.size, d.hidden));
         if !hidden { items.push(MenuItem::new("Line up the icons", MenuCmd::LineUp)); }
-        let mut more: Vec<MenuItem> = ["Small", "Medium", "Large"].iter().enumerate().map(|(i, t)| MenuItem { keys: if i == size { "Now" } else { "" }, ..MenuItem::new(*t, MenuCmd::IconSize(i)) }).collect();
+        let mut more: Vec<MenuItem> = ["Small", "Medium", "Large"].iter().enumerate().map(|(i, t)| MenuItem { keys: if i == size { "Now".into() } else { String::new() }, ..MenuItem::new(*t, MenuCmd::IconSize(i)) }).collect();
         more.push(MenuItem::new(if hidden { "Show them" } else { "Hide them" }, MenuCmd::HideIcons(!hidden)));
         items.push(MenuItem { more, ..MenuItem::new("Icons", MenuCmd::More) });
-        for item in &mut items { item.keys = crate::keys_of(&item.cmd); }
+        for item in &mut items { item.keys = crate::keys_of(&item.cmd).into(); }
         self.menu = Some(Menu { x, y, items, open: None });
         self.dirty = true;
     }

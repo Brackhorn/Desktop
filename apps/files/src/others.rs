@@ -11,7 +11,7 @@ use crate::{App, MenuCmd, model, ui::{Menu, SideItem}};
 
 const HELPER: &str = "/usr/share/nimbus/desktop/shell/hearth-files";
 
-fn helper() -> PathBuf { std::env::var_os("BRACKHORN_FILES_HELPER").map(PathBuf::from).unwrap_or_else(|| HELPER.into()) }
+pub fn helper() -> PathBuf { std::env::var_os("BRACKHORN_FILES_HELPER").map(PathBuf::from).unwrap_or_else(|| HELPER.into()) }
 
 fn found_file() -> PathBuf {
     std::env::var_os("XDG_STATE_HOME").map(PathBuf::from).filter(|p| p.is_absolute()).unwrap_or_else(|| model::home().join(".local/state")).join("nimbus/files-devices.json")
@@ -44,12 +44,26 @@ fn read(text: &str) -> Vec<(String, bool, Vec<Value>)> {
 
 pub fn at_the_side() -> Vec<SideItem> {
     if !helper().is_file() { return Vec::new() }
-    let mut v: Vec<SideItem> = read(&std::fs::read_to_string(found_file()).unwrap_or_default()).into_iter().map(|(name, on, shares)| SideItem {
-        net: Some(Value::Array(shares).to_string()), faint: !on, ..SideItem::new(name.clone(), PathBuf::from(format!("//{name}")), Symbol::Monitor, None)
+    let mut v: Vec<SideItem> = read(&std::fs::read_to_string(found_file()).unwrap_or_default()).into_iter().map(|(name, on, shares)| {
+        // (a server, or one of your own PCs)
+        let symbol = if shares.first().is_some_and(|s| s["device"].is_null()) { Symbol::Drive } else { Symbol::Monitor };
+        SideItem { net: Some(Value::Array(shares).to_string()), faint: !on, inside: true, ..SideItem::new(name.clone(), PathBuf::from(format!("//{name}")), symbol, None) }
     }).collect();
-    v.push(SideItem { net: Some("look".into()), ..SideItem::new("Look for more", PathBuf::from("//"), Symbol::Search, None) });
-    v[0].section = Some("Other PCs");
+    v.insert(0, SideItem { net: Some("look".into()), inside: false, ..SideItem::new("Network", PathBuf::from("//"), Symbol::Ethernet, None) });
     v
+}
+
+/// The addresses other PCs answer at, each with the PC's name.
+pub fn hosts() -> Vec<(String, String)> {
+    let v: Value = serde_json::from_str(&std::fs::read_to_string(found_file()).unwrap_or_default()).unwrap_or_default();
+    ["devices", "servers"].iter().flat_map(|k| v[*k].as_array().into_iter().flatten())
+        .flat_map(|d| ["home", "away", "host"].into_iter().filter_map(|k| Some((d[k].as_str().filter(|h| !h.is_empty())?.to_string(), d["name"].as_str()?.to_string())))).collect()
+}
+
+/// Why the helper didn't do it, in its own words.
+pub fn refused(said: &str) -> Option<String> {
+    let v: Value = serde_json::from_str(said.trim()).unwrap_or_default();
+    (v["ok"] != true).then(|| v["error"].as_str().unwrap_or("It couldn't be changed").to_string())
 }
 
 /// What the helper said about opening one.
@@ -69,7 +83,7 @@ fn heard(text: &str) -> Said {
 }
 
 /// Runs the helper with something to say to it that others mustn't see.
-fn ask(args: &[&str], secret: Option<String>) -> String {
+pub fn ask(args: &[&str], secret: Option<String>) -> String {
     let mut c = Command::new(helper());
     c.args(args).stdin(Stdio::null()).stderr(Stdio::null()).env_remove("HEARTH_INPUT");
     if let Some(s) = secret { c.env("HEARTH_INPUT", s); }
@@ -83,7 +97,7 @@ impl App {
         if asked { self.status = "Looking for other PCs…".into(); self.dirty = true; }
         let (tx, rx) = channel::channel::<()>();
         let _ = self.loop_handle.insert_source(rx, move |event, _, app: &mut App| if let channel::Event::Msg(()) = event {
-            app.side = crate::sidebar(&app.mounts);
+            app.look_at_places();
             if asked {
                 let n = app.side.iter().filter(|s| s.net.as_ref().is_some_and(|n| n != "look")).count();
                 app.status = match n { 0 => "No other PC on this network shares a folder".into(), 1 => "1 PC shares folders".into(), n => format!("{n} PCs share folders") };
@@ -120,7 +134,10 @@ impl App {
             let (x, y) = (app.pointer_pos.0 as f32, app.pointer_pos.1 as f32);
             app.update_status();
             match said {
-                Said::There(path) => app.navigate(path, true),
+                Said::There(path) => {
+                    app.look_at_places();
+                    app.navigate(path, true);
+                }
                 Said::Which(shares) => {
                     let items = shares.into_iter().map(|s| { let mut n: Value = serde_json::from_str(&asked).unwrap_or_default(); n["share"] = json!(s); (s, MenuCmd::Share(n.to_string())) }).collect::<Vec<_>>();
                     if items.is_empty() { app.status = format!("{name} shares no folder"); } else { app.menu = Some(Menu::new(x, y, items)); }

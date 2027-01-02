@@ -44,7 +44,7 @@ fn moves(paths: &[PathBuf], dest: &Path, ctrl: bool, shift: bool) -> bool {
 impl App {
     pub fn start_drag(&mut self, qh: &QueueHandle<Self>) {
         let hold = self.hold.take().map(|h| h.item);
-        if self.in_trash_tree() { return }
+        if self.in_trash_tree() || model::page(&self.cwd).is_some() { return }
         let paths = self.selection_paths();
         let held = self.entries.iter().enumerate().find(|(i, _)| self.selected.contains(i) && self.view().hit(self.pointer_pos.0 as f32, self.pointer_pos.1 as f32) == Some(Hit::Item(*i))).map(|x| x.0).or(hold);
         if let Some(d) = self.desk.as_mut() { d.held = held; }
@@ -83,7 +83,8 @@ impl App {
             _ => return None,
         };
         if dest.starts_with(&trash) { return Some(Target { trash: true, dest, hit, other }) }
-        if paths.iter().any(|p| dest.starts_with(p)) { return None }
+        // (a page of places only has names: nothing goes in it)
+        if model::page(&dest).is_some() || paths.iter().any(|p| dest.starts_with(p)) { return None }
         // (back where it came from is nothing, unless a copy is asked for)
         if !self.modifiers.ctrl && paths.iter().all(|p| p.parent() == Some(dest.as_path())) { return None }
         Some(Target { dest, hit, other, trash: false })

@@ -12,7 +12,7 @@ use tiny_skia::Pixmap;
 
 use crate::{
     kind::{Kind, ext},
-    model::{Entry, SortBy, human_size},
+    model::{Entry, Page, SortBy, human_size, page, round_size},
 };
 
 pub const TOOLBAR_H: f32 = 52.0;
@@ -29,6 +29,17 @@ pub const PANE_H: f32 = 40.0;
 /// A list this narrow goes without the kind of file.
 const NARROW: f32 = 620.0;
 const MENU_W: f32 = 250.0;
+/// A line between two parts of a menu.
+pub const LINE: f32 = 9.0;
+/// More than this in a menu beside a menu stand in columns.
+const LONG: usize = 12;
+/// This PC: the room around it, its headings, a folder, a drive.
+const PC_PAD: f32 = 20.0;
+const PC_HEAD: f32 = 34.0;
+const PC_TILE: f32 = 88.0;
+const PC_CARD: f32 = 76.0;
+/// A drive fuller than this is said in red.
+const FULL: f32 = 0.85;
 
 // Folders keep their familiar file-manager yellow instead of inheriting the
 // wallpaper/accent palette. This also keeps folder icons consistent in dark
@@ -82,6 +93,7 @@ impl Edit {
             size: 0,
             mtime: 0,
             hidden: false,
+            about: None,
         })
     }
 }
@@ -123,11 +135,13 @@ pub struct SideItem {
     pub net: Option<String>,
     /// It's off or asleep.
     pub faint: bool,
+    /// It belongs to the one above it.
+    pub inside: bool,
 }
 
 impl SideItem {
     pub fn new(label: impl Into<String>, path: PathBuf, symbol: Symbol, section: Option<&'static str>) -> Self {
-        Self { label: label.into(), path, symbol, section, room: None, eject: false, net: None, faint: false }
+        Self { label: label.into(), path, symbol, section, room: None, eject: false, net: None, faint: false, inside: false }
     }
 
     fn height(&self) -> f32 { if self.room.is_some() { DRIVE_ROW } else { SIDE_ROW } }
@@ -135,10 +149,14 @@ impl SideItem {
 
 pub struct MenuItem {
     pub text: String,
-    pub keys: &'static str,
+    pub keys: String,
     pub cmd: crate::MenuCmd,
     /// What opens beside it.
     pub more: Vec<MenuItem>,
+    /// A line above it.
+    pub line: bool,
+    /// Only said: it can't be picked.
+    pub off: bool,
 }
 
 pub struct Menu {
@@ -150,7 +168,9 @@ pub struct Menu {
 }
 
 impl MenuItem {
-    pub fn new(text: impl Into<String>, cmd: crate::MenuCmd) -> Self { Self { text: text.into(), keys: "", cmd, more: Vec::new() } }
+    pub fn new(text: impl Into<String>, cmd: crate::MenuCmd) -> Self { Self { text: text.into(), keys: String::new(), cmd, more: Vec::new(), line: false, off: false } }
+
+    pub fn after_line(self) -> Self { Self { line: true, ..self } }
 }
 
 impl Menu {
@@ -182,6 +202,8 @@ pub struct More<'a> {
     pub drop: Option<&'a Hit>,
     /// On the desktop, with nothing around the files.
     pub desk: Option<Grid<'a>>,
+    /// What the address says, when that isn't the path itself.
+    pub address: &'a str,
 }
 
 /// Everything the renderer needs, borrowed from the app state.
@@ -223,6 +245,23 @@ impl View<'_> {
         }
     }
 
+    /// A page of places, which has a look of its own.
+    pub fn page(&self) -> Option<Page> { page(self.cwd) }
+
+    /// This PC: how many folders there are, how many go beside each other, and how many drives do.
+    fn pc(&self) -> (usize, usize, usize) {
+        let w = self.content_rect().2 - 2.0 * PC_PAD;
+        (self.entries.iter().take_while(|e| !is_drive(e)).count(), ((w / 128.0) as usize).clamp(1, 6), if w < 520.0 { 1 } else { 2 })
+    }
+
+    /// Where the folders and the drives of This PC begin, and where it all ends.
+    fn pc_tops(&self) -> (f32, f32, f32) {
+        let (folders, across, cards) = self.pc();
+        let first = PC_PAD + PC_HEAD;
+        let second = if folders == 0 { first } else { first + folders.div_ceil(across) as f32 * PC_TILE + 14.0 + PC_HEAD };
+        (first, second, second + (self.entries.len() - folders).div_ceil(cards) as f32 * (PC_CARD + 10.0) + PC_PAD)
+    }
+
     fn tile_w(&self) -> f32 {
         self.tile + 28.0
     }
@@ -245,6 +284,7 @@ impl View<'_> {
 
     pub fn content_height(&self) -> f32 {
         if self.more.desk.is_some() { return 0.0 }
+        if self.page() == Some(Page::Pc) { return self.pc_tops().2 }
         match self.mode {
             ViewMode::Grid => self.entries.len().div_ceil(self.columns()) as f32 * self.tile_h() + 16.0,
             ViewMode::List => HEADER_H + self.entries.len() as f32 * ROW_H + 8.0,
@@ -258,6 +298,17 @@ impl View<'_> {
             return (d.from.0 + x as f32 * (d.cell.0 + d.gap), d.from.1 + y as f32 * (d.cell.1 + d.gap), d.cell.0, d.cell.1);
         }
         let (cx, cy, cw, _) = self.content_rect();
+        if self.page() == Some(Page::Pc) {
+            let (folders, across, cards) = self.pc();
+            let (first, second, _) = self.pc_tops();
+            let w = cw - 2.0 * PC_PAD;
+            if i < folders {
+                let one = w / across as f32;
+                return (cx + PC_PAD + (i % across) as f32 * one, cy + first + (i / across) as f32 * PC_TILE - self.scroll, one, PC_TILE);
+            }
+            let (i, one) = (i - folders, (w - 10.0 * (cards - 1) as f32) / cards as f32);
+            return (cx + PC_PAD + (i % cards) as f32 * (one + 10.0), cy + second + (i / cards) as f32 * (PC_CARD + 10.0) - self.scroll, one, PC_CARD);
+        }
         match self.mode {
             ViewMode::Grid => {
                 let cols = self.columns();
@@ -272,7 +323,7 @@ impl View<'_> {
 
     /// Indices of items at least partly on screen, plus `ahead` screens below.
     pub fn visible_range(&self, ahead: f32) -> std::ops::Range<usize> {
-        if self.more.desk.is_some() { return 0..self.entries.len() }
+        if self.more.desk.is_some() || self.page() == Some(Page::Pc) { return 0..self.entries.len() }
         let (_, _, _, ch) = self.content_rect();
         let rh = self.row_height();
         let per_row = if self.mode == ViewMode::Grid { self.columns() } else { 1 };
@@ -337,10 +388,23 @@ impl View<'_> {
         out
     }
 
+    /// The thing to go to from `i`, that way: the nearest one there.
+    pub fn beside(&self, i: usize, (dx, dy): (i32, i32)) -> usize {
+        let mid = |i| { let (x, y, w, h) = self.item_rect(i); (x + w / 2.0, y + h / 2.0) };
+        let (x, y) = mid(i);
+        let far = |n: usize| {
+            let (nx, ny) = mid(n);
+            let (along, across) = if dx != 0 { ((nx - x) * dx as f32, (ny - y).abs()) } else { ((ny - y) * dy as f32, (nx - x).abs()) };
+            // (beside means in the same row)
+            (along > 1.0 && (dx == 0 || across < 1.0)).then_some(along * 3.0 + across)
+        };
+        (0..self.entries.len()).filter_map(|n| Some((far(n)?, n))).min_by(|a, b| a.0.total_cmp(&b.0)).map_or(i, |x| x.1)
+    }
+
     pub fn menu_rect(&self) -> Option<(f32, f32, f32, f32)> {
         let m = self.menu?;
         let w = MENU_W;
-        let h = m.items.len() as f32 * 36.0 + 12.0;
+        let h = rows_of(&m.items).1;
         let x = m.x.min(self.width - w - 4.0).max(4.0);
         let y = if m.y + h > self.height - 4.0 { (m.y - h).max(4.0) } else { m.y };
         Some((x, y, w, h))
@@ -350,9 +414,10 @@ impl View<'_> {
     pub fn sub_rect(&self) -> Option<(f32, f32, f32, f32)> {
         let i = self.menu?.open?;
         let (x, y, w, _) = self.menu_rect()?;
-        let h = self.menu?.items.get(i)?.more.len() as f32 * 36.0 + 12.0;
+        let more = &self.menu?.items.get(i)?.more;
+        let h = if more.len() > LONG { more.len().div_ceil(4) as f32 * 36.0 + 12.0 } else { rows_of(more).1 };
         let sx = if x + w + MENU_W - 4.0 <= self.width { x + w - 4.0 } else { (x - MENU_W + 4.0).max(4.0) };
-        let sy = (y + i as f32 * 36.0).min(self.height - h - 4.0).max(4.0);
+        let sy = (y + rows_of(&self.menu?.items).0[i] - 6.0).min(self.height - h - 4.0).max(4.0);
         Some((sx, sy, MENU_W, h))
     }
 
@@ -383,14 +448,12 @@ impl View<'_> {
         if let Some((mx, my, mw, mh)) = self.sub_rect()
             && x >= mx && x < mx + mw && y >= my && y < my + mh
         {
-            let i = ((y - my - 6.0) / 36.0).floor();
-            let n = self.menu?.items.get(self.menu?.open?)?.more.len();
-            return (i >= 0.0 && (i as usize) < n).then_some(Hit::Sub(i as usize));
+            let more = &self.menu?.items.get(self.menu?.open?)?.more;
+            return at(&cells(more, (mx, my, mw, mh)), x, y).map(Hit::Sub);
         }
         if let Some((mx, my, mw, mh)) = self.menu_rect() {
             if x >= mx && x < mx + mw && y >= my && y < my + mh {
-                let i = ((y - my - 6.0) / 36.0).floor();
-                return (i >= 0.0 && (i as usize) < self.menu.unwrap().items.len()).then(|| Hit::Menu(i as usize));
+                return at(&cells(&self.menu?.items, (mx, my, mw, mh)), x, y).map(Hit::Menu);
             }
             return Some(Hit::MenuBackdrop);
         }
@@ -449,6 +512,7 @@ impl View<'_> {
         if x < cx || x >= cx + cw || y < cy {
             return None;
         }
+        if self.page().is_some() && self.mode == ViewMode::List && y < cy + HEADER_H { return None; }
         if self.mode == ViewMode::List && y < cy + HEADER_H {
             let rel = (x - cx) / cw;
             return Some(Hit::Header(if rel < 0.5 {
@@ -518,13 +582,14 @@ impl View<'_> {
             if self.more.drop == Some(&Hit::Side(i)) {
                 c.rounded_rect_outline(9.0, y + 1.0, SIDEBAR_W - 18.0, h - 4.0, 17.0, 2.0, p.primary);
             }
+            let to = if item.inside { 20.0 } else { 0.0 };
             let icon_fg = if item.symbol == Symbol::Folder && item.label != "Home" {
                 FOLDER_FRONT
             } else {
                 p.on_surface
             };
-            c.symbol(item.symbol, 32.0, y + h / 2.0 - 1.0, 18.0, icon_fg);
-            let label = Canvas::ellipsize(f, &item.label, 13.0, Weight::Regular, SIDEBAR_W - 72.0);
+            c.symbol(item.symbol, 32.0 + to, y + h / 2.0 - 1.0, 18.0, icon_fg);
+            let label = Canvas::ellipsize(f, &item.label, 13.0, Weight::Regular, SIDEBAR_W - if item.eject { 102.0 } else { 72.0 } - to);
             let mut ly = y + h / 2.0 - 1.0;
             if let Some((free, all)) = item.room {
                 ly = y + 13.0;
@@ -532,15 +597,15 @@ impl View<'_> {
                 c.rounded_rect(bx, y + 25.0, bw, 4.0, 2.0, p.on_surface.with_alpha(0.2));
                 let used = 1.0 - free as f32 / all.max(1) as f32;
                 // (nearly full is said in red)
-                c.rounded_rect(bx, y + 25.0, (bw * used).max(4.0), 4.0, 2.0, if used > 0.95 { p.error } else { p.primary });
+                c.rounded_rect(bx, y + 25.0, (bw * used).max(4.0), 4.0, 2.0, if used > FULL { p.error } else { p.primary });
                 let sub = if active { p.on_secondary_container } else { p.on_surface_variant };
                 c.text(f, &format!("{} free of {}", human_size(free), human_size(all)), bx, y + 39.0, 10.5, Weight::Regular, Align::Start, sub);
-                if item.eject {
-                    if self.hover == Some(&Hit::Eject(i)) { c.circle(SIDEBAR_W - 28.0, y + h / 2.0 - 1.0, 14.0, p.on_surface.with_alpha(0.14)); }
-                    c.symbol(Symbol::Eject, SIDEBAR_W - 28.0, y + h / 2.0 - 1.0, 15.0, sub);
-                }
             }
-            c.text(f, &label, 52.0, ly, 13.0, if active { Weight::Medium } else { Weight::Regular }, Align::Start, if active { p.on_secondary_container } else if item.faint { p.on_surface.with_alpha(0.5) } else { p.on_surface });
+            if item.eject {
+                if self.hover == Some(&Hit::Eject(i)) { c.circle(SIDEBAR_W - 28.0, y + h / 2.0 - 1.0, 14.0, p.on_surface.with_alpha(0.14)); }
+                c.symbol(Symbol::Eject, SIDEBAR_W - 28.0, y + h / 2.0 - 1.0, 15.0, if active { p.on_secondary_container } else { p.on_surface_variant });
+            }
+            c.text(f, &label, 52.0 + to, ly, 13.0, if active { Weight::Medium } else { Weight::Regular }, Align::Start, if active { p.on_secondary_container } else if item.faint { p.on_surface.with_alpha(0.5) } else { p.on_surface });
         }
 
         // Toolbar.
@@ -555,7 +620,7 @@ impl View<'_> {
         };
         btn(c, 8.0, Hit::Back, Symbol::ArrowLeft, self.can_back);
         btn(c, 48.0, Hit::Forward, Symbol::ArrowRight, self.can_forward);
-        btn(c, 88.0, Hit::Up, Symbol::ArrowUp, self.cwd.parent().is_some());
+        btn(c, 88.0, Hit::Up, Symbol::ArrowUp, if self.file_actions { self.page() != Some(Page::Pc) } else { self.cwd.parent().is_some() });
         btn(c, 128.0, Hit::Refresh, Symbol::Restart, true);
 
         if self.file_actions {
@@ -566,7 +631,7 @@ impl View<'_> {
                 btn(c, 172.0, Hit::Undo, Symbol::Undo, self.more.can_undo);
                 btn(c, 212.0, Hit::Redo, Symbol::Redo, self.more.can_redo);
             }
-            let words = if roomy(self.width) { vec![(252.0, Hit::Copy, "Copy", !self.selected.is_empty()), (304.0, Hit::Paste, "Paste", self.can_paste)] } else { Vec::new() };
+            let words = if roomy(self.width) { vec![(252.0, Hit::Copy, "Copy", !self.selected.is_empty() && self.page().is_none()), (304.0, Hit::Paste, "Paste", self.can_paste && self.page().is_none())] } else { Vec::new() };
             for (x, hit, label, enabled) in words {
             if enabled && self.hover == Some(&hit) { c.rounded_rect(x, 8.0, 48.0, 36.0, 18.0, p.secondary_container.with_alpha(0.3)); }
             c.text(f, label, x+24.0, 26.0, 12.0, Weight::Medium, Align::Center, if enabled {p.on_surface} else {p.on_surface.with_alpha(0.38)});
@@ -592,7 +657,7 @@ impl View<'_> {
                 }
             }
         } else {
-        let path_text = editing_path.map(|e|e.text.as_str()).unwrap_or_else(||self.cwd.to_str().unwrap_or(""));
+        let path_text = editing_path.map(|e|e.text.as_str()).unwrap_or_else(|| if self.more.address.is_empty() { self.cwd.to_str().unwrap_or("") } else { self.more.address });
         let label = Canvas::ellipsize(f, path_text, 13.0, Weight::Regular, (pw-32.0).max(1.0));
         let selected = editing_path.is_some() && self.path_selected;
         let tw = Canvas::text_width(f, &label, 13.0, Weight::Regular);
@@ -613,15 +678,17 @@ impl View<'_> {
             { c.rounded_rect(sx, 8.0, sw, 36.0, 18.0, p.surface_container_highest); c.rounded_rect_outline(sx, 8.0, sw, 36.0, 18.0, 1.0, p.outline_variant) };
             c.symbol(Symbol::Search, sx + 20.0, 26.0, 16.0, p.on_surface_variant);
             let name = self.cwd.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "/".into());
-            let label = Canvas::ellipsize(f, &format!("Search {name}"), 13.0, Weight::Regular, sw - 52.0);
+            let hint = if self.page().is_some() { "Search".into() } else { format!("Search {name}") };
+            let label = Canvas::ellipsize(f, &hint, 13.0, Weight::Regular, sw - 52.0);
             c.text(f, &label, sx + 38.0, 26.0, 13.0, Weight::Regular, Align::Start, p.on_surface_variant);
         }
         btn(
             c,
             self.width - 46.0,
             Hit::ViewToggle,
-            if self.mode == ViewMode::Grid { Symbol::List } else { Symbol::Grid },
-            true,
+            if self.mode == ViewMode::Grid && self.page().is_none() { Symbol::List } else { Symbol::Grid },
+            // (a page of places has one look)
+            self.page().is_none(),
         );
 
         // Status bar.
@@ -658,6 +725,8 @@ impl View<'_> {
         if self.entries.is_empty() && !desk {
             let msg = if self.edit.is_some_and(|e| e.field == Field::Search && !e.text.is_empty()) {
                 "No matches"
+            } else if self.page().is_some() {
+                "Nothing here yet: apps you get show up by themselves"
             } else {
                 "This folder is empty"
             };
@@ -667,7 +736,9 @@ impl View<'_> {
             Field::Rename(path) | Field::NewFolder(path) => Some((path, e)),
             _ => None,
         });
-        for i in self.visible_range(0.0) {
+        let pc = self.page() == Some(Page::Pc);
+        if pc { self.draw_pc(c); }
+        for i in self.visible_range(0.0).filter(|_| !pc) {
             let e = &self.entries[i];
             let (x, y, w, h) = self.item_rect(i);
             let selected = self.selected.contains(&i);
@@ -729,11 +800,18 @@ impl View<'_> {
                     match rename_edit {
                         Some(edit) => draw_field(c, f, edit, x + 54.0, y + 4.0, w * 0.5 - 60.0, p),
                         None => {
-                            let name = Canvas::ellipsize(f, &e.name, 13.0, Weight::Regular, w * 0.5 - 64.0);
+                            let name = Canvas::ellipsize(f, &e.name, 13.0, Weight::Regular, w * if e.about.is_some() { 0.46 } else { 0.5 } - 64.0);
                             c.text(f, &name, x + 56.0, y + h / 2.0, 13.0, Weight::Regular, Align::Start, fg);
                         }
                     }
                     if self.more.drop == Some(&Hit::Item(i)) { c.rounded_rect_outline(x + 9.0, y + 2.0, w - 18.0, h - 4.0, 7.0, 2.0, p.primary); }
+                    if let Some(a) = &e.about {
+                        for (at, text) in [(0.46, &a.what), (0.755, &a.linux)] {
+                            let text = Canvas::ellipsize(f, text, 12.5, Weight::Regular, w * if at < 0.5 { 0.755 - at } else { 1.0 - at } - 20.0);
+                            c.text(f, &text, col(at), y + h / 2.0, 12.5, Weight::Regular, Align::Start, p.on_surface_variant);
+                        }
+                        continue;
+                    }
                     let date = chrono::DateTime::from_timestamp(e.mtime as i64, 0)
                         .map(|d| d.with_timezone(&chrono::Local).format("%-m/%-d/%Y %-I:%M %p").to_string())
                         .unwrap_or_default();
@@ -749,13 +827,16 @@ impl View<'_> {
         if self.mode == ViewMode::List {
             c.rounded_rect(cx, cy, cw, HEADER_H, 0.0, p.surface);
             let col = |r: f32| cx + cw * r;
+            if self.page().is_some() {
+                for (label, x) in [("Name", cx + 20.0), ("What it is", col(0.46)), ("On Linux", col(0.755))] { c.text(f, label, x, cy + HEADER_H / 2.0, 12.0, Weight::Medium, Align::Start, p.on_surface_variant); }
+            }
             for (label, x, sort, align) in [
                 ("Name", cx + 56.0, SortBy::Name, Align::Start),
                 ("Date modified", col(0.5), SortBy::Modified, Align::Start),
                 ("Type", col(0.7), SortBy::Type, Align::Start),
                 ("Size", col(1.0) - 24.0, SortBy::Size, Align::End),
             ] {
-                if sort == SortBy::Type && cw < NARROW { continue; }
+                if self.page().is_some() || (sort == SortBy::Type && cw < NARROW) { continue; }
                 let active = self.sort == sort;
                 let fg = if active { p.primary } else { p.on_surface_variant };
                 c.text(f, label, x, cy + HEADER_H / 2.0, 12.0, Weight::Medium, align, fg);
@@ -768,6 +849,45 @@ impl View<'_> {
             let thumb_h = (ch * ch / total).max(32.0);
             let ty = cy + (ch - thumb_h) * (self.scroll / (total - ch)).clamp(0.0, 1.0);
             c.rounded_rect(cx + cw - 8.0, ty, 4.0, thumb_h, 2.0, p.outline.with_alpha(0.5));
+        }
+    }
+
+    /// This PC: your folders, and a card for each drive.
+    fn draw_pc(&self, c: &mut Canvas) {
+        let (p, f) = (self.palette, self.fonts);
+        let (cx, cy, ..) = self.content_rect();
+        let (folders, ..) = self.pc();
+        let (first, second, _) = self.pc_tops();
+        for (n, text, y) in [(folders, "Folders", first), (self.entries.len() - folders, "Drives", second)] {
+            if n > 0 { c.text(f, text, cx + PC_PAD, cy + y - PC_HEAD / 2.0 - 4.0 - self.scroll, 13.5, Weight::Medium, Align::Start, p.on_surface); }
+        }
+        for (i, e) in self.entries.iter().enumerate() {
+            let (x, y, w, h) = self.item_rect(i);
+            let (selected, hovered) = (self.selected.contains(&i), self.hover == Some(&Hit::Item(i)));
+            let (fg, sub) = if selected { (p.on_secondary_container, p.on_secondary_container) } else { (p.on_surface, p.on_surface_variant) };
+            let round = if i < folders { 10.0 } else { 12.0 };
+            if i >= folders { c.rounded_rect(x, y, w, h, round, p.surface_container_highest); }
+            if selected { c.rounded_rect(x, y, w, h, round, p.secondary_container); } else if hovered { c.rounded_rect(x, y, w, h, round, p.secondary_container.with_alpha(0.3)); }
+            if self.more.drop == Some(&Hit::Item(i)) { c.rounded_rect_outline(x + 1.0, y + 1.0, w - 2.0, h - 2.0, round, 2.0, p.primary); }
+            let Some((symbol, room)) = e.about.as_ref().and_then(|a| a.drive) else {
+                draw_icon(c, f, e, x + w / 2.0 - 24.0, y + 8.0, 48.0, p);
+                let name = Canvas::ellipsize(f, &e.name, 13.0, Weight::Regular, w - 12.0);
+                c.text(f, &name, x + w / 2.0, y + 70.0, 13.0, Weight::Regular, Align::Center, fg);
+                continue;
+            };
+            c.symbol(symbol, x + 33.0, y + h / 2.0, 28.0, sub);
+            let (bx, bw) = (x + 64.0, w - 64.0 - 16.0);
+            let name = Canvas::ellipsize(f, &e.name, 13.5, Weight::Regular, bw);
+            c.text(f, &name, bx, y + 21.0, 13.5, Weight::Regular, Align::Start, fg);
+            match room {
+                Some((free, all)) => {
+                    let used = 1.0 - free as f32 / all.max(1) as f32;
+                    c.rounded_rect(bx, y + 38.0, bw, 7.0, 3.5, p.on_surface.with_alpha(0.2));
+                    c.rounded_rect(bx, y + 38.0, (bw * used).clamp(7.0, bw.max(7.0)), 7.0, 3.5, if used > FULL { p.error } else { p.primary });
+                    c.text(f, &format!("{} free of {}", round_size(free), round_size(all)), bx, y + 60.0, 12.0, Weight::Regular, Align::Start, sub);
+                }
+                None => { c.text(f, "It doesn’t say how much room it has", bx, y + 50.0, 12.0, Weight::Regular, Align::Start, sub); }
+            }
         }
     }
 
@@ -784,16 +904,14 @@ impl View<'_> {
         c.shadow(x, y, w, h, 8.0, 8.0, Color::rgba(0.0, 0.0, 0.0, 1.0));
         c.rounded_rect(x, y, w, h, 8.0, p.surface_container);
         c.rounded_rect_outline(x, y, w, h, 8.0, 1.0, p.outline_variant.with_alpha(0.6));
-        for (i, item) in items.iter().enumerate() {
-            let iy = y + 6.0 + i as f32 * 36.0;
-            if lit(i) {
-                c.rounded_rect(x + 4.0, iy, w - 8.0, 36.0, 6.0, p.secondary_container.with_alpha(0.3));
-            }
-            let keys = Canvas::text_width(self.fonts, item.keys, 12.0, Weight::Regular);
-            let text = Canvas::ellipsize(self.fonts, &item.text, 13.0, Weight::Regular, w - 40.0 - keys);
-            c.text(self.fonts, &text, x + 16.0, iy + 18.0, 13.0, Weight::Regular, Align::Start, p.on_surface);
-            c.text(self.fonts, item.keys, x + w - 16.0, iy + 18.0, 12.0, Weight::Regular, Align::End, p.on_surface_variant);
-            if !item.more.is_empty() { c.symbol(Symbol::ChevronRight, x + w - 20.0, iy + 18.0, 12.0, p.on_surface_variant); }
+        for (i, (item, (ix, iy, iw, ih))) in items.iter().zip(cells(items, (x, y, w, h))).enumerate() {
+            if item.line { c.rounded_rect(x + 16.0, iy - LINE / 2.0, w - 32.0, 1.0, 0.0, p.outline_variant.with_alpha(0.6)); }
+            if lit(i) && !item.off { c.rounded_rect(ix + 4.0, iy, iw - 8.0, ih, 6.0, p.secondary_container.with_alpha(0.3)); }
+            let keys = Canvas::text_width(self.fonts, &item.keys, 12.0, Weight::Regular);
+            let text = Canvas::ellipsize(self.fonts, &item.text, 13.0, Weight::Regular, iw - 32.0 - if keys > 0.0 { keys + 8.0 } else { 0.0 });
+            c.text(self.fonts, &text, ix + 16.0, iy + 18.0, 13.0, Weight::Regular, Align::Start, if item.off { p.on_surface.with_alpha(0.5) } else { p.on_surface });
+            c.text(self.fonts, &item.keys, ix + iw - 16.0, iy + 18.0, 12.0, Weight::Regular, Align::End, p.on_surface_variant);
+            if !item.more.is_empty() { c.symbol(Symbol::ChevronRight, ix + iw - 20.0, iy + 18.0, 12.0, p.on_surface_variant); }
         }
     }
 }
@@ -806,10 +924,30 @@ pub fn small_folder(c: &mut Canvas, cx: f32, cy: f32, size: f32) {
 }
 
 /// A folder's short name: from the place at the side it's in ("USB STICK › Backup").
+fn is_drive(e: &Entry) -> bool { e.about.as_ref().is_some_and(|a| a.drive.is_some()) }
+
+/// Where each line of a menu begins, and how high it all is.
+pub fn rows_of(items: &[MenuItem]) -> (Vec<f32>, f32) {
+    let mut y = 6.0;
+    let tops = items.iter().map(|i| { if i.line { y += LINE; } y += 36.0; y - 36.0 }).collect();
+    (tops, y + 6.0)
+}
+
+/// The place of each thing in a menu. A long list of short ones stands four beside each other.
+pub fn cells(items: &[MenuItem], (x, y, w, _): (f32, f32, f32, f32)) -> Vec<(f32, f32, f32, f32)> {
+    if items.len() > LONG {
+        let one = w / 4.0;
+        return (0..items.len()).map(|i| (x + (i % 4) as f32 * one, y + 6.0 + (i / 4) as f32 * 36.0, one, 36.0)).collect();
+    }
+    rows_of(items).0.into_iter().map(|t| (x, y + t, w, 36.0)).collect()
+}
+
+pub fn at(cells: &[(f32, f32, f32, f32)], x: f32, y: f32) -> Option<usize> { cells.iter().position(|c| x >= c.0 && x < c.0 + c.2 && y >= c.1 && y < c.1 + c.3) }
+
 pub fn place_name(cwd: &std::path::Path, side: &[SideItem]) -> String {
     let base = side.iter().filter(|s| cwd.starts_with(&s.path) && s.path != std::path::Path::new("/")).max_by_key(|s| s.path.components().count());
     let (first, rest) = match base {
-        Some(b) => (b.label.clone(), cwd.strip_prefix(&b.path).ok()),
+        Some(b) => (if b.path == crate::model::home() { "Home".into() } else { b.label.clone() }, cwd.strip_prefix(&b.path).ok()),
         None => ("This PC".into(), cwd.strip_prefix("/").ok()),
     };
     let mut out = vec![first];
@@ -1007,12 +1145,13 @@ pub fn toolbar_fields(width: f32, file_actions: bool) -> (f32, f32, f32, f32) {
 #[cfg(test)]
 mod toolbar_tests {
     use super::*;
+    use crate::model::{About, PC};
 
     #[test]
     fn two_folders_share_the_window_and_each_knows_its_own() {
         let fonts = Fonts::load(None);
         let palette = AppPalette::load();
-        let entries: Vec<Entry> = (0..9).map(|i| Entry { path: format!("/x/{i}").into(), name: i.to_string(), kind: Kind::Other, is_dir: false, size: 0, mtime: 0, hidden: false }).collect();
+        let entries: Vec<Entry> = (0..9).map(|i| Entry { path: format!("/x/{i}").into(), name: i.to_string(), kind: Kind::Other, is_dir: false, size: 0, mtime: 0, hidden: false, about: None }).collect();
         let none = Default::default();
         let view = |right, mode| View {
             width: 1300.0, height: 700.0, palette: &palette, fonts: &fonts, cwd: std::path::Path::new("/x"), entries: &entries, selected: &none, mode, tile: 64.0,
@@ -1025,6 +1164,33 @@ mod toolbar_tests {
             let (x, y, w, h) = right.item_rect(4);
             assert_eq!(right.hit(x + w / 2.0, y + h / 2.0), Some(Hit::Item(4)));
             assert_eq!(left.hit(x + w / 2.0, y + h / 2.0), None);
+        }
+    }
+
+    #[test]
+    fn this_pc_has_a_place_for_everything_at_every_size() {
+        let (fonts, palette) = (Fonts::load(None), AppPalette::load());
+        let one = |name: &str, drive| Entry { path: name.into(), name: name.into(), kind: Kind::Folder, is_dir: true, size: 0, mtime: 0, hidden: false, about: Some(About { what: String::new(), linux: String::new(), drive }) };
+        let mut entries: Vec<Entry> = ["Desktop", "Documents", "Downloads", "Music", "Pictures", "Videos"].map(|n| one(n, None)).into();
+        entries.extend(["C", "D", "E", "Z"].map(|n| one(n, Some((Symbol::Drive, Some((236 << 30, 2000 << 30)))))));
+        let none = Default::default();
+        for width in [560.0, 800.0, 1100.0, 1920.0] {
+            let view = View {
+                width, height: 2000.0, palette: &palette, fonts: &fonts, cwd: std::path::Path::new(PC), entries: &entries, selected: &none, mode: ViewMode::Grid, tile: 112.0,
+                scroll: 0.0, sort: SortBy::Name, side: &[], hover: None, edit: None, can_back: false, can_forward: false, file_actions: true, can_paste: false,
+                path_selected: false, menu: None, status: "", more: More::default(),
+            };
+            for i in 0..entries.len() {
+                let (x, y, w, h) = view.item_rect(i);
+                assert_eq!(view.hit(x + w / 2.0, y + h / 2.0), Some(Hit::Item(i)), "{width} {i}");
+                assert!(x + w <= width && y + h <= TOOLBAR_H + view.content_height());
+            }
+            // with the keys: down from the folders is the drives, and back
+            let (mut at, mut steps) = (0, 0);
+            while !is_drive(&entries[at]) { at = view.beside(at, (0, 1)); steps += 1; assert!(steps < 9); }
+            while is_drive(&entries[at]) { at = view.beside(at, (0, -1)); steps += 1; assert!(steps < 20); }
+            assert_eq!(view.beside(0, (-1, 0)), 0);
+            view.draw(&mut Canvas::new(width, 700.0, 1.0), &|_| None, None);
         }
     }
 

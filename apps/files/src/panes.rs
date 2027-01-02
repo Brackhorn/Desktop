@@ -24,9 +24,9 @@ impl Folder {
     pub fn at(cwd: PathBuf, sort: SortBy) -> Folder { Folder { cwd, sort, ..Default::default() } }
 
     /// Looks again at what's in it. What's chosen stays chosen.
-    fn load(&mut self, show_hidden: bool) {
+    fn load(&mut self, show_hidden: bool, names: &Names) {
         let keep: HashSet<PathBuf> = self.selected.iter().filter_map(|&i| self.entries.get(i)).map(|e| e.path.clone()).collect();
-        self.all = model::list(&self.cwd, show_hidden, self.sort).unwrap_or_default();
+        self.all = names.list(&self.cwd, show_hidden, self.sort).unwrap_or_default();
         self.entries = self.all.clone();
         self.selected = self.entries.iter().enumerate().filter(|(_, e)| keep.contains(&e.path)).map(|(i, _)| i).collect();
         self.dir_mtime = mtime(&self.cwd);
@@ -69,6 +69,7 @@ impl App {
             hover: self.hover_other.as_ref(),
             edit: None,
             menu: None,
+            mode: match model::page(&f.cwd) { None => self.mode, Some(model::Page::Pc) => ViewMode::Grid, Some(_) => ViewMode::List },
             more: More { pane: Some(Pane { right: self.tabs[self.tab].on == 0, on: false }), drop: self.drop_other.as_ref(), ..Default::default() },
             ..self.view()
         })
@@ -146,10 +147,11 @@ impl App {
         let f = t.sides[t.on].take().unwrap_or_else(|| Folder::at(model::home(), SortBy::Name));
         self.take_out(f);
         // (it may be gone since)
-        while !self.cwd.is_dir() && self.cwd.pop() {}
+        while model::page(&self.cwd).is_none() && !self.cwd.is_dir() && self.cwd.pop() {}
+        self.linux = false;
         self.reload();
-        let hidden = self.show_hidden;
-        if let Some(o) = self.other_mut() { o.load(hidden); }
+        let (hidden, names) = (self.show_hidden, self.names.clone());
+        if let Some(o) = self.other_mut() { o.load(hidden, &names); }
         self.retitle();
     }
 
@@ -201,7 +203,7 @@ impl App {
 
     /// Opens a folder on the other side, making one if there's none.
     pub fn open_beside(&mut self, path: PathBuf) {
-        let (hidden, sort) = (self.show_hidden, self.sort);
+        let (hidden, sort, names) = (self.show_hidden, self.sort, self.names.clone());
         match self.other_mut() {
             Some(o) => {
                 let was = std::mem::replace(&mut o.cwd, path);
@@ -209,11 +211,11 @@ impl App {
                 o.forward.clear();
                 o.selected.clear();
                 o.scroll = 0.0;
-                o.load(hidden);
+                o.load(hidden, &names);
             }
             None => {
                 let mut f = Folder::at(path, sort);
-                f.load(hidden);
+                f.load(hidden, &names);
                 self.tabs[self.tab].sides.push(Some(f));
                 debug_assert_eq!(self.tabs[self.tab].on, 0);
             }
@@ -225,17 +227,17 @@ impl App {
 
     pub fn reload_both(&mut self) {
         self.reload();
-        let hidden = self.show_hidden;
-        if let Some(o) = self.other_mut() { o.load(hidden); }
+        let (hidden, names) = (self.show_hidden, self.names.clone());
+        if let Some(o) = self.other_mut() { o.load(hidden, &names); }
     }
 
     /// The other folder follows what other programs do in it too.
     pub fn look_at_other(&mut self) {
-        let hidden = self.show_hidden;
+        let (hidden, names) = (self.show_hidden, self.names.clone());
         if let Some(o) = self.other_mut()
             && mtime(&o.cwd) != o.dir_mtime
         {
-            o.load(hidden);
+            o.load(hidden, &names);
             self.dirty = true;
         }
     }
@@ -247,13 +249,14 @@ impl App {
         self.dirty = true;
     }
 
-    fn short(&self, path: &Path) -> String {
-        if path == model::home() { return "Home".into() }
-        path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "This PC".into())
+    /// The other folder again when it's a page: what's on it changes without its folder changing.
+    pub fn load_other_page(&mut self) {
+        let (hidden, names) = (self.show_hidden, self.names.clone());
+        if let Some(o) = self.other_mut().filter(|o| model::page(&o.cwd).is_some()) { o.load(hidden, &names); }
     }
 
     pub fn tab_names(&self) -> Vec<String> {
-        self.tabs.iter().map(|t| t.sides.iter().map(|s| self.short(s.as_ref().map_or(&self.cwd, |f| &f.cwd))).collect::<Vec<_>>().join(" and ")).collect()
+        self.tabs.iter().map(|t| t.sides.iter().map(|s| self.names.title(s.as_ref().map_or(&self.cwd, |f| &f.cwd))).collect::<Vec<_>>().join(" and ")).collect()
     }
 
     pub fn retitle(&mut self) {

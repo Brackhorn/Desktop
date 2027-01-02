@@ -22,6 +22,38 @@ pub struct Entry {
     pub size: u64,
     pub mtime: u64,
     pub hidden: bool,
+    /// What a page of places says about it (This PC, C:, Program Files).
+    pub about: Option<About>,
+}
+
+#[derive(Debug, Clone)]
+pub struct About {
+    pub what: String,
+    pub linux: String,
+    /// A drive: its picture, and free and all of the room on it when that's known.
+    pub drive: Option<(brackhorn_ui::canvas::Symbol, Option<(u64, u64)>)>,
+}
+
+/// Places that are only names, shown like folders. They're never a real path (those begin with /).
+pub const PC: &str = "brackhorn:";
+pub const C: &str = "brackhorn:/C:";
+pub const FILES: &str = "brackhorn:/C:/Program Files";
+pub const FILES86: &str = "brackhorn:/C:/Program Files (x86)";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Page { Pc, C, Files, Files86 }
+
+pub fn page(path: &Path) -> Option<Page> {
+    match path.to_str()? { PC => Some(Page::Pc), C => Some(Page::C), FILES => Some(Page::Files), FILES86 => Some(Page::Files86), _ => None }
+}
+
+/// "~/Documents": the Linux way, with your own folder short.
+pub fn short(path: &Path) -> String {
+    match path.strip_prefix(home()) {
+        Ok(r) if r.as_os_str().is_empty() => "~".into(),
+        Ok(r) => format!("~/{}", r.display()),
+        Err(_) => path.display().to_string(),
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -91,6 +123,7 @@ pub fn list(dir: &Path, show_hidden: bool, sort: SortBy) -> std::io::Result<Vec<
             size: if is_dir { 0 } else { meta.len() },
             mtime: mtime_secs(&meta),
             hidden,
+            about: None,
         });
     }
     out.sort_by(|a, b| {
@@ -113,6 +146,14 @@ pub fn human_size(bytes: u64) -> String {
         u += 1;
     }
     if u == 0 { format!("{bytes} B") } else { format!("{v:.1} {}", UNITS[u]) }
+}
+
+/// "412 GB", "1 TB", "1.8 TB": as a drive's size is said.
+pub fn round_size(bytes: u64) -> String {
+    let s = human_size(bytes);
+    let Some((n, unit)) = s.split_once(' ') else { return s.clone() };
+    let v: f64 = n.parse().unwrap_or(0.0);
+    if v >= 10.0 || v.fract() < 0.05 { format!("{v:.0} {unit}") } else { s }
 }
 
 pub fn home() -> PathBuf {

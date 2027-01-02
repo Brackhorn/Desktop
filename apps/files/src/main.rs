@@ -4,6 +4,7 @@ mod desk;
 mod drag;
 mod jobs;
 mod kind;
+mod letters;
 mod model;
 mod others;
 mod panes;
@@ -80,6 +81,7 @@ use crate::{
     drag::{Drag, Hold},
     jobs::{Job, Waiting},
     panes::Tab,
+    letters::Names,
     ui::{Edit, Field, Hit, Menu, MenuItem, More, SideItem, View, ViewMode},
     undo::{Done, History},
 };
@@ -100,6 +102,11 @@ pub enum MenuCmd {
     CancelDelete,
     NewFolder,
     CopyPath,
+    CopyLinux,
+    /// To where it really is, said the Linux way.
+    Real,
+    /// A drive's other letter: what it's kept under, and whether it's another PC's folder.
+    Letter(String, bool, char),
     ToggleHidden,
     OpenTerminal,
     ExtractHere,
@@ -154,6 +161,12 @@ struct App {
     fonts: Arc<Fonts>,
     apps: Vec<AppEntry>,
     side: Vec<SideItem>,
+    names: Arc<Names>,
+    /// The address as it's shown: C:\Users\…, or the Linux path after "Go to the real folder".
+    address: String,
+    linux: bool,
+    /// The letters' file as it was last read.
+    lettered: Option<std::time::SystemTime>,
 
     cwd: PathBuf,
     all: Vec<Entry>,
@@ -228,7 +241,7 @@ impl App {
             cwd: &self.cwd,
             entries: &self.entries,
             selected: &self.selected,
-            mode: self.mode,
+            mode: self.shown_mode(),
             tile: self.tile,
             scroll: self.scroll,
             sort: self.sort,
@@ -251,6 +264,7 @@ impl App {
                 can_redo: self.history.can(true),
                 drop: self.drop.as_ref(),
                 desk: self.desk.as_ref().map(|d| d.grid()),
+                address: &self.address,
             },
         }
     }
@@ -353,7 +367,7 @@ impl App {
 
     fn pin(&mut self, folder: &Path, on: bool) {
         match preferences::set_pinned(&preferences::pinned_path(), folder, on) {
-            Ok(_) => self.side = sidebar(&self.mounts),
+            Ok(_) => self.side = sidebar(&self.names, &self.mounts),
             Err(e) => self.status = format!("Couldn't pin it: {e}"),
         }
         self.dirty = true;
@@ -361,7 +375,8 @@ impl App {
 
     /// Everything written, then it may be pulled out.
     fn eject(&mut self, path: PathBuf) {
-        let Some((name, _, dev)) = model::drives_in(&self.mounts).into_iter().find(|(_, p, _)| *p == path) else { return };
+        let Some((_, _, dev)) = model::drives_in(&self.mounts).into_iter().find(|(_, p, _)| *p == path) else { return };
+        let name = self.names.title(&path);
         if self.cwd.starts_with(&path) {
             self.navigate(model::home(), true);
         }
@@ -395,15 +410,92 @@ impl App {
     /// Drives that came or went are at the side at once.
     fn refresh_drives(&mut self) {
         let now = model::mounts();
-        if now != self.mounts {
+        let lettered = panes::mtime(&letters::letters_file());
+        if now != self.mounts || lettered != self.lettered {
+            let new = now != self.mounts;
             self.mounts = now;
-            self.side = sidebar(&self.mounts);
-            self.dirty = true;
+            self.look_at_places();
+            if new { self.ask_for_letters(); }
+        }
+    }
+
+    /// Names, letters and what's at the side, as they are now.
+    fn look_at_places(&mut self) {
+        self.lettered = panes::mtime(&letters::letters_file());
+        self.names = Arc::new(Names::now(&self.mounts, &self.apps, &others::hosts()));
+        self.side = sidebar(&self.names, &self.mounts);
+        if self.desk.is_none() {
+            if model::page(&self.cwd).is_some() { self.reload(); } else { self.readdress(); }
+            self.load_other_page();
+            self.retitle();
+        }
+        self.dirty = true;
+    }
+
+    /// A drive without a letter gets one from the PC's own helper, which writes it down for everything else too.
+    fn ask_for_letters(&mut self) {
+        if self.desk.is_some() || !self.names.one_without() || !others::helper().is_file() { return }
+        std::thread::spawn(|| { others::ask(&["this-pc"], None); });
+    }
+
+    fn readdress(&mut self) {
+        self.address = if self.linux { self.cwd.to_string_lossy().into_owned() } else { self.names.show(&self.cwd) };
+    }
+
+    /// A page of places has a look of its own.
+    fn shown_mode(&self) -> ViewMode {
+        match model::page(&self.cwd) { None => self.mode, Some(model::Page::Pc) => ViewMode::Grid, Some(_) => ViewMode::List }
+    }
+
+    fn set_letter(&mut self, key: String, net: bool, letter: char) {
+        if net {
+            if let Err(e) = letters::set_network(&key, letter) { self.status = format!("The letter couldn't be changed: {e}"); self.dirty = true; return }
+            self.look_at_places();
+            return;
+        }
+        let (tx, rx) = channel::channel::<String>();
+        let _ = self.loop_handle.insert_source(rx, |event, _, app: &mut App| if let channel::Event::Msg(said) = event {
+            app.look_at_places();
+            if let Some(why) = others::refused(&said) { app.status = why; app.dirty = true; }
+        });
+        std::thread::spawn(move || { let _ = tx.send(others::ask(&["letter-set", &key, &letter.to_string()], None)); });
+    }
+
+    /// "Change drive letter", with the letters nothing else has.
+    fn letter_item(&self, path: &Path) -> Option<MenuItem> {
+        let more = if model::page(path) == Some(model::Page::C) || (model::page(path).is_none() && self.names.drive_of(path).is_none()) {
+            vec![MenuItem { off: true, ..MenuItem::new("C: is Brackhorn’s own, always", MenuCmd::More) }]
+        } else {
+            let d = self.names.drive_of(path).filter(|d| !d.key.is_empty())?;
+            self.names.free_letters(d.net).into_iter().map(|l| MenuItem::new(format!("{l}:"), MenuCmd::Letter(d.key.clone(), d.net, l))).collect()
+        };
+        Some(MenuItem { more, ..MenuItem::new("Change drive letter", MenuCmd::More) })
+    }
+
+    /// Where it really is, said the Linux way.
+    fn go_to_real(&mut self) {
+        let chosen = self.selected.iter().next().and_then(|&i| self.entries.get(i)).map(|e| e.path.clone());
+        let on_page = model::page(&self.cwd).is_some();
+        let at = self.names.place(chosen.as_deref().unwrap_or(&self.cwd));
+        let real = std::fs::canonicalize(&at).unwrap_or(at);
+        let (folder, show) = match (chosen, real.parent()) {
+            (Some(_), Some(up)) if !on_page => (up.to_path_buf(), Some(real.clone())),
+            _ => (real, None),
+        };
+        self.navigate(folder, true);
+        self.linux = true;
+        self.readdress();
+        if let Some(i) = show.and_then(|p| self.entries.iter().position(|e| e.path == p)) {
+            self.selected = [i].into();
+            self.anchor = Some(i);
+            self.ensure_visible(i);
+            self.update_status();
         }
     }
 
     fn side_menu(&mut self, i: usize, x: f32, y: f32) {
         let path = self.side[i].path.clone();
+        let letter = self.names.drives.iter().any(|d| d.path == path).then(|| self.letter_item(&path)).flatten();
         let mut items = vec![("Open".to_string(), MenuCmd::Go(path.clone())), ("Open in a new tab".into(), MenuCmd::NewTab(vec![path.clone()])), ("Open on the other side".into(), MenuCmd::Beside(path.clone()))];
         if preferences::load_pinned(&preferences::pinned_path()).contains(&path) {
             items.push(("Unpin".into(), MenuCmd::Unpin(path.clone())));
@@ -411,12 +503,14 @@ impl App {
         if model::drives_in(&self.mounts).iter().any(|(_, p, _)| *p == path) {
             items.push(("Eject".into(), MenuCmd::Eject(path)));
         }
-        self.menu = Some(Menu::new(x, y, items));
+        let mut menu = Menu::new(x, y, items);
+        menu.items.extend(letter);
+        self.menu = Some(menu);
         self.dirty = true;
     }
 
     fn thumb_px(&self) -> u32 {
-        let logical = match self.mode {
+        let logical = match self.shown_mode() {
             ViewMode::Grid => self.tile,
             ViewMode::List => 24.0,
         };
@@ -425,11 +519,12 @@ impl App {
 
     fn reload(&mut self) {
         let keep: HashSet<PathBuf> = self.selected.iter().filter_map(|&i| self.entries.get(i)).map(|e| e.path.clone()).collect();
-        match model::list(&self.cwd, self.show_hidden, self.sort) {
+        self.readdress();
+        match self.names.list(&self.cwd, self.show_hidden, self.sort) {
             Ok(list) => self.all = list,
             Err(err) => {
                 self.all.clear();
-                self.status = format!("Can't open {}: {err}", self.cwd.display());
+                self.status = format!("Can't open {}: {err}", self.address);
             }
         }
         self.desk_entries();
@@ -485,6 +580,7 @@ impl App {
     fn update_status(&mut self) {
         if self.desk.is_some() { self.status.clear(); return }
         let n = self.entries.len();
+        if let Some(page) = model::page(&self.cwd) { self.status = self.names.status(page, &self.entries); return }
         let mut s = format!("{n} item{}", if n == 1 { "" } else { "s" });
         if !self.selected.is_empty() {
             let size: u64 = self.selected.iter().filter_map(|&i| self.entries.get(i)).filter(|e| !e.is_dir).map(|e| e.size).sum();
@@ -500,8 +596,8 @@ impl App {
     }
 
     fn navigate(&mut self, path: PathBuf, record: bool) {
-        if !path.is_dir() {
-            self.status = format!("{} is not a folder", path.display());
+        if model::page(&path).is_none() && !path.is_dir() {
+            self.status = format!("{} is not a folder", self.names.show(&path));
             self.dirty = true;
             return;
         }
@@ -509,6 +605,7 @@ impl App {
             self.back.push(self.cwd.clone());
             self.forward.clear();
         }
+        self.linux = false;
         self.cwd = path;
         self.selected.clear();
         self.anchor = None;
@@ -534,9 +631,11 @@ impl App {
     }
 
     fn go_up(&mut self) {
-        if let Some(parent) = self.cwd.parent().map(Path::to_path_buf) {
+        if let Some(parent) = self.names.up(&self.cwd) {
             let from = self.cwd.clone();
+            let linux = self.linux;
             self.navigate(parent, true);
+            if linux && model::page(&self.cwd).is_none() { self.linux = true; self.readdress(); }
             // Select the folder we came from, like Explorer.
             if let Some(i) = self.entries.iter().position(|e| e.path == from) {
                 self.selected.insert(i);
@@ -557,7 +656,7 @@ impl App {
         let v = self.view();
         let (_, cy, _, ch) = v.content_rect();
         let (_, y, _, h) = v.item_rect(i);
-        let top = if self.mode == ViewMode::List { cy + ui::HEADER_H } else { cy };
+        let top = if self.shown_mode() == ViewMode::List { cy + ui::HEADER_H } else { cy };
         if y < top {
             self.scroll -= top - y + 8.0;
         } else if y + h > cy + ch {
@@ -634,7 +733,7 @@ impl App {
     }
 
     fn set_clipboard(&mut self, qh: &QueueHandle<Self>, cut: bool) {
-        if cut && self.block_trash_mutation() { return; }
+        if (cut && self.block_trash_mutation()) || self.only_a_name() { return; }
         let paths = self.selection_paths();
         if paths.is_empty() {
             return;
@@ -665,12 +764,13 @@ impl App {
         }
     }
 
-    fn copy_paths(&mut self, qh: &QueueHandle<Self>) {
+    fn copy_paths(&mut self, qh: &QueueHandle<Self>, linux: bool) {
         let mut paths = self.selection_paths();
         if paths.is_empty() {
             paths.push(self.cwd.clone());
         }
-        self.copy_text(qh, path_text(&paths));
+        let said: Vec<String> = paths.iter().map(|p| if linux { self.names.place(p).to_string_lossy().into_owned() } else { self.names.show(p) }).collect();
+        self.copy_text(qh, said.join("\n"));
     }
 
     fn in_trash(&self) -> bool {
@@ -684,7 +784,18 @@ impl App {
             || std::fs::canonicalize(&self.cwd).ok().zip(std::fs::canonicalize(&files).ok()).is_some_and(|(cwd, files)| cwd.starts_with(files))
     }
 
+    /// A page of places only has names for folders that are somewhere else: nothing is put in it or taken out of it.
+    fn only_a_name(&mut self) -> bool {
+        let on = model::page(&self.cwd).is_some();
+        if on {
+            self.status = format!("{} only has names for places that are somewhere else: open one first", self.names.title(&self.cwd));
+            self.dirty = true;
+        }
+        on
+    }
+
     fn block_trash_mutation(&mut self) -> bool {
+        if self.only_a_name() { return true }
         if self.in_trash_tree() {
             self.status = "Trash contents cannot be modified here. Select top-level items in Trash for permanent deletion, or use Empty Trash.".into();
             self.dirty = true;
@@ -838,7 +949,12 @@ impl App {
         match &edit.field {
             Field::Path => {
                 let raw = edit.text.trim();
-                let path = if let Some(rest) = raw.strip_prefix('~') {
+                let path = if let Some(said) = self.names.real(raw) {
+                    match said {
+                        Ok(path) => path,
+                        Err(why) => { self.status = why; self.dirty = true; return }
+                    }
+                } else if let Some(rest) = raw.strip_prefix('~') {
                     model::home().join(rest.trim_start_matches('/'))
                 } else {
                     PathBuf::from(raw)
@@ -900,12 +1016,15 @@ impl App {
     fn open_menu(&mut self, x: f32, y: f32, on_item: Option<usize>) {
         if self.desk.is_some() { return self.desk_menu(x, y, on_item) }
         let mut items = Vec::new();
-        if let Some(i) = on_item {
+        if model::page(&self.cwd).is_some() {
+            items = self.page_menu(on_item);
+        } else if let Some(i) = on_item {
             if !self.selected.contains(&i) {
                 self.selected = [i].into();
                 self.anchor = Some(i);
             }
             let e = &self.entries[i];
+            let (path, link) = (e.path.clone(), e.path.to_string_lossy().into_owned());
             let many = self.selected.len();
             let folders: Vec<PathBuf> = self.selected.iter().filter_map(|&i| self.entries.get(i)).filter(|e| e.is_dir).map(|e| e.path.clone()).collect();
             items.push(MenuItem::new("Open", MenuCmd::Open));
@@ -922,15 +1041,18 @@ impl App {
             if e.kind == Kind::Archive {
                 items.push(MenuItem::new("Extract here", MenuCmd::ExtractHere));
             }
-            items.push(MenuItem::new("Cut", MenuCmd::Cut));
+            items.push(MenuItem::new("Cut", MenuCmd::Cut).after_line());
             items.push(MenuItem::new("Copy", MenuCmd::Copy));
-            items.push(MenuItem::new("Copy path", MenuCmd::CopyPath));
+            items.push(MenuItem { keys: beginning(&self.names.show(&path), '\\'), ..MenuItem::new("Copy path", MenuCmd::CopyPath) });
+            items.push(MenuItem { keys: beginning(&link, '/'), ..MenuItem::new("Copy Linux path", MenuCmd::CopyLinux) });
             items.push(if many > 1 { MenuItem::new(format!("Rename {many} items"), MenuCmd::RenameMany) } else { MenuItem::new("Rename", MenuCmd::Rename) });
             items.push(MenuItem { more: ["zip", "7z", "tar.zst"].map(|x| MenuItem::new(format!("To .{x}"), MenuCmd::Compress(x))).into(), ..MenuItem::new("Compress", MenuCmd::More) });
             if e.is_dir && !self.side.iter().any(|s| s.path == e.path) {
                 items.push(MenuItem::new("Pin to the side", MenuCmd::Pin(e.path.clone())));
             }
             items.push(MenuItem::new(if self.in_trash() { "Delete permanently…" } else { "Move to Trash" }, MenuCmd::Trash));
+            items.push(MenuItem::new("Go to the real folder", MenuCmd::Real).after_line());
+            items.extend(self.letter_item(&path));
             items.push(MenuItem::new("Properties", MenuCmd::Properties));
         } else {
             self.selected.clear();
@@ -955,10 +1077,38 @@ impl App {
             let root = self.in_trash();
             items.retain(|item| if item.more.is_empty() { trash_menu_allowed(&item.cmd, root) } else { item.more.iter().any(|m| trash_menu_allowed(&m.cmd, root)) });
         }
-        for item in &mut items { item.keys = keys_of(&item.cmd); }
+        for item in items.iter_mut().filter(|i| i.keys.is_empty()) { item.keys = keys_of(&item.cmd).into(); }
         self.menu = Some(Menu { x, y, items, open: None });
         self.update_status();
         self.dirty = true;
+    }
+
+    /// What can be done with the names on a page of places.
+    fn page_menu(&mut self, on: Option<usize>) -> Vec<MenuItem> {
+        let Some(i) = on else {
+            self.selected.clear();
+            let mut items = vec![MenuItem::new("Open terminal here", MenuCmd::OpenTerminal)];
+            if model::page(&self.cwd) == Some(model::Page::C) { items.push(MenuItem::new("Go to the real folder", MenuCmd::Real)); }
+            return items;
+        };
+        self.selected = [i].into();
+        self.anchor = Some(i);
+        let e = &self.entries[i];
+        let (path, named) = (e.path.clone(), model::page(&e.path));
+        let mut items = vec![MenuItem::new("Open", MenuCmd::Open), MenuItem::new("Open in a new tab", MenuCmd::NewTab(vec![path.clone()])), MenuItem::new("Open on the other side", MenuCmd::Beside(path.clone()))];
+        items.push(MenuItem { keys: beginning(&self.names.show(&path), '\\'), ..MenuItem::new("Copy path", MenuCmd::CopyPath) }.after_line());
+        // (Program Files is many places at once)
+        if named.is_none() || named == Some(model::Page::C) {
+            items.push(MenuItem { keys: beginning(&self.names.place(&path).to_string_lossy(), '/'), ..MenuItem::new("Copy Linux path", MenuCmd::CopyLinux) });
+            items.push(MenuItem::new("Go to the real folder", MenuCmd::Real).after_line());
+        }
+        if e.about.as_ref().is_some_and(|a| a.drive.is_some()) { items.extend(self.letter_item(&path)); }
+        if model::drives_in(&self.mounts).iter().any(|(_, p, _)| *p == path) { items.push(MenuItem::new("Eject", MenuCmd::Eject(path.clone()))); }
+        if named.is_none() {
+            if !self.side.iter().any(|s| s.path == path) { items.push(MenuItem::new("Pin to the side", MenuCmd::Pin(path))); }
+            items.push(MenuItem::new("Properties", MenuCmd::Properties));
+        }
+        items
     }
 
     fn run_menu(&mut self, qh: &QueueHandle<Self>, cmd: MenuCmd) {
@@ -1016,7 +1166,10 @@ impl App {
                 self.ensure_visible(i);
                 self.status = "Type a name for the new folder and press Enter (Esc cancels)".into();
             }
-            MenuCmd::CopyPath => self.copy_paths(qh),
+            MenuCmd::CopyPath => self.copy_paths(qh, false),
+            MenuCmd::CopyLinux => self.copy_paths(qh, true),
+            MenuCmd::Real => self.go_to_real(),
+            MenuCmd::Letter(key, net, letter) => self.set_letter(key, net, letter),
             MenuCmd::Undo => self.undo(false),
             MenuCmd::Redo => self.undo(true),
             MenuCmd::Go(path) => self.navigate(path, true),
@@ -1063,7 +1216,7 @@ impl App {
             }
             MenuCmd::OpenTerminal => {
                 let term = sibling_binary("brackhorn-terminal").unwrap_or_else(|| "brackhorn-terminal".into());
-                model::spawn(&format!("cd {} && {}", model::shell_quote(&self.cwd.to_string_lossy()), model::shell_quote(&term)));
+                model::spawn(&format!("cd {} && {}", model::shell_quote(&self.names.place(&self.cwd).to_string_lossy()), model::shell_quote(&term)));
             }
         }
         self.dirty = true;
@@ -1199,7 +1352,7 @@ impl App {
                 let text = edit.search.as_ref().map_or_else(|| edit.text.clone(), |search| search.selected_text().to_string());
                 self.copy_text(qh, text);
             } else if m.shift {
-                self.copy_paths(qh);
+                self.copy_paths(qh, false);
             } else {
                 self.set_clipboard(qh, false);
             }
@@ -1269,14 +1422,25 @@ impl App {
             self.dirty = true;
             return;
         }
-        let per_row = if self.mode == ViewMode::Grid { self.view().columns() as i32 } else { 1 };
+        if model::page(&self.cwd) == Some(model::Page::Pc) && !m.alt && !m.ctrl
+            && let Some(way) = match event.keysym { Keysym::Left => Some((-1, 0)), Keysym::Right => Some((1, 0)), Keysym::Up => Some((0, -1)), Keysym::Down => Some((0, 1)), _ => None }
+            && !self.entries.is_empty()
+        {
+            let to = self.anchor.map_or(0, |i| self.view().beside(i.min(self.entries.len() - 1), way));
+            self.selected = [to].into();
+            self.anchor = Some(to);
+            self.ensure_visible(to);
+            self.dirty = true;
+            return;
+        }
+        let per_row = if self.shown_mode() == ViewMode::Grid { self.view().columns() as i32 } else { 1 };
         match event.keysym {
             Keysym::Left if m.alt => self.go_back(),
             Keysym::Right if m.alt => self.go_forward(),
             Keysym::Up if m.alt => self.go_up(),
             Keysym::BackSpace => self.go_back(),
-            Keysym::Left if self.mode == ViewMode::Grid => self.move_selection(-1),
-            Keysym::Right if self.mode == ViewMode::Grid => self.move_selection(1),
+            Keysym::Left if self.shown_mode() == ViewMode::Grid => self.move_selection(-1),
+            Keysym::Right if self.shown_mode() == ViewMode::Grid => self.move_selection(1),
             Keysym::Up => self.move_selection(-per_row),
             Keysym::Down => self.move_selection(per_row),
             Keysym::Home => self.move_selection(-(self.entries.len() as i32)),
@@ -1312,7 +1476,7 @@ impl App {
                 self.path_selected = true;
                 self.edit = Some(Edit {
                     field: Field::Path,
-                    text: self.cwd.to_string_lossy().into_owned(),
+                    text: self.address.clone(),
                     select_all: false,
                     search: None,
                 });
@@ -1344,6 +1508,7 @@ impl App {
     }
 
     fn zoom(&mut self, delta: f32) {
+        if model::page(&self.cwd).is_some() { return }
         self.tile = preferences::clamp_zoom(self.tile + delta);
         if let Err(err) = preferences::save_zoom(&preferences::zoom_path(), self.tile) {
             eprintln!("Could not save Files zoom: {err}");
@@ -1467,7 +1632,7 @@ impl App {
             return;
         }
         if let Some(Hit::Sub(i)) = &hit {
-            if let Some(cmd) = self.menu.as_ref().and_then(|m| Some(m.items.get(m.open?)?.more.get(*i)?.cmd.clone())) { self.run_menu(qh, cmd); }
+            if let Some(cmd) = self.menu.as_ref().and_then(|m| m.items.get(m.open?)?.more.get(*i).filter(|x| !x.off).map(|x| x.cmd.clone())) { self.run_menu(qh, cmd); }
             return;
         }
         if self.menu.take().is_some() && button != BTN_RIGHT {
@@ -1521,7 +1686,7 @@ impl App {
                 self.path_selected = true;
                 self.edit = Some(Edit {
                     field: Field::Path,
-                    text: self.cwd.to_string_lossy().into_owned(),
+                    text: self.address.clone(),
                     select_all: false,
                     search: None,
                 });
@@ -1531,6 +1696,7 @@ impl App {
                     self.edit = Some(Edit::search(String::new()));
                 }
             }
+            Some(Hit::ViewToggle) if model::page(&self.cwd).is_some() => {}
             Some(Hit::ViewToggle) => {
                 self.mode = if self.mode == ViewMode::Grid { ViewMode::List } else { ViewMode::Grid };
                 self.requested.clear();
@@ -1638,40 +1804,39 @@ fn plain_reason(e: &str) -> String {
     l.rsplit(": ").next().unwrap_or(l).trim_end_matches('.').to_string()
 }
 
-fn sidebar(mounts: &str) -> Vec<SideItem> {
-    let mut side = vec![SideItem::new("Home", model::home(), Symbol::Folder, Some("Quick access"))];
+fn sidebar(names: &Names, mounts: &str) -> Vec<SideItem> {
+    let inside = |name: String, path, symbol| SideItem { inside: true, ..SideItem::new(name, path, symbol, None) };
+    let mut side = vec![SideItem::new("Quick access", model::home(), Symbol::Pin, None)];
     for (name, path) in model::user_dirs() {
-        let symbol = match name.as_str() {
-            "Desktop" => Symbol::Monitor,
-            "Documents" => Symbol::Document,
-            "Downloads" => Symbol::ArrowDown,
-            "Pictures" => Symbol::Image,
-            "Music" => Symbol::Music,
-            "Videos" => Symbol::Play,
-            _ => Symbol::Folder,
-        };
-        side.push(SideItem::new(name, path, symbol, None));
+        let symbol = match name.as_str() { "Documents" => Symbol::Document, "Downloads" => Symbol::ArrowDown, _ => continue };
+        // (Downloads first, as it's the one most used)
+        side.insert(if name == "Downloads" { 1 } else { side.len() }, inside(name, path, symbol));
     }
     for path in preferences::load_pinned(&preferences::pinned_path()) {
-        if path.is_dir() && !side.iter().any(|s| s.path == path) {
-            let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_else(|| "/".into());
-            side.push(SideItem::new(name, path, Symbol::Pin, None));
-        }
+        if path.is_dir() && !side.iter().any(|s| s.path == path) { side.push(inside(names.title(&path), path, Symbol::Pin)); }
     }
-    // (where your files are, which is what fills up)
-    side.push(SideItem { room: model::room(&model::home()), ..SideItem::new("This PC", "/".into(), Symbol::Drive, Some("Drives")) });
-    for (name, path, _) in model::drives_in(mounts) {
-        side.push(SideItem { room: model::room(&path), eject: true, ..SideItem::new(name, path, Symbol::Stick, None) });
+    side.push(SideItem::new("This PC", model::PC.into(), Symbol::Monitor, None));
+    side.push(inside("Brackhorn (C:)".into(), model::C.into(), Symbol::Drive));
+    let out = model::drives_in(mounts);
+    for d in names.drives.iter().filter(|d| !d.net) {
+        side.push(SideItem { eject: out.iter().any(|(_, p, _)| *p == d.path), ..inside(d.label(), d.path.clone(), d.symbol) });
     }
     side.extend(others::at_the_side());
-    side.push(SideItem::new("Trash", model::trash_dir().join("files"), Symbol::Trash, Some("Other")));
+    side.push(SideItem::new("Trash", model::trash_dir().join("files"), Symbol::Trash, None));
     side
+}
+
+/// "C:\Users\…": where a path begins, at the right of a menu's line.
+fn beginning(path: &str, by: char) -> String {
+    let mut ends = path.match_indices(by).map(|(i, _)| i + 1);
+    let Some(end) = ends.nth(1).or_else(|| path.find(by).map(|i| i + 1)) else { return path.into() };
+    if end >= path.len() { path.into() } else { format!("{}…", &path[..end]) }
 }
 
 /// Where to open, and what's picked there: a folder itself, or the folder a file is in ("Show in folder") with that file chosen.
 fn start_at(asked: Option<String>) -> (PathBuf, Option<PathBuf>) {
     match asked.map(|a| PathBuf::from(a.strip_prefix("file://").map(percent_decode).unwrap_or(a))) {
-        Some(p) if p.is_dir() => (p, None),
+        Some(p) if p.is_dir() || model::page(&p).is_some() => (p, None),
         Some(p) if p.exists() => (p.parent().map(PathBuf::from).unwrap_or_else(model::home), Some(p)),
         _ => (model::home(), None),
     }
@@ -1757,7 +1922,7 @@ fn main() {
             app.look_at_other();
             app.desk_tick();
             let found = others::found_at();
-            if found != app.found && app.desk.is_none() { app.found = found; app.side = sidebar(&app.mounts); app.dirty = true; }
+            if found != app.found && app.desk.is_none() { app.found = found; app.look_at_places(); }
             let now = std::fs::metadata(&app.cwd).and_then(|m| m.modified()).ok();
             if now != app.dir_mtime && app.band.is_none() && app.menu.is_none() && app.edit.as_ref().is_none_or(|e| e.field == Field::Search) {
                 app.reload();
@@ -1784,7 +1949,11 @@ fn main() {
         palette: AppPalette::load(),
         fonts: Fonts::load(None),
         apps: model::load_apps(),
-        side: sidebar(&model::mounts()),
+        side: Vec::new(),
+        names: Arc::default(),
+        address: String::new(),
+        linux: false,
+        lettered: None,
         cwd: start.clone(),
         all: Vec::new(),
         entries: Vec::new(),
@@ -1843,7 +2012,11 @@ fn main() {
         found: others::found_at(),
     };
     app.use_abgr = app.shm.formats().contains(&wl_shm::Format::Abgr8888);
-    app.navigate(start, false);
+    app.look_at_places();
+    app.ask_for_letters();
+    // (C:\Users\… works here too)
+    let said = (!on_desk).then(|| std::env::args().nth(1)).flatten().and_then(|a| app.names.real(&a)?.ok());
+    app.navigate(said.unwrap_or(start), false);
     if let Some(i) = shown.and_then(|p| app.entries.iter().position(|e| e.path == p)) { app.selected = [i].into(); app.anchor = Some(i); app.dirty = true; }
 
     // (what was found a minute ago is still there)
@@ -2201,7 +2374,7 @@ mod clipboard_tests {
     fn a_box_takes_what_it_touches() {
         let fonts = Fonts::load(None);
         let palette = AppPalette::load();
-        let entries: Vec<Entry> = (0..12).map(|i| Entry { path: format!("/x/{i}").into(), name: format!("{i}.txt"), kind: Kind::Text, is_dir: false, size: 1, mtime: 0, hidden: false }).collect();
+        let entries: Vec<Entry> = (0..12).map(|i| Entry { path: format!("/x/{i}").into(), name: format!("{i}.txt"), kind: Kind::Text, is_dir: false, size: 1, mtime: 0, hidden: false, about: None }).collect();
         let none = BTreeSet::new();
         let mut v = View { width: 1000.0, height: 700.0, palette: &palette, fonts: &fonts, cwd: Path::new("/x"), entries: &entries, selected: &none, mode: ViewMode::Grid, tile: 64.0, scroll: 0.0, sort: SortBy::Name, side: &[], hover: None, edit: None,
             can_back: false, can_forward: false, file_actions: true, can_paste: false, path_selected: false, menu: None, status: "", more: More::default() };
