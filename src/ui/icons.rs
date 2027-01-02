@@ -341,7 +341,7 @@ fn area_resize(src: &Pixmap, w: u32, h: u32) -> Option<Pixmap> {
 }
 
 /// A picture for every app of ours, Lumen's own and the others, by what the app is called in its id.
-const OURS: [(&str, &str); 81] = [
+const OURS: [(&str, &str); 82] = [
     ("3d", include_str!("../../assets/icons/3d.svg")),
     ("accessibility", include_str!("../../assets/icons/accessibility.svg")),
     ("ai", include_str!("../../assets/icons/ai.svg")),
@@ -395,6 +395,7 @@ const OURS: [(&str, &str); 81] = [
     ("passwords", include_str!("../../assets/icons/passwords.svg")),
     ("pc-remote-play", include_str!("../../assets/icons/pc-remote-play.svg")),
     ("printers", include_str!("../../assets/icons/printers.svg")),
+    ("programs", include_str!("../../assets/icons/programs.svg")),
     ("proton-manager", include_str!("../../assets/icons/proton-manager.svg")),
     ("reader", include_str!("../../assets/icons/reader.svg")),
     ("recorder", include_str!("../../assets/icons/recorder.svg")),

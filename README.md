@@ -30,6 +30,14 @@ light/dark comparison sheet for visual review.
 - Files remembers its zoom level and starts at the smallest size when no saved
   preference exists.
 
+## Windows programs
+
+`brackhorn-programs FILE.exe` (or `.msi`) is what Files opens them with: it says who made a program and whether it's signed, installs it, puts it
+in Start, and says what to do when one closes by itself. Each has a room of its own in `~/.local/share/brackhorn/windows/<name>/`, with what's remembered
+about it beside that in `<name>.json`. It runs in bubblewrap with that room, and of your own files only what its page in Settings (Apps) allows.
+What runs them isn't in here: `brackhorn-exe` (Brackhorn OS's own layer) or `hearth-winapps` (Proton), whichever is installed. Also used when they're
+there: `xdg-dbus-proxy`, `notify-send`, `curl` and `hearth-send-logs`.
+
 ## Videos playback statistics
 
 In Videos, enable **Show dropped frames** in the playback controls (or press

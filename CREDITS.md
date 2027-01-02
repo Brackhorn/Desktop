@@ -14,4 +14,6 @@ Also used:
 - Inter and JetBrains Mono, the fonts in `assets/fonts`, under the SIL Open Font License (their licenses are beside them)
 - The words the on-screen keyboard suggests (`assets/words`): the most used ones from [FrequencyWords](https://github.com/hermitdave/FrequencyWords)
   by Hermit Dave (OpenSubtitles 2018), under CC BY-SA 4.0
+- [msi](https://github.com/mdsteele/rust-msi), [cfb](https://github.com/mdsteele/rust-cfb) and [cab](https://github.com/mdsteele/rust-cab) by Matthew D. Steele, for
+  reading Windows installers (MIT)
 - The other Rust crates in `Cargo.lock`, each under its own license

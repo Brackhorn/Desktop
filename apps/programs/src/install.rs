@@ -70,6 +70,9 @@ fn beside(name: &str) -> bool {
 
 fn in_room(r: &Record, p: &Path) -> bool { match (fs::canonicalize(p), fs::canonicalize(r.space())) { (Ok(p), Ok(s)) => p.starts_with(s) && p.is_file(), _ => false } }
 
+/// Where in its room something is ("/c/program files/…"): the room itself lies in a folder called windows.
+fn within(r: &Record, p: &Path) -> String { format!("/{}", p.strip_prefix(r.space()).unwrap_or(p).to_string_lossy().to_lowercase()) }
+
 fn shortcuts(r: &Record) -> Vec<Found> {
     let mut v: Vec<Found> = Vec::new();
     for room in rooms(r) {
@@ -100,7 +103,7 @@ fn biggest(r: &Record) -> Option<Found> {
         let mut places = vec![c.join("Program Files"), c.join("Program Files (x86)")];
         match &room { Room::Ours => places.push(r.space().join("AppData/Local/Programs")), Room::Proton(p) => places.extend(fs::read_dir(p.join("drive_c/users")).into_iter().flatten().flatten().map(|u| u.path().join("AppData/Local/Programs"))) }
         for f in places.iter().flat_map(|p| file::walk(p, 6)) {
-            let t = f.to_string_lossy().to_lowercase();
+            let t = within(r, &f);
             if !t.ends_with(".exe") || beside(&f.file_name().unwrap_or_default().to_string_lossy()) || ["common files", "windows nt", "internet explorer", "windows media player", "update"].iter().any(|w| t.contains(w)) { continue }
             all.push((f.metadata().map_or(0, |m| m.len()), f));
         }
@@ -126,7 +129,7 @@ pub fn done(id: &str, from: &Path) -> Result<(Record, bool), String> {
     let said = said.iter().find(|i| i.name.to_lowercase().contains(&like)).or(said.first()).cloned().unwrap_or_default();
     let opens: Vec<String> = registry::opens(&keys).into_iter().filter(|(_, line)| {
         let exe = if let Some(l) = line.strip_prefix('"') { l.split('"').next().unwrap_or("") } else { let l = line.to_lowercase(); line.get(..l.find(".exe").map_or(0, |i| i + 4)).unwrap_or("") };
-        rooms(&r).iter().filter_map(|x| x.real(&r, exe)).any(|p| in_room(&r, &p) && !p.to_string_lossy().to_lowercase().contains("/windows/"))
+        rooms(&r).iter().filter_map(|x| x.real(&r, exe)).any(|p| in_room(&r, &p) && !within(&r, &p).contains("/windows/"))
     }).map(|o| o.0).collect();
     let desktop = found.iter().any(|f| f.desktop);
     let r = space::change(id, |r| {
@@ -352,6 +355,14 @@ mod tests {
         assert_eq!(with_default(t, "x/y", "new.desktop", false), t, "somebody else's line isn't ours to take");
         assert_eq!(with_default("", "a/b", "c.desktop", true), "[Default Applications]\na/b=c.desktop;\n");
         assert_eq!(with_default("", "a/b", "c.desktop", false), "");
+    }
+
+    #[test]
+    fn a_room_in_a_folder_called_windows_isnt_windows() {
+        let r = Record::new("Sketcher");
+        assert!(r.space().to_string_lossy().contains("/windows/"));
+        assert!(!within(&r, &r.space().join("C/Program Files/Sketcher/Sketcher.exe")).contains("/windows/"));
+        assert!(within(&r, &r.space().join("C/Windows/System32/notepad.exe")).contains("/windows/"));
     }
 
     #[test]

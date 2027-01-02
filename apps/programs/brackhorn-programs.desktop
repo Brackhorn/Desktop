@@ -2,7 +2,7 @@
 Type=Application
 Name=Windows programs
 Exec=brackhorn-programs %f
-Icon=application-x-ms-dos-executable
+Icon=brackhorn-programs
 Terminal=false
 # (it has no window of its own: this is for opening programs with it)
 NoDisplay=true

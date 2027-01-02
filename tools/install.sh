@@ -7,7 +7,7 @@ DATA_HOME="${XDG_DATA_HOME:-$HOME/.local/share}"
 CONFIG_HOME="${XDG_CONFIG_HOME:-$HOME/.config}"
 PREFIX="$DATA_HOME/brackhorn"
 BIN="$PREFIX/bin"
-APPS="brackhorn brackhorn-terminal brackhorn-files brackhorn-calculator brackhorn-notepad brackhorn-viewer brackhorn-videos brackhorn-archives brackhorn-screenshot brackhorn-picker brackhorn-portal brackhorn-network brackhorn-bluetooth brackhorn-monitor brackhorn-recorder brackhorn-server-screen"
+APPS="brackhorn brackhorn-terminal brackhorn-files brackhorn-calculator brackhorn-notepad brackhorn-viewer brackhorn-videos brackhorn-archives brackhorn-screenshot brackhorn-picker brackhorn-portal brackhorn-network brackhorn-bluetooth brackhorn-monitor brackhorn-recorder brackhorn-server-screen brackhorn-programs"
 NO_BUILD=false
 PORTAL_ONLY=false
 for arg in "$@"; do

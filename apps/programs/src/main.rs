@@ -180,7 +180,7 @@ fn allowed(r: &Record) -> Option<Files> {
     let head = Some((icon_of(r), r.title(), "You said it has to ask each time.".to_string()));
     let v = View {
         title: format!("Which files may {} use?", r.name), width: 640.0, head,
-        lines: vec![line("folder", "All", "Everything in your folder and on other drives").button(Act::All, "Allow", false), line("doc", "Only Documents", "Nothing else of yours can be seen").button(Act::Documents, "Allow", false), line("lock", "None", "Only what it keeps itself, and a file it’s opened with").button(Act::Nothing, "Allow", true)],
+        lines: vec![line("folder", "All", "Everything in your folder and on other drives").button(Act::All, "Allow", false), line("doc", "Only Documents", "Nothing else of yours can be seen").button(Act::Documents, "Allow", false), line("lock", "None", "Only what it keeps itself, and a file it’s opened with").button(Act::Nothing, "Open it", true)],
         buttons: vec![(Act::Close, "Cancel", false)], ..View::default()
     };
     match show(v, None, None) { Act::All => Some(Files::All), Act::Documents => Some(Files::Documents), Act::Nothing => Some(Files::None), _ => None }
