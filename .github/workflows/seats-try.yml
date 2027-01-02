@@ -18,7 +18,7 @@ jobs:
         run: |
           printf 'Acquire::Retries "4";\nAcquire::http::Timeout "20";\nAcquire::https::Timeout "20";\n' | sudo tee /etc/apt/apt.conf.d/99-again >/dev/null
           sudo apt-get update -qq
-          sudo apt-get install -yqq libgbm-dev libegl-dev libgles-dev libseat-dev libudev-dev libinput-dev libxkbcommon-dev libwayland-dev libdrm-dev libpixman-1-dev libfontconfig-dev libdbus-1-dev pkg-config clang xwayland imagemagick libgl1-mesa-dri fonts-inter fonts-noto-core tesseract-ocr dbus virtme-ng qemu-system-x86 busybox-static linux-image-generic >/dev/null
+          sudo apt-get install -yqq libgbm-dev libegl-dev libgles-dev libseat-dev libudev-dev libinput-dev libxkbcommon-dev libwayland-dev libdrm-dev libpixman-1-dev libfontconfig-dev libdbus-1-dev pkg-config clang xwayland imagemagick libgl1-mesa-dri fonts-inter fonts-noto-core tesseract-ocr dbus grim seatd virtme-ng qemu-system-x86 busybox-static linux-image-generic >/dev/null
           rustup update stable >/dev/null 2>&1
           sudo useradd -m robin; sudo useradd -m sam; for n in robin sam; do sudo usermod -aG render,video $n; done
       - name: Build

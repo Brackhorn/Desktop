@@ -85,10 +85,35 @@ a, b = shows(0, '1-robin', 'apples'), shows(1, '1-sam', 'oranges')
 check("what Robin types is on Robin's screen", 'apples' in a)
 check("what Sam types at the same time is on Sam's screen", 'oranges' in b)
 check("neither is on the other's", 'oranges' not in a and 'sam' not in a and 'apples' not in b and 'robin' not in b)
-check("Robin's desktop is ended by force", wait('fell', 120))
-types((1, ' and lemons'))
+sent, n = 'sam writes oranges', 0
+words = ' one two three four five six seven eight nine ten'
+while not os.path.exists(out + '/mark-fell') or n % len(words) or n < 2 * len(words):   # Sam types on and on while Robin's desktop is ended
+    if n > 40 * len(words): break
+    key(1, words[n % len(words)]); sent += words[n % len(words)]; n += 1
+    time.sleep(.06)
+check("Robin's desktop is ended by force while Sam types", wait('fell', 1))
+types((1, ' and lemons')); sent += ' and lemons'
+
+
+def text():
+    try: return json.load(open(out + '/sam-text.json'))['text']
+    except (OSError, ValueError, KeyError): return ''
+
+
+def same():
+    "Every letter Sam typed is there once, and nothing else."
+    for _ in range(30):
+        if text() == sent: break
+        time.sleep(1)
+    has = text()
+    at = next((i for i, (x, y) in enumerate(zip(has, sent)) if x != y), min(len(has), len(sent)))
+    print('      %d letters sent, %d there%s' % (len(sent), len(has), '' if has == sent else '; first different at %d: ...%r, sent ...%r' % (at, has[max(0, at - 15):at + 25], sent[max(0, at - 15):at + 25])), flush=True)
+    return has == sent
+
+
+check('every letter Sam typed meanwhile is there, once', same())
 b = shows(1, '2-sam-after-robin-fell', 'lemons', 'oranges')
-check('Sam goes on typing, with the same text still there', 'lemons' in b and 'oranges' in b)
+check('and is on the screen', 'lemons' in b and 'oranges' in b)
 check("Sam's desktop is the same one as before", wait('sam-stayed', 90))
 check("Robin's desktop comes back", wait('back', 150))
 types((0, 'robin has pears'))
@@ -96,10 +121,11 @@ a, b = shows(0, '3-robin-again', 'pears'), shows(1, '3-sam', 'lemons')
 check('and can be used', 'pears' in a)
 check("Sam's still has the text", 'lemons' in b and 'pears' not in b)
 check('Robin signs out', wait('out', 150))
-types((1, ' and plums'))
+types((1, ' and plums')); sent += ' and plums'
 b = shows(1, '4-sam-after-robin-signed-out', 'plums', 'oranges')
-check('Sam goes on typing after that too', 'plums' in b and 'oranges' in b)
+check('Sam goes on typing after that too', 'plums' in b and 'oranges' in b and same())
 check("it was Sam's first desktop all along, and the card's holder never stopped", wait('all-there', 120))
+if wait('plain', 90): reads(0, '5-robin-alone-the-ordinary-way')
 wait('end', 60)
 print('ALL RIGHT' if not wrong else '%d WRONG: %s' % (len(wrong), '; '.join(wrong)))
 sys.exit(1 if wrong else 0)
