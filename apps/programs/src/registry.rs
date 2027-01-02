@@ -108,13 +108,15 @@ pub fn opens(keys: &[Key]) -> Vec<(String, String)> {
     out
 }
 
-/// Proton's file of your own settings with what programs wrote taken out; what's Windows' own stays.
+/// The file of your own settings, our layer's or Proton's, with what programs wrote taken out; what's Windows' own stays.
 pub fn fresh(text: &str) -> String {
     let (mut out, mut keep) = (String::with_capacity(text.len()), true);
     for l in text.split_inclusive('\n') {
         if let Some(k) = l.strip_prefix('[') {
-            let k = k.to_lowercase();
-            let of = k.strip_prefix("software\\\\").map(|r| r.split(['\\', ']']).next().unwrap_or("").to_string());
+            // (Proton doubles the backslashes, ours says whose part it is)
+            let k = k.to_lowercase().replace("\\\\", "\\");
+            let k = k.strip_prefix("hkey_current_user\\").unwrap_or(&k);
+            let of = k.strip_prefix("software\\").map(|r| r.strip_prefix("wow6432node\\").unwrap_or(r).split(['\\', ']']).next().unwrap_or("").to_string());
             keep = of.is_none_or(|m| matches!(m.as_str(), "microsoft" | "wine" | "classes" | "policies" | "valve" | ""));
         }
         if keep { out.push_str(l); }
@@ -159,5 +161,8 @@ mod tests {
         let t = "WINE REGISTRY Version 2\n\n[Control Panel\\\\Desktop] 1\n\"a\"=\"b\"\n\n[Software\\\\Northfield\\\\Sketcher] 2\n\"Zoom\"=\"3\"\n\n[Software\\\\Wine] 3\n\"c\"=\"d\"\n";
         let f = fresh(t);
         assert!(f.contains("Control Panel") && f.contains("\"c\"=\"d\"") && !f.contains("Northfield") && !f.contains("Zoom"), "{f}");
+        let t = "Windows Registry Editor Version 5.00\n\n[HKEY_CURRENT_USER\\Control Panel\\Desktop]\n\"a\"=\"b\"\n\n[HKEY_CURRENT_USER\\Software\\Classes\\.skt]\n@=\"S\"\n\n[HKEY_CURRENT_USER\\Software\\Northfield\\Sketcher]\n\"Zoom\"=hex:01,\\\n  02\n\n[HKEY_CURRENT_USER\\Software\\WOW6432Node\\Northfield]\n\"Old\"=dword:00000001\n";
+        let f = fresh(t);
+        assert!(f.starts_with("Windows Registry Editor Version 5.00\n") && f.contains("\"a\"=\"b\"") && f.contains(".skt") && !f.contains("Northfield") && !f.contains("  02") && !f.contains("Old"), "{f}");
     }
 }

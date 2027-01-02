@@ -56,7 +56,7 @@ impl Room {
         }
         v
     }
-    fn registries(&self, r: &Record) -> Vec<PathBuf> { match self { Room::Ours => vec![r.space(), r.space().join("registry")], Room::Proton(p) => vec![p.clone()] } }
+    fn registries(&self, r: &Record) -> Vec<PathBuf> { match self { Room::Ours => vec![r.space().join("registry")], Room::Proton(p) => vec![p.clone()] } }
 }
 
 #[derive(Debug, Clone)]
@@ -332,11 +332,21 @@ pub fn fresh(id: &str) -> Result<(), String> {
         let Ok(t) = fs::read_to_string(&f) else { continue };
         fs::copy(&f, f.with_extension("reg.before")).and_then(|_| put(&f, &registry::fresh(&t), 0o644)).map_err(|e| format!("Its settings couldn’t be changed: {e}"))?;
     }
-    for d in [r.space(), r.space().join("registry")] {
-        for f in fs::read_dir(d).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| p.file_name().is_some_and(|n| { let n = n.to_string_lossy().to_lowercase(); n.starts_with("user") && n.ends_with(".reg") })) { let _ = fs::rename(&f, f.with_extension("before")); }
-    }
+    fresh_registry(&r.space().join("registry")).map_err(|e| format!("Its settings couldn’t be changed: {e}"))?;
     space::change(id, |r| (r.used, r.closed) = (0, 0))?;
     Ok(())
+}
+
+/// Our layer's: user.reg without what the program wrote. The layer takes the copy before it (before/user.reg.bak) when user.reg is gone or damaged, so that one
+/// goes aside too: else everything would be back.
+fn fresh_registry(d: &Path) -> io::Result<()> {
+    let (f, kept) = (d.join("user.reg"), d.join("before/user.reg.bak"));
+    let from = if f.exists() { &f } else { &kept };
+    let t = match fs::read_to_string(from) { Ok(t) => t, Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(()), Err(e) => return Err(e) };
+    fs::create_dir_all(d.join("before"))?;
+    put(&d.join("before/user.reg.fresh"), &t, 0o644)?;
+    put(&f, &registry::fresh(&t), 0o644)?;
+    match fs::remove_file(kept) { Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e), _ => Ok(()) }
 }
 
 /// The folder "Show in Files" opens: where it is.
@@ -355,6 +365,28 @@ mod tests {
         assert_eq!(with_default(t, "x/y", "new.desktop", false), t, "somebody else's line isn't ours to take");
         assert_eq!(with_default("", "a/b", "c.desktop", true), "[Default Applications]\na/b=c.desktop;\n");
         assert_eq!(with_default("", "a/b", "c.desktop", false), "");
+    }
+
+    #[test]
+    fn starting_fresh_stays_fresh() {
+        let d = std::env::temp_dir().join(format!("brackhorn-fresh-{}", std::process::id()));
+        fs::create_dir_all(d.join("before")).unwrap();
+        let t = "Windows Registry Editor Version 5.00\n\n[HKEY_CURRENT_USER\\Software\\Northfield]\n\"Zoom\"=\"3\"\n";
+        for (now, before) in [(true, true), (false, true), (true, false)] {
+            let _ = (fs::remove_file(d.join("user.reg")), fs::remove_file(d.join("before/user.reg.bak")));
+            if now { fs::write(d.join("user.reg"), t).unwrap(); }
+            if before { fs::write(d.join("before/user.reg.bak"), t).unwrap(); }
+            fs::write(d.join("machine.reg"), "the program's own").unwrap();
+            fresh_registry(&d).unwrap();
+            assert_eq!(fs::read_to_string(d.join("user.reg")).unwrap(), "Windows Registry Editor Version 5.00\n\n");
+            assert!(!d.join("before/user.reg.bak").exists(), "the layer would take the old ones from there");
+            assert_eq!((fs::read_to_string(d.join("before/user.reg.fresh")).unwrap().as_str(), fs::read_to_string(d.join("machine.reg")).unwrap().as_str()), (t, "the program's own"));
+        }
+        fs::remove_dir_all(&d).unwrap();
+        fs::create_dir_all(&d).unwrap();
+        fresh_registry(&d).unwrap();
+        assert!(!d.join("user.reg").exists(), "one that never had settings has none");
+        fs::remove_dir_all(d).unwrap();
     }
 
     #[test]
