@@ -314,7 +314,7 @@ impl Brackhorn {
         let at = self.pointer.current_location();
         let place = self.pad_place();
         serde_json::json!({ "here": self.pad.here(), "pointer": [at.x, at.y], "place": format!("{place:?}"), "has_it": self.pad.has_it(place), "start": self.ui.launcher.is_open(), "overview": self.overview_on(),
-            "quick": self.fly_quick(), "switcher": self.ui.switcher.is_some(), "keyboard": self.osk_on(), "locked": self.locked, "ticks": self.pad.ticks.is_some(), "x": self.xdisplay })
+            "quick": self.fly_quick(), "switcher": self.ui.switcher.is_some(), "keyboard": self.osk_on(), "locked": self.locked, "ticks": self.pad.ticks.is_some() })
     }
 }
 

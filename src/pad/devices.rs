@@ -340,5 +340,7 @@ mod tests {
     fn made_up_pads_arent_heard_twice() {
         assert!(!wanted(0x28de, 0x11ff, "Microsoft X-Box 360 pad 0") && !wanted(0x045e, 0x028e, "Hearth Remote Controller"));
         assert!(wanted(0x28de, 0x1205, "Steam Deck") && wanted(0x0b05, 0x1b4c, "ROG Ally X Gamepad"));
+        // (a handheld's own pad comes through a helper that makes it up again: that one is the real one)
+        assert!(wanted(0x045e, 0x028f, "Handheld Daemon Controller") && Make::of(0x045e) == Make::Xbox);
     }
 }

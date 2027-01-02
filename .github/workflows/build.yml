@@ -3,7 +3,7 @@ name: Build
 on:
   push: { branches: [main, programs, pad] }
   pull_request:
-  workflow_dispatch:
+  workflow_dispatch: { inputs: { only: { description: 'controller: only that part of the pictures', default: '' } } }
 permissions: { contents: read }
 concurrency: { group: 'build-${{ github.ref }}', cancel-in-progress: true }
 jobs:
@@ -21,7 +21,7 @@ jobs:
           # (a mirror that stops answering is asked again, not waited for)
           printf 'Acquire::Retries "4";\nAcquire::http::Timeout "20";\nAcquire::https::Timeout "20";\n' | sudo tee /etc/apt/apt.conf.d/99-again >/dev/null
           sudo apt-get update -qq
-          sudo apt-get install -yqq python3-dbusmock python3-dbus libnotify-bin libgbm-dev libegl-dev libgles-dev libseat-dev libudev-dev libinput-dev libxkbcommon-dev libxkbcommon-x11-0 libwayland-dev libdrm-dev libpixman-1-dev libfontconfig-dev libdbus-1-dev libavformat-dev libavcodec-dev libavutil-dev libswscale-dev libavfilter-dev libavdevice-dev libswresample-dev pkg-config clang xvfb xwayland x11-apps imagemagick xdotool wl-clipboard libgl1-mesa-dri fonts-inter fonts-noto-core fonts-noto-cjk fonts-noto-color-emoji tesseract-ocr ffmpeg grim wf-recorder pulseaudio pulseaudio-utils python3-dbus python3-gi python3-tk hunspell-en-us >/dev/null
+          sudo apt-get install -yqq python3-dbusmock python3-dbus libnotify-bin libgbm-dev libegl-dev libgles-dev libseat-dev libudev-dev libinput-dev libxkbcommon-dev libxkbcommon-x11-0 libwayland-dev libdrm-dev libpixman-1-dev libfontconfig-dev libdbus-1-dev libavformat-dev libavcodec-dev libavutil-dev libswscale-dev libavfilter-dev libavdevice-dev libswresample-dev pkg-config clang xvfb xwayland x11-apps imagemagick xdotool wl-clipboard libgl1-mesa-dri fonts-inter fonts-noto-core fonts-noto-cjk fonts-noto-color-emoji tesseract-ocr ffmpeg grim wf-recorder pulseaudio pulseaudio-utils python3-dbus python3-gi gir1.2-gtk-3.0 hunspell-en-us >/dev/null
           rustup update stable >/dev/null 2>&1
       - name: Build
         id: build
@@ -41,13 +41,20 @@ jobs:
       - name: Pictures
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |
-          set +e; mkdir -p shots rt home/Documents home/Pictures home/Games home/Music; chmod 700 rt; sudo install -Dm644 assets/wallpaper.jpg /usr/share/brackhorn/wallpaper.jpg
+          ONLY='${{ inputs.only }}'; set +e; mkdir -p shots rt home/Documents home/Pictures home/Games home/Music; chmod 700 rt; sudo install -Dm644 assets/wallpaper.jpg /usr/share/brackhorn/wallpaper.jpg
           export XDG_RUNTIME_DIR=$PWD/rt HOME=$PWD/home LIBGL_ALWAYS_SOFTWARE=1 PATH=$PWD/target/release:$PATH
           Xvfb :9 -screen 0 1920x1080x24 & sleep 2; export DISPLAY=:9
           shot() { n=$1; shift; env "$@" dbus-run-session timeout 30 brackhorn --nested > shots/$n.txt 2>&1 & sleep 16; import -window root -crop 1280x800+0+0 +repage shots/$n.png; pkill -x brackhorn; wait $!; sleep 1; }
+          bad=''
+          # A controller, made up by the kernel.
+          sudo modprobe uinput || sudo apt-get install -yqq "linux-modules-extra-$(uname -r)" > /dev/null 2>&1; sudo modprobe uinput; sudo chmod a+rw /dev/uinput; for i in 1 2 3 4 5 6; do pgrep -x brackhorn > /dev/null || break; sleep 1; done; rm -f rt/brackhorn-*.settings
+          BRACKHORN_TEST_PAD=1 dbus-run-session timeout 320 brackhorn --nested > shots/pad.txt 2>&1 & desk=$!; sleep 13
+          timeout 300 python3 .github/pad-try.py $(ls rt/brackhorn-*.settings | head -1) shots > shots/pad-said.txt 2>&1; cat shots/pad-said.txt; pkill -x brackhorn; wait $desk
+          grep -q '^ALL RIGHT' shots/pad-said.txt || { bad="$bad pad"; echo "::error title=Controller::$(grep -v '^ok' shots/pad-said.txt | tail -30 | tr '\n' '|') $(grep -i 'controller\|warn\|error\|panic' shots/pad.txt | tail -5 | tr '\n' ' ')"; }
+          echo "::notice title=Controller, all of it::$(tr '\n' '|' < shots/pad-said.txt | cut -c1-6000)"; [ "$ONLY" != controller ] || { [ -z "$bad" ]; exit; }
           # Other programs can picture and record the screen (grim, wf-recorder), and a still screen doesn't keep a recorder busy.
           dbus-run-session timeout 40 brackhorn --nested > shots/capture.txt 2>&1 & sleep 12; export WAYLAND_DISPLAY=$(ls rt | grep -xE 'wayland-[0-9]+' | head -1)
-          bad=''; timeout 10 grim shots/grim.png || bad="$bad grim"; timeout 10 grim -g '100,100 400x300' shots/grim-part.png || bad="$bad grim-part"
+          timeout 10 grim shots/grim.png || bad="$bad grim"; timeout 10 grim -g '100,100 400x300' shots/grim-part.png || bad="$bad grim-part"
           [ "$(identify -format %wx%h shots/grim-part.png)" = 400x300 ] || bad="$bad part-size"; [ "$(identify -format %k shots/grim.png)" -gt 50 ] || bad="$bad grim-empty"
           (for i in $(seq 1 40); do xdotool mousemove $((300 + i * 9)) 400; sleep 0.1; done) & timeout -s INT 5 wf-recorder -y -c libx264 -f shots/rec.mp4 > shots/rec.txt 2>&1
           ffprobe -v error -count_frames -show_entries stream=nb_read_frames,width,height -of csv=p=0 shots/rec.mp4 | tee shots/rec-size.txt; [ -s shots/rec-size.txt ] || bad="$bad record"
@@ -74,11 +81,6 @@ jobs:
           for n in 'Web browser' Game; do (PULSE_PROP="application.name='$n'" timeout 230 paplay --raw --client-name="$n" /dev/zero || true) > /dev/null 2>&1 & done
           BRACKHORN_DEV_SPAWN='python3 '$PWD'/.github/a-song.py & brackhorn-notepad' dbus-run-session timeout 230 brackhorn --nested > shots/panels.txt 2>&1 & desk=$!; sleep 13
           python3 .github/panels-try.py $(ls rt/brackhorn-*.settings | head -1) shots > shots/panels-said.txt 2>&1; cat shots/panels-said.txt; { grep -q 'keyboard came by itself: True' shots/panels-said.txt && grep -q 'typed by talking: True' shots/panels-said.txt && grep -q 'Settings is the app: True' shots/panels-said.txt && ! grep -q Traceback shots/panels-said.txt; } || { bad="$bad panels"; echo "::error title=Panels::$(tail -12 shots/panels-said.txt | tr '\n' '|')"; }; pkill -x brackhorn; wait $desk
-          # A controller, made up by the kernel.
-          sudo modprobe uinput || sudo apt-get install -yqq "linux-modules-extra-$(uname -r)" > /dev/null 2>&1; sudo modprobe uinput; sudo chmod a+rw /dev/uinput; for i in 1 2 3 4 5 6; do pgrep -x brackhorn > /dev/null || break; sleep 1; done; rm -f rt/brackhorn-*.settings
-          BRACKHORN_TEST_PAD=1 dbus-run-session timeout 320 brackhorn --nested > shots/pad.txt 2>&1 & desk=$!; sleep 13
-          timeout 300 python3 .github/pad-try.py $(ls rt/brackhorn-*.settings | head -1) shots > shots/pad-said.txt 2>&1; cat shots/pad-said.txt; pkill -x brackhorn; wait $desk
-          grep -q '^ALL RIGHT' shots/pad-said.txt || { bad="$bad pad"; echo "::error title=Controller::$(grep -v '^ok' shots/pad-said.txt | tail -30 | tr '\n' '|') $(grep -i 'controller\|warn\|error\|panic' shots/pad.txt | tail -5 | tr '\n' ' ')"; }
           # The Terminal: tabs, parts side by side, finding and its menu.
           mkdir -p "home/games/Red Road" home/games/Neverdeep home/games/logs; printf 'one\nno errors found\n' > home/games/logs/run1.txt; printf 'a\nerror 5: disk is busy\nerror 5: tried again\n' > home/games/logs/run2.txt
           printf 'The page with all of it:\nhttps://brackhorn.com\n' > home/games/notes.txt; printf "PS1='\\[\\e[32m\\]robin@brackhorn \\[\\e[34m\\]\\w\\[\\e[0m\\] \\$ '\nalias ls='ls --color=auto'\n" > home/.bashrc

@@ -19,13 +19,14 @@ def until(what, secs=8):
         v = what()
         if v: return v
         time.sleep(0.1)
+def says(name, word): return bool(subprocess.run([sys.executable, '.github/find-word.py', '%s/pad-%s.png' % (shots, name), word], capture_output=True, text=True).stdout.strip())
 def see(name): time.sleep(0.7); subprocess.run(['import', '-window', 'root', '-crop', '1280x800+0+0', '+repage', '%s/pad-%s.png' % (shots, name)])
 
 # ---- the controller
 U = ord('U'); W = lambda n, size: 1 << 30 | size << 16 | U << 8 | n
 KEYS = dict(A=0x130, B=0x131, X=0x133, Y=0x134, LB=0x136, RB=0x137, VIEW=0x13a, MENU=0x13b, GUIDE=0x13c, L3=0x13d, R3=0x13e)
 LX, LY, LT, RX, RY, RT, HX, HY = 0, 1, 2, 3, 4, 5, 16, 17
-def make(name=b'Microsoft X-Box 360 pad', vendor=0x045E, product=0x028E):
+def make(name=b'Handheld Daemon Controller', vendor=0x045E, product=0x028F):   # (a handheld's own, as its helper makes it up)
     u = os.open('/dev/uinput', os.O_RDWR | os.O_NONBLOCK)
     for e in (1, 3): fcntl.ioctl(u, W(100, 4), e)
     for k in KEYS.values(): fcntl.ioctl(u, W(101, 4), k)
@@ -43,22 +44,28 @@ def hat(axis, to, wait=0.4): do((3, axis, to)); time.sleep(0.05); do((3, axis, 0
 def stick(x, y, secs, axes=(RX, RY)): do((3, axes[0], x), (3, axes[1], y)); time.sleep(secs); do((3, axes[0], 0), (3, axes[1], 0)); time.sleep(0.15)
 def moved(secs=0.2, x=32767): a = put(640, 250)['pointer']; stick(x, 0, secs); b = now()['pointer']; return b[0] - a[0], b[1] - a[1]
 FULL = 32767
+HERE = dict(os.environ, WAYLAND_DISPLAY=re.search(r'brackhorn-(.+)\.settings$', line)[1], XDG_RUNTIME_DIR=os.path.abspath(os.path.dirname(line)))
 
 # ---- a program that says what it gets
 PROGRAM = '''
-import sys, tkinter
-t = tkinter.Tk(className=sys.argv[1]); t.title(sys.argv[2]); t.geometry("560x380+200+120")
-say = lambda *a: print(*a, flush=True)
-for n in (1, 2, 3): t.bind("<Button-%d>" % n, lambda e, n=n: say("button", n)); t.bind("<ButtonRelease-%d>" % n, lambda e, n=n: say("up", n))
-t.bind("<Button-4>", lambda e: say("wheel up")); t.bind("<Button-5>", lambda e: say("wheel down")); t.bind("<MouseWheel>", lambda e: say("wheel", "up" if e.delta > 0 else "down"))
-t.bind("<Key>", lambda e: say("key", e.keysym)); t.bind("<Motion>", lambda e: say("motion"))
-t.configure(bg="#c05020" if "game" in sys.argv[2] else "#2a4a6a"); tkinter.Button(t, text="Press here", command=lambda: say("pressed here")).pack(pady=120); t.mainloop()
+import sys, gi
+gi.require_version("Gtk", "3.0")
+from gi.repository import Gtk, Gdk, GLib
+GLib.set_prgname(sys.argv[1]); say = lambda *a: print(*a, flush=True)
+w = Gtk.Window(title=sys.argv[2]); w.set_default_size(560, 380); E = Gdk.EventMask; w.add_events(E.BUTTON_PRESS_MASK | E.BUTTON_RELEASE_MASK | E.SCROLL_MASK | E.SMOOTH_SCROLL_MASK | E.KEY_PRESS_MASK)
+w.connect("button-press-event", lambda w, e: e.type == Gdk.EventType.BUTTON_PRESS and say("button", e.button)); w.connect("button-release-event", lambda w, e: say("up", e.button))
+def scrolls(w, e):
+    smooth, x, y = e.get_scroll_deltas(); y = y if smooth else {Gdk.ScrollDirection.UP: -1, Gdk.ScrollDirection.DOWN: 1}.get(e.direction, 0)
+    if y: say("wheel", "down" if y > 0 else "up", round(y, 3))
+w.connect("scroll-event", scrolls); w.connect("key-press-event", lambda w, e: say("key", Gdk.keyval_name(e.keyval)) or True)
+b = Gtk.Button(label="Press here", halign=Gtk.Align.CENTER, valign=Gtk.Align.CENTER, can_focus=False); b.set_size_request(160, 70); b.connect("clicked", lambda b: say("pressed here")); w.add(b)
+w.connect("destroy", lambda w: Gtk.main_quit()); w.show_all(); Gtk.main()
 '''
 open('/tmp/pad-program.py', 'w').write(PROGRAM)
 class Program:
     def __init__(self, kind, title):
         self.title, self.file = title, '/tmp/pad-%s.txt' % title.replace(' ', '-')
-        x = until(lambda: now()['x'] is not None and now()['x']); self.p = subprocess.Popen([sys.executable, '/tmp/pad-program.py', kind, title], stdout=open(self.file, 'w'), stderr=subprocess.STDOUT, env=dict(os.environ, DISPLAY=':%s' % x))
+        self.p = subprocess.Popen([sys.executable, '/tmp/pad-program.py', kind, title], stdout=open(self.file, 'w'), stderr=subprocess.STDOUT, env=dict(HERE, GDK_BACKEND='wayland'))
         self.there = until(lambda: next((w for w in windows() if w['title'] == title), None), 20); time.sleep(1)
     def said(self): return open(self.file).read().split('\n')
     def fresh(self): self.seen = len(self.said())
@@ -80,12 +87,12 @@ check('resting a thumb on it does nothing', moved(0.25, 3500)[0] == 0)
 check('at rest nothing runs', not now()['ticks'])
 tap('R3'); slow, _ = moved(0.25); tap('R3'); check('R3 makes it slower', 60 < slow < x * 0.6, (slow, x))
 
-p = Program('padtry', 'pad program'); check('the program is open', p.there, windows()); r = p.rect(); mid = (r[0] + r[2] / 2, r[1] + r[3] - 60)
+p = Program('padtry', 'pad program'); check('the program is open', p.there, windows()); (print(open(p.file).read()), sys.exit('no program')) if not p.there else None; r = p.rect(); mid = (r[0] + r[2] / 2, r[1] + r[3] - 60)
 put(*mid); tap('A'); p.fresh(); tap('A'); check('A clicks', p.new()[:2] == ['button 1', 'up 1'], p.new())
 p.fresh(); tap('X'); tap('L3'); n = p.new(); check('X is the right button and L3 the middle one', [l for l in n if l != 'motion'] == ['button 3', 'up 3', 'button 2', 'up 2'], n)
 p.fresh(); do((3, RT, 255)); time.sleep(0.1); do((3, RT, 0)); time.sleep(0.2); do((3, LT, 255)); time.sleep(0.1); do((3, LT, 0)); n = [l for l in p.new() if l != 'motion']; check('so do the triggers', n == ['button 1', 'up 1', 'button 3', 'up 3'], n)
-p.fresh(); stick(0, FULL, 0.5, (LX, LY)); n = p.new(); check('the left stick scrolls down', 3 <= sum('down' in l for l in n) <= 14 and not any('up' in l for l in n), n)
-p.fresh(); stick(0, -FULL, 0.5, (LX, LY)); n = p.new(); check('and up', 3 <= sum('up' in l for l in n) <= 14, n)
+p.fresh(); stick(0, FULL, 0.5, (LX, LY)); n = p.new(); check('the left stick scrolls down', 3 <= sum('down' in l for l in n) and not any('up' in l for l in n), n)
+p.fresh(); stick(0, -FULL, 0.5, (LX, LY)); n = p.new(); check('and up', 3 <= sum('up' in l for l in n) and not any('down' in l for l in n), n)
 p.fresh(); hat(HY, 1); hat(HX, -1); tap('A'); n = [l for l in p.new() if l != 'motion']; check('arrows, and then A is Enter', n == ['key Down', 'key Left', 'key Return'], n)
 stick(0, -FULL // 2, 0.1); p.fresh(); tap('A'); tap('B'); n = [l for l in p.new() if l != 'motion']; check('after the stick A clicks again, and B is Esc', n == ['button 1', 'up 1', 'key Escape'], n)
 a = now()['pointer']; press('A'); do((3, RX, FULL)); time.sleep(0.12); b = now()['pointer']; time.sleep(0.25); c = now()['pointer']; do((3, RX, 0)); lift('A'); check('a click stays where it went down, then it drags', a == b and c[0] > b[0] + 20, (a, b, c))
@@ -96,7 +103,7 @@ def go(x, y):
         if abs(dx) < 9 and abs(dy) < 9: return True
         far = max(abs(dx), abs(dy)); k = 0.62 if far > 60 else 0.38
         stick(int(FULL * k * dx / far), int(FULL * k * dy / far), 0.09 if far > 60 else 0.05)
-r = p.rect(); button = (r[0] + r[2] / 2, r[1] + 32 + 135); put(60, 500); check('the stick gets to a button', go(*button), now()['pointer']); p.fresh(); tap('A'); n = p.new(); check('and presses it', 'pressed here' in n, n); see('button')
+r = p.rect(); button = (r[0] + r[2] / 2, r[1] + r[3] / 2 + 14); put(60, 500); check('the stick gets to a button', go(*button), now()['pointer']); p.fresh(); tap('A'); n = p.new(); check('and presses it', 'pressed here' in n, n); see('button')
 
 # The desktop's own things.
 tap('MENU', 0.8); check('Menu opens Start', now()['start']); see('start'); tap('B', 0.8); check('B closes it', not now()['start'])
@@ -124,14 +131,14 @@ press('GUIDE'); tap('R3', 0.1); lift('GUIDE'); time.sleep(0.3); a = now()['point
 press('A'); g.end(); check('with the game gone it is ours again', now()['place'] == 'Desk', now()); lift('A'); time.sleep(0.2); check('the stick moves the pointer again', moved()[0] > 100)
 
 # Settings: with one connected, switched off, faster, and with none.
-app = subprocess.Popen(['brackhorn-settings', 'input'], env=dict(os.environ, WAYLAND_DISPLAY=re.search(r'brackhorn-(.+)\.settings$', line)[1], XDG_RUNTIME_DIR=os.path.abspath(os.path.dirname(line))), stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+app = subprocess.Popen(['brackhorn-settings', 'input'], env=HERE, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 s = until(lambda: next((w for w in windows() if 'settings' in w['app']), None), 15); time.sleep(2); ask(keys='super+Up'); time.sleep(1.2); see('settings')
-put(640, 500); stick(0, FULL, 0.8, (LX, LY)); see('settings-down')
+put(640, 500); stick(0, FULL, 0.8, (LX, LY)); see('settings-down'); check('the page has it', says('settings-down', 'controller') or says('settings', 'controller'))
 before, _ = moved(0.15); ask(False, set='controller-speed', value=2.0); fast, _ = moved(0.15); check('twice the speed is twice as far', fast > before * 1.5 and settings()['controller_speed'] == 2.0, (before, fast)); ask(False, set='controller-speed', value=1.0)
 ask(False, set='controller', value=False); a = put(640, 300)['pointer']; stick(FULL, 0, 0.2); tap('MENU'); check('switched off it does nothing', now()['pointer'] == a and not now()['start'] and settings()['controller'] is False, now()); ask(False, set='controller', value=True)
 kept = open(os.path.join(os.environ.get('XDG_CONFIG_HOME') or os.path.expanduser('~/.config'), 'brackhorn/config.toml')).read(); check('the switch is remembered', 'controller = true' in kept and 'controller_speed = 1.0' in kept, kept[-300:])
 # Unplugged while the stick is tilted and a button is down: everything is let go.
-put(300, 300); do((3, RX, FULL)); press('B'); time.sleep(0.3); unplug(u); time.sleep(0.5); a = now(); time.sleep(0.3); check('unplugged it lets go of everything', not a['here'] and not a['ticks'] and now()['pointer'] == a['pointer'], a); check('and Settings says so', settings()['pad'] is False); put(640, 300); see('settings-none'); app.terminate(); app.wait()
+put(300, 300); do((3, RX, FULL)); press('B'); time.sleep(0.3); unplug(u); time.sleep(0.5); a = now(); time.sleep(0.3); check('unplugged it lets go of everything', not a['here'] and not a['ticks'] and now()['pointer'] == a['pointer'], a); check('and Settings says so', settings()['pad'] is False); put(640, 300); see('settings-none'); check('and the page says why it is gray', says('settings-none', 'connected.') or says('settings-none', 'connected')); app.terminate(); app.wait()
 
 # Locked: the pointer and the keyboard, and nothing else.
 u = make(); time.sleep(0.5); may(); check('plugged in again', until(lambda: now()['here'])); time.sleep(0.3); ask(keys='super+l'); time.sleep(1.5)

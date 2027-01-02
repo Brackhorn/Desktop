@@ -9,6 +9,9 @@ use crate::{page::{Block, Did, Row, row}, tool};
 
 const STORE: &str = "/usr/libexec/hearth/apps/hearth-store-app";
 const ADMIN: &str = "/usr/libexec/nimbus/hearth-admin";
+/// The system this PC had before, beside this one (Brackhorn put in by an update, not from a stick): which of the two starts.
+const MOVE: &str = "/bin/hearth-move";
+const MOVED: &str = "/data/system/home.json";
 const RESTORE: &str = "/usr/share/nimbus/desktop/shell/hearth_restore.py";
 /// The system's own update, among the Store's.
 const OS: &str = "brackhorn-os";
@@ -18,6 +21,8 @@ pub enum News {
     Os(Value),
     Points(Value),
     Driver(String),
+    /// Which system starts, on a PC that still has the one from before; what went wrong choosing it, if something did.
+    Beside(Value, Option<String>),
     Line(Value),
     /// What ran is over; what went wrong, if something did.
     Over(Option<String>),
@@ -29,6 +34,11 @@ pub struct Updates {
     os: Option<Value>,
     points: Option<Value>,
     driver: Option<String>,
+    beside: Option<Value>,
+    /// "Go back" was pressed: it's asked once more.
+    sure: bool,
+    /// The choice is being written down.
+    choosing: bool,
     looking: bool,
     /// What's being updated now: everything (""), or one by its id; and how far each is.
     busy: Option<String>,
@@ -36,7 +46,7 @@ pub struct Updates {
     failed: Vec<String>,
 }
 
-pub enum Ask { Look, Run(String), Set(&'static str, bool), Open(&'static str, Vec<String>), Restart, Nothing }
+pub enum Ask { Look, Run(String), Set(&'static str, bool), Open(&'static str, Vec<String>), Restart, Keep(bool), Nothing }
 
 struct Ready { id: String, name: String, note: String, system: bool }
 
@@ -100,9 +110,26 @@ impl Updates {
         row(&title, &format!("{}. {end}{}", listed(&names), if error.is_empty() { "" } else { " (From the last look: the Store can't be reached right now.)" })).icon("up").main_button("all", "Update all")
     }
 
+    /// "Keep Brackhorn", for as long as the system from before is on this PC.
+    fn two(&self) -> Vec<Row> {
+        let Some(b) = &self.beside else { return vec![] };
+        if b["error"].is_string() { return vec![row("Which system starts can't be told", &s(b, "error")).icon("pc").button("look", "Try again")]; }
+        if b["beside"] != true { return vec![]; }
+        if self.choosing { return vec![row("Changing what starts…", "This takes a few seconds.").icon("pc")]; }
+        if self.sure {
+            return vec![row("Go back to the system from before?", "This PC restarts now. Your files are the same ones; what you added in Brackhorn's own apps stays here.").icon("pc").button("stay", "Stay here").button("back", "Go back and restart")];
+        }
+        if b["first"] == true { return vec![row("Brackhorn starts on this PC", "The system from before is still here too.").icon("pc").button("sure", "Go back")]; }
+        vec![row("Keep Brackhorn on this PC?", "Until you choose, the next restart opens the system from before.").icon("pc").button("sure", "Go back").main_button("keep", "Keep Brackhorn")]
+    }
+
     pub fn blocks(&self, now: i64) -> Vec<Block> {
         let ready = self.ready();
         let mut out = vec![];
+        let two = self.two();
+        // (first while it has to be chosen, last once it's settled)
+        let settled = self.beside.as_ref().is_some_and(|b| b["first"] == true) && !self.sure;
+        if !settled && !two.is_empty() { out.push(Block::Card(two.clone())); }
         if self.os.as_ref().is_some_and(|o| o["staged"].is_object()) {
             let v = self.os.as_ref().map(|o| s(&o["staged"], "version")).unwrap_or_default();
             out.push(Block::Card(vec![row(&format!("Brackhorn OS {v} is in"), "It's used from the next restart. Save anything that's open first.").icon("pc").main_button("restart", "Restart now")]));
@@ -151,6 +178,7 @@ impl Updates {
             row("Graphics driver", &driver).icon("pc").button("look", "Check").off_unless(!self.looking && self.busy.is_none(), &driver),
             row("What's new", "Everything that changed lately").button("new", "Read"),
         ]));
+        if settled && !two.is_empty() { out.push(Block::Card(two)); }
         out
     }
 
@@ -159,6 +187,10 @@ impl Updates {
             ("look", _) if self.busy.is_none() => Ask::Look,
             ("all", _) if self.busy.is_none() => Ask::Run(String::new()),
             ("restart", _) => Ask::Restart,
+            ("keep", _) if !self.choosing => { self.choosing = true; Ask::Keep(true) }
+            ("back", _) if self.sure && !self.choosing => { self.choosing = true; Ask::Keep(false) }
+            ("sure", _) => { self.sure = true; Ask::Nothing }
+            ("stay", _) => { self.sure = false; Ask::Nothing }
             ("auto", Did::Switched(on)) => Ask::Set("auto", *on),
             ("restore", Did::Switched(on)) => Ask::Set("restore", *on),
             ("points", _) => Ask::Open("hearth-system-restore", vec![]),
@@ -187,6 +219,11 @@ impl Updates {
             News::Os(v) => self.os = Some(v),
             News::Points(v) => self.points = Some(v),
             News::Driver(d) => self.driver = Some(d),
+            News::Beside(v, why) => {
+                (self.choosing, self.sure) = (false, false);
+                self.beside = Some(v);
+                return (why, false);
+            }
             News::Line(v) => {
                 if let Some(app) = v["app"].as_str() {
                     let state = s(&v, "state");
@@ -237,7 +274,8 @@ fn driver() -> String {
 
 /// Everything on the page is asked for. `now`: for the newest list and system too, not only what was seen last.
 pub fn look(now: bool, tell: impl Fn(News) + Send + Clone + 'static) {
-    let (a, b, c) = (tell.clone(), tell.clone(), tell);
+    let (a, b, c, d) = (tell.clone(), tell.clone(), tell.clone(), tell);
+    std::thread::spawn(move || d(News::Beside(beside(), None)));
     std::thread::spawn(move || {
         a(News::Driver(driver()));
         let mut p = quiet("python3", &[RESTORE, "overview"]);
@@ -258,6 +296,26 @@ pub fn set(what: &'static str, on: bool, tell: impl Fn(News, Option<String>) + S
         let why = said["error"].as_str().map(String::from);
         // (what it is now, by the Store itself, not what was asked for)
         tell(News::List(tool::answer(quiet(STORE, &["--updates-list"]), "The Store didn't answer.")), why);
+    });
+}
+
+fn beside() -> Value {
+    if !Path::new(MOVED).is_file() { return json!({ "beside": false }); }
+    tool::answer(quiet("pkexec", &[MOVE, "status"]), "It didn't answer.")
+}
+
+/// Brackhorn starts from now on, or (`keep` false) the system from before, and this PC restarts into it.
+pub fn keep(keep: bool, tell: impl Fn(News) + Send + 'static) {
+    std::thread::spawn(move || {
+        let said = quiet("pkexec", &[MOVE, if keep { "keep" } else { "back" }]).output();
+        let why = match &said {
+            Ok(o) if o.status.success() => None,
+            Ok(o) => Some(String::from_utf8_lossy(&o.stdout).lines().rev().find_map(|l| l.strip_prefix("error: ").map(String::from)).unwrap_or_else(|| "It didn't finish, so nothing changed.".into())),
+            Err(e) => Some(format!("It didn't start, so nothing changed: {e}")),
+        };
+        if why.is_none() && !keep { let _ = Command::new("systemctl").arg("reboot").status(); }
+        // (what starts now, by the PC itself, not what was asked for)
+        tell(News::Beside(beside(), why));
     });
 }
 
@@ -327,6 +385,29 @@ mod tests {
         let nothing = Updates::default();
         assert_eq!(rows(&nothing)[0].title, "Looking for updates…");
         assert!(rows(&nothing).iter().filter(|x| x.title == "Install by itself").all(|x| !x.controls[0].on), "a switch nobody has read can't be used");
+    }
+
+    /// (the owner, Jan 2, 2027: on his ROG Xbox Ally "Keep" was only in the Settings from before, which isn't in Start)
+    #[test]
+    fn a_pc_with_the_system_from_before_is_asked_what_to_keep() {
+        let mut u = example();
+        u.heard(News::Beside(json!({ "beside": false, "first": true }), None));
+        assert!(!rows(&u).iter().any(|r| r.title.contains("Keep") || r.title.contains("starts on this PC")), "every other PC sees nothing of it");
+        u.heard(News::Beside(json!({ "beside": true, "first": false }), None));
+        let r = rows(&u);
+        assert_eq!(r[0].title, "Keep Brackhorn on this PC?");
+        assert_eq!(r[0].controls.iter().map(|c| c.id.as_str()).collect::<Vec<_>>(), ["sure", "keep"]);
+        assert!(matches!(u.did("keep", &Did::Pressed), Ask::Keep(true)));
+        assert!(rows(&u)[0].controls.is_empty() && matches!(u.did("keep", &Did::Pressed), Ask::Nothing), "not twice at once");
+        u.heard(News::Beside(json!({ "beside": true, "first": true }), None));
+        assert_eq!((rows(&u)[0].title.as_str(), rows(&u).last().unwrap().title.as_str()), ("3 updates are ready", "Brackhorn starts on this PC"));
+        assert!(matches!(u.did("back", &Did::Pressed), Ask::Nothing), "going back is asked once more");
+        u.did("sure", &Did::Pressed);
+        assert_eq!(rows(&u)[0].title, "Go back to the system from before?");
+        u.did("stay", &Did::Pressed);
+        assert_eq!(rows(&u).last().unwrap().title, "Brackhorn starts on this PC");
+        let (why, _) = u.heard(News::Beside(json!({ "beside": true, "first": null }), Some("the PC's own list is locked".into())));
+        assert_eq!((why.as_deref(), rows(&u)[0].title.as_str()), (Some("the PC's own list is locked"), "Keep Brackhorn on this PC?"));
     }
 
     #[test]
