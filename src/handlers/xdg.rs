@@ -417,7 +417,7 @@ pub fn window_app_id(window: &Window) -> String {
         // Steam marks its own client windows with STEAM_GAME=769 too; they are
         // still Steam, not a game, or nothing finds them to show Steam again.
         if !class.eq_ignore_ascii_case("steam")
-            && let Some(id) = crate::state::wstate(window).steam_app_id.get() {
+            && let Some(id) = crate::state::wstate(window).steam_app_id.get().filter(|id| *id != 0) {
             return format!("steam_app_{id}");
         }
         // (Proton calls every program that isn't Steam's the same: its box says which one it is)
