@@ -1,7 +1,7 @@
 """Everything the desktop draws over the windows, at 100, 125, 150 and 200 %: each has to look like itself at 100 %, only sharper.
 The owner, Jan 2, 2027: "the main taskbar notifications etc. need to scale better, only work correctly at 100%": the bar's panels showed their
 top left corner, blown up."""
-import glob, json, os, socket, subprocess, sys, time
+import glob, json, os, socket, subprocess, sys, tempfile, time
 from PIL import Image, ImageChops, ImageFilter, ImageStat
 
 shots = os.path.abspath(sys.argv[1]); rt = os.environ['XDG_RUNTIME_DIR']; wrong = []; first = {}
@@ -12,7 +12,7 @@ def check(name, ok, more=''):
 def one(scale, display):
     w, h = round(1280 * scale), round(800 * scale)
     x = subprocess.Popen(['Xvfb', display, '-screen', '0', '%dx%dx24' % (w, h)], stderr=subprocess.DEVNULL); time.sleep(2)
-    env = dict(os.environ, DISPLAY=display, WINIT_X11_SCALE_FACTOR=str(scale), BRACKHORN_TEST_BATTERY='82')
+    env = dict(os.environ, DISPLAY=display, WINIT_X11_SCALE_FACTOR=str(scale), BRACKHORN_TEST_BATTERY='82', BRACKHORN_TEST_NOTIFY='1', XDG_CONFIG_HOME=tempfile.mkdtemp(), XDG_STATE_HOME=tempfile.mkdtemp())
     for old in glob.glob(rt + '/brackhorn-*.settings'): os.remove(old)
     desk = subprocess.Popen(['brackhorn', '--nested'], env=env, stdout=open('%s/scale-%s.txt' % (shots, scale), 'w'), stderr=subprocess.STDOUT); time.sleep(13)
     line = glob.glob(rt + '/brackhorn-*.settings')[0]
@@ -43,5 +43,7 @@ def one(scale, display):
     check('it is still up at %d %%' % (scale * 100), desk.poll() is None)
     desk.terminate(); desk.wait(10); x.terminate(); x.wait(10)
 
+# (sounds another try left playing aren't this one's)
+subprocess.run(['pkill', '-x', 'paplay']); time.sleep(1)
 for n, s in enumerate((1, 1.25, 1.5, 2)): one(s, ':%d' % (20 + n))
 print('ALL RIGHT' if not wrong else 'WRONG: ' + ', '.join(wrong), flush=True)
