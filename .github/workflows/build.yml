@@ -33,6 +33,8 @@ jobs:
       - name: Tests
         run: |
           mkdir -p shots/settings; export BRACKHORN_SETTINGS_PAGES=$PWD/shots/settings; r=0; cargo test --release --workspace --no-fail-fast > tests.txt 2>&1 || r=$?
+          # (the ones that need a bus of their own)
+          dbus-run-session -- cargo test --release -p brackhorn end_to_end -- --ignored --test-threads 1 >> tests.txt 2>&1 || r=$?
           grep -E '^test result' tests.txt | sort | uniq -c | head -60 || true
           [ $r = 0 ] || { grep -E -A6 'panicked at|^error' tests.txt | head -90 | awk 'BEGIN{ORS="%0A"} {print}' | cut -c1-9000 | sed 's/^/::error title=Tests::/'; echo; }
           exit $r

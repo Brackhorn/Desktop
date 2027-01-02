@@ -160,6 +160,8 @@ pub struct ContextMenu {
     pub of: Option<Hit>,
     size: (i32, i32),
     more_size: (i32, i32),
+    /// An app's own menu: the app hears when it's gone.
+    closing: Option<std::sync::Arc<crate::tray::Closing>>,
 }
 
 /// A line of a menu; one without words is a line drawn across.
@@ -235,12 +237,26 @@ impl Ui {
 
     pub fn open_tray_menu(&mut self, menu: crate::tray::TrayMenu) {
         let crate::tray::TrayMenu { bus, path, title, items, anchor } = menu;
-        let items = items.into_iter().map(|item| {
-            let action = MenuAction::Tray { bus: bus.clone(), path: path.clone(), id: item.id, enabled: item.enabled, shows_window: item.shows_window() };
-            MenuRow::new(item.label, action)
-        }).collect();
+        fn lines(items: Vec<crate::tray::TrayMenuItem>, bus: &str, path: &str, inside: bool) -> Vec<MenuRow> {
+            let mut rows = Vec::new();
+            for item in items {
+                if item.label.is_empty() { rows.push(MenuRow::rule()); continue; }
+                if !item.more.is_empty() {
+                    let more = lines(item.more, bus, path, true);
+                    // (a menu opens one more beside it, and what's deeper is listed in that under its name)
+                    if inside { rows.push(MenuRow::heading(&item.label)); rows.extend(more); } else { rows.push(MenuRow::more(&item.label, more).can(item.enabled)); }
+                    continue;
+                }
+                let action = MenuAction::Tray { bus: bus.into(), path: path.into(), id: item.id, enabled: item.enabled, shows_window: item.shows_window() };
+                let row = MenuRow::new(item.label, action);
+                rows.push(match item.tick { Some(on) => row.tick(on), None => row });
+            }
+            rows
+        }
+        let rows = lines(items, &bus, &path, false);
         let up = self.edge == Edge::Bottom;
-        self.show_menu(anchor.into(), up, title, items, None);
+        self.show_menu(anchor.into(), up, title, rows, None);
+        if let Some(m) = &mut self.context_menu { m.closing = Some(std::sync::Arc::new(crate::tray::Closing { bus, path })); }
     }
 
     /// How wide and tall a menu with these lines is.
@@ -255,7 +271,7 @@ impl Ui {
 
     pub fn show_menu(&mut self, anchor: Point<i32, Logical>, up: bool, title: String, rows: Vec<MenuRow>, of: Option<Hit>) {
         let size = self.menu_size(&title, &rows);
-        self.context_menu = Some(ContextMenu { anchor, up, title, rows, opened: Instant::now(), more: None, keyed: None, of, size, more_size: (0, 0) });
+        self.context_menu = Some(ContextMenu { anchor, up, title, rows, opened: Instant::now(), more: None, keyed: None, of, size, more_size: (0, 0), closing: None });
         self.dirty = true;
     }
 

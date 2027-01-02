@@ -23,7 +23,7 @@ const WATCHER_PATH: &str = "/StatusNotifierWatcher";
 const ITEM_INTERFACE: &str = "org.kde.StatusNotifierItem";
 const DEFAULT_ITEM_PATH: &str = "/StatusNotifierItem";
 const MENU_INTERFACE: &str = "com.canonical.dbusmenu";
-/// How deep submenus are followed. They show inline, and apps can send anything.
+/// How deep submenus are followed: apps can send anything.
 const MENU_DEPTH: usize = 4;
 const POLL: Duration = Duration::from_secs(2);
 /// The tray icon's logical size is 20, so this stays sharp at 2x scale.
@@ -105,8 +105,32 @@ pub struct TrayMenu {
 #[derive(Debug, Clone, PartialEq)]
 pub struct TrayMenuItem {
     pub id: i32,
+    /// Without words: a line drawn across.
     pub label: String,
     pub enabled: bool,
+    /// It can be switched, and how it is.
+    pub tick: Option<bool>,
+    /// What's behind it.
+    pub more: Vec<TrayMenuItem>,
+}
+
+/// Tells the app that its menu is gone, when the last of it is. Some wait for that before they go on.
+#[derive(Debug)]
+pub struct Closing {
+    pub bus: String,
+    pub path: String,
+}
+
+impl Drop for Closing {
+    fn drop(&mut self) {
+        let (bus, path) = (std::mem::take(&mut self.bus), std::mem::take(&mut self.path));
+        thread::spawn(move || {
+            // (a line that was picked is said first)
+            thread::sleep(Duration::from_millis(200));
+            let Ok(connection) = Connection::session() else { return };
+            let _ = connection.call_method(Some(bus.as_str()), path.as_str(), Some(MENU_INTERFACE), "Event", &(0i32, "closed", Value::from(""), 0u32));
+        });
+    }
 }
 
 impl TrayMenuItem {
@@ -140,32 +164,37 @@ fn read_menu(connection: &Connection, bus: &str, path: &str) -> Option<(String, 
     // Not every app implements this, and those that don't still have a menu.
     let _ = proxy.call_method("AboutToShow", &(0i32));
     let (_, root): (u32, MenuLayout) = proxy.call("GetLayout", &(0i32, -1i32, Vec::<&str>::new())).ok()?;
-    let mut items = Vec::new();
-    flatten_menu(root, 0, &mut items);
-    Some((menu.to_string(), items))
+    Some((menu.to_string(), menu_lines(root, 0)))
 }
 
-/// Lists a layout's entries in order. Separators and hidden entries are left out.
-fn flatten_menu((_, _, children): MenuLayout, depth: usize, items: &mut Vec<TrayMenuItem>) {
+/// A layout's entries in order, without the hidden ones, and without lines across where there's nothing to keep apart.
+fn menu_lines((_, _, children): MenuLayout, depth: usize) -> Vec<TrayMenuItem> {
+    let mut items: Vec<TrayMenuItem> = Vec::new();
     for child in children {
         let Ok((id, properties, nested)) = MenuLayout::try_from(Value::from(child)) else { continue };
         let text = |key: &str| properties.get(key).and_then(|value| <&str>::try_from(value).ok());
         let flag = |key: &str| properties.get(key).and_then(|value| bool::try_from(value).ok()).unwrap_or(true);
-        if text("type") == Some("separator") || !flag("visible") {
+        if !flag("visible") {
             continue;
         }
-        if !nested.is_empty() {
-            if depth < MENU_DEPTH {
-                flatten_menu((id, properties, nested), depth + 1, items);
-            }
+        if text("type") == Some("separator") {
+            if items.last().is_some_and(|i| !i.label.is_empty()) { items.push(TrayMenuItem { id, label: String::new(), enabled: false, tick: None, more: Vec::new() }); }
             continue;
         }
         let label = menu_label(text("label").unwrap_or_default());
-        if !label.is_empty() {
-            let enabled = flag("enabled");
-            items.push(TrayMenuItem { id, label, enabled });
+        if label.is_empty() {
+            continue;
         }
+        let tick = text("toggle-type").filter(|t| !t.is_empty()).map(|_| properties.get("toggle-state").and_then(|v| i32::try_from(v).ok()) == Some(1));
+        let (enabled, has_more) = (flag("enabled"), !nested.is_empty());
+        let more = if has_more && depth < MENU_DEPTH { menu_lines((id, properties, nested), depth + 1) } else { Vec::new() };
+        if has_more && more.is_empty() {
+            continue;
+        }
+        items.push(TrayMenuItem { id, label, enabled, tick, more });
     }
+    if items.last().is_some_and(|i| i.label.is_empty()) { items.pop(); }
+    items
 }
 
 /// Labels mark keyboard shortcuts with `_`, and write a real underscore as `__`.
@@ -388,11 +417,13 @@ mod tests {
                 node(2, HashMap::from([("type".to_owned(), value("separator"))]), vec![]),
                 node(3, hidden, vec![]),
                 node(4, HashMap::from([("label".to_owned(), value("More"))]), vec![node(5, HashMap::from([("label".to_owned(), value("Inner"))]), vec![])]),
+                node(6, HashMap::from([("label".to_owned(), value("Sound")), ("toggle-type".to_owned(), value("checkmark")), ("toggle-state".to_owned(), Value::from(1i32).try_to_owned().unwrap())]), vec![]),
+                node(7, HashMap::from([("type".to_owned(), value("separator"))]), vec![]),
             ];
             (1, (0, HashMap::new(), children))
         }
         fn event(&self, id: i32, event: &str, _data: Value<'_>, _timestamp: u32) {
-            assert_eq!(event, "clicked");
+            assert_eq!(event, if id == 0 { "closed" } else { "clicked" });
             self.clicked.lock().unwrap().push(id);
         }
     }
@@ -417,16 +448,16 @@ mod tests {
         let host = Connection::session().unwrap();
         let (path, items) = read_menu(&host, &bus, DEFAULT_ITEM_PATH).unwrap();
         assert_eq!(path, "/Menu");
-        assert_eq!(items, [
-            TrayMenuItem { id: 1, label: "Settings".into(), enabled: true },
-            TrayMenuItem { id: 5, label: "Inner".into(), enabled: true },
-        ]);
+        let line = |id: i32, label: &str| TrayMenuItem { id, label: label.into(), enabled: !label.is_empty(), tick: None, more: Vec::new() };
+        assert_eq!(items, [line(1, "Settings"), line(2, ""), TrayMenuItem { more: vec![line(5, "Inner")], ..line(4, "More") }, TrayMenuItem { tick: Some(true), ..line(6, "Sound") }]);
+        let closing = Closing { bus: bus.clone(), path: path.clone() };
         click_menu_item(bus, path, 1);
+        drop(closing);
         for _ in 0..40 {
-            if !clicked.lock().unwrap().is_empty() { break; }
+            if clicked.lock().unwrap().len() > 1 { break; }
             thread::sleep(Duration::from_millis(50));
         }
-        assert_eq!(*clicked.lock().unwrap(), [1]);
+        assert_eq!(*clicked.lock().unwrap(), [1, 0], "what was picked, and then that it's closed");
     }
 
     /// Needs a private bus: dbus-run-session -- cargo test -p brackhorn tray_end_to_end -- --ignored

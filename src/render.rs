@@ -45,6 +45,17 @@ smithay::backend::renderer::element::render_elements! {
 #[path = "wallpaper_worker.rs"]
 pub mod wallpaper_worker;
 
+/// A window that draws its own edges and never said it's solid: it may be a round one, or one that's half there. A line around it would show the
+/// rectangle it isn't.
+fn see_through(window: &Window) -> bool {
+    window.toplevel().is_some_and(|t| {
+        with_states(t.wl_surface(), |states| {
+            let mut data = states.cached_state.get::<smithay::wayland::compositor::SurfaceAttributes>();
+            data.current().opaque_region.as_ref().is_none_or(|r| r.rects.is_empty())
+        })
+    })
+}
+
 /// Cached wallpaper buffer per output.
 pub struct WallpaperCache {
     pub generation: u64,
@@ -487,7 +498,7 @@ fn output_elements_inner(state: &mut Brackhorn, output: &Output, capture: bool) 
             let render_loc = loc - geo.loc + shift;
             let mut win: Vec<BrackhornElement> = Vec::new();
             // Outline floating windows like the shell flyouts (front-most, so pushed first).
-            if st.mode.get() == WindowMode::Floating {
+            if st.mode.get() == WindowMode::Floating && (st.ssd.get() || !see_through(window)) {
                 let t_h = if st.ssd.get() { crate::shell::TITLEBAR } else { 0 };
                 let frame = Rectangle::new(
                     loc + shift - Point::from((0, t_h)) - origin,
