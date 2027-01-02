@@ -1,0 +1,15 @@
+[    0.971498] ACPI: bus type drm_connector registered
+[    1.262395] virtme initramfs: loading virtiofs.ko...
+[    1.264623] virtme initramfs: loading 9pnet_virtio.ko...
+[    1.269993] virtio-fs: tag <ROOTFS> not found
+[    4.543792] input: QEMU Virtio Keyboard as /devices/pci0000:00/0000:00:0b.0/virtio8/input/input3
+[    4.569880] [drm] pci: virtio-gpu-pci detected at 0000:00:0a.0
+[    4.570715] input: QEMU Virtio Keyboard as /devices/pci0000:00/0000:00:0c.0/virtio9/input/input6
+[    4.572323] [drm] features: -virgl +edid -resource_blob -host_visible
+[    4.573082] [drm] features: -context_init
+[    4.583358] [drm] number of scanouts: 2
+[    4.585622] [drm] number of cap sets: 0
+[    4.587505] [drm] forcing Virtual-1 connector on
+[    4.590810] [drm] forcing Virtual-2 connector on
+[    4.596945] [drm] Initialized virtio_gpu 0.1.0 0 for 0000:00:0a.0 on minor 0
+[    4.620607] virtio-pci 0000:00:0a.0: [drm] fb0: virtio_gpudrmfb frame buffer device

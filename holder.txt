@@ -1,0 +1,11 @@
+robin has Virtual-1
+sam has Virtual-2
+ready
+robin is lent Virtual-1
+sam is lent Virtual-2
+robin gets QEMU Virtio Keyboard (0627:0001:robin-keys)
+sam gets QEMU Virtio Keyboard (0627:0001:sam-keys)
+robin has gone; their screen is free again
+robin is lent Virtual-1
+robin gets QEMU Virtio Keyboard (0627:0001:robin-keys)
+robin has gone; their screen is free again

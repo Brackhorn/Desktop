@@ -1,0 +1,31 @@
+6.8.0-163-generic
+/dev/dri:
+by-path
+card0
+renderD128
+
+/sys/class/drm:
+card0
+card0-Virtual-1
+card0-Virtual-2
+renderD128
+version
+/sys/class/drm/card0-Virtual-1 connected
+/sys/class/drm/card0-Virtual-2 connected
+/sys/class/input/event0/device/name:Power Button
+/sys/class/input/event1/device/name:AT Translated Set 2 keyboard
+/sys/class/input/event2/device/name:QEMU Virtio Keyboard
+/sys/class/input/event3/device/name:VirtualPS/2 VMware VMMouse
+/sys/class/input/event4/device/name:VirtualPS/2 VMware VMMouse
+/sys/class/input/event5/device/name:QEMU Virtio Keyboard
+/sys/class/input/event2/device/uniq:robin-keys
+/sys/class/input/event5/device/uniq:sam-keys
+{"on": true, "people": [{"user": "robin", "screen": "Virtual-1", "things": ["0627:0001:robin-keys"]}, {"user": "sam", "screen": "Virtual-2", "things": ["0627:0001:sam-keys"]}]}
+40.87 both
+102.07 fell
+147.21 sam-stayed
+161.61 back
+232.30 out
+282.46 all-there
+306.70 plain
+331.81 end

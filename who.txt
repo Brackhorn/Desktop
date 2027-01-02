@@ -1,0 +1,6 @@
+{"card":"/dev/dri/card0","people":[{"here":true,"screen":"Virtual-1","things":["0627:0001:robin-keys"],"user":"robin"},{"here":true,"screen":"Virtual-2","things":["0627:0001:sam-keys"],"user":"sam"}],"screens":[{"name":"Virtual-1","there":true},{"name":"Virtual-2","there":true}]}
+{"things":[{"key":"0000:0001@LNXPWRBN","kind":"other","name":"Power Button","whose":null},{"key":"0001:0001@isa0060","kind":"keyboard","name":"AT Translated Set 2 keyboard","whose":null},{"key":"0627:0001:robin-keys","kind":"keyboard","name":"QEMU Virtio Keyboard","whose":"robin"},{"key":"0002:0013@isa0060","kind":"other","name":"VirtualPS/2 VMware VMMouse","whose":null},{"key":"0002:0013@isa0060","kind":"mouse","name":"VirtualPS/2 VMware VMMouse","whose":null},{"key":"0627:0001:sam-keys","kind":"keyboard","name":"QEMU Virtio Keyboard","whose":"sam"}]}
+{"error":"only the system may ask that"}
+Traceback (most recent call last):
+  File "<string>", line 1, in <module>
+PermissionError: [Errno 13] Permission denied

@@ -1,0 +1,162 @@
+ INFO starting Brackhorn version="0.1.0" nested=false
+ INFO loaded config file="/tmp/home/sam/.config/brackhorn/config.toml"
+ INFO using GPU primary=card0
+ WARN Unable to become drm master, assuming unprivileged mode
+ INFO DrmDevice initializing
+ INFO Successfully selected EGL platform: PLATFORM_GBM_KHR
+ INFO EGL Initialized
+ INFO EGL Version: (1, 5)
+ INFO Supported EGL display extensions: EGLExtensions { extensions: ["EGL_ANDROID_blob_cache", "EGL_EXT_buffer_age", "EGL_EXT_config_select_group", "EGL_EXT_create_context_robustness", "EGL_EXT_image_dma_buf_import", "EGL_EXT_image_dma_buf_import_modifiers", "EGL_EXT_query_reset_notification_strategy", "EGL_EXT_surface_compression", "EGL_KHR_cl_event2", "EGL_KHR_config_attribs", "EGL_KHR_context_flush_control", "EGL_KHR_create_context", "EGL_KHR_create_context_no_error", "EGL_KHR_fence_sync", "EGL_KHR_get_all_proc_addresses", "EGL_KHR_gl_colorspace", "EGL_KHR_gl_renderbuffer_image", "EGL_KHR_gl_texture_2D_image", "EGL_KHR_gl_texture_3D_image", "EGL_KHR_gl_texture_cubemap_image", "EGL_KHR_image", "EGL_KHR_image_base", "EGL_KHR_image_pixmap", "EGL_KHR_no_config_context", "EGL_KHR_reusable_sync", "EGL_KHR_surfaceless_context", "EGL_EXT_pixel_format_float", "EGL_KHR_wait_sync", "EGL_MESA_configless_context", "EGL_MESA_gl_interop", "EGL_MESA_image_dma_buf_export", "EGL_MESA_query_driver", "EGL_MESA_x11_native_visual_id", ""], has_fences: true, has_native_fences: false, has_image_base: true, has_import_dmabuf: true, has_import_dmabuf_modifiers: true, has_export_dmabuf: true }
+ WARN Erroneous EGL call didn't set EGLError
+ INFO egl{native="/dev/dri/card0" native="/dev/dri/card0" platform="PLATFORM_GBM_KHR" platform="PLATFORM_GBM_KHR" version=(1, 5) version=(1, 5)}:egl_context{ptr=96372592059072 ptr=96372592059072}: EGL context created priority=None
+ INFO egl{native="/dev/dri/card0" native="/dev/dri/card0" platform="PLATFORM_GBM_KHR" platform="PLATFORM_GBM_KHR" version=(1, 5) version=(1, 5)}:egl_context{ptr=96372592059072 ptr=96372592059072}:renderer_gles2: Initializing OpenGL ES Renderer
+ INFO egl{native="/dev/dri/card0" native="/dev/dri/card0" platform="PLATFORM_GBM_KHR" platform="PLATFORM_GBM_KHR" version=(1, 5) version=(1, 5)}:egl_context{ptr=96372592059072 ptr=96372592059072}:renderer_gles2: GL Version: "OpenGL ES 3.2 Mesa 25.2.8-0ubuntu0.24.04.5"
+ INFO egl{native="/dev/dri/card0" native="/dev/dri/card0" platform="PLATFORM_GBM_KHR" platform="PLATFORM_GBM_KHR" version=(1, 5) version=(1, 5)}:egl_context{ptr=96372592059072 ptr=96372592059072}:renderer_gles2: GL Vendor: "Mesa"
+ INFO egl{native="/dev/dri/card0" native="/dev/dri/card0" platform="PLATFORM_GBM_KHR" platform="PLATFORM_GBM_KHR" version=(1, 5) version=(1, 5)}:egl_context{ptr=96372592059072 ptr=96372592059072}:renderer_gles2: GL Renderer: "llvmpipe (LLVM 20.1.2, 256 bits)"
+ INFO egl{native="/dev/dri/card0" native="/dev/dri/card0" platform="PLATFORM_GBM_KHR" platform="PLATFORM_GBM_KHR" version=(1, 5) version=(1, 5)}:egl_context{ptr=96372592059072 ptr=96372592059072}:renderer_gles2: Supported GL Extensions: ["GL_EXT_blend_minmax", "GL_EXT_multi_draw_arrays", "GL_EXT_texture_filter_anisotropic", "GL_EXT_texture_compression_s3tc", "GL_EXT_texture_compression_dxt1", "GL_EXT_texture_compression_rgtc", "GL_EXT_texture_format_BGRA8888", "GL_OES_compressed_ETC1_RGB8_texture", "GL_OES_depth24", "GL_OES_element_index_uint", "GL_OES_fbo_render_mipmap", "GL_OES_mapbuffer", "GL_OES_rgb8_rgba8", "GL_OES_standard_derivatives", "GL_OES_stencil8", "GL_OES_texture_3D", "GL_OES_texture_float", "GL_OES_texture_float_linear", "GL_OES_texture_half_float", "GL_OES_texture_half_float_linear", "GL_OES_texture_npot", "GL_OES_vertex_half_float", "GL_EXT_draw_instanced", "GL_EXT_texture_sRGB_decode", "GL_OES_EGL_image", "GL_OES_depth_texture", "GL_OES_packed_depth_stencil", "GL_EXT_texture_type_2_10_10_10_REV", "GL_NV_conditional_render", "GL_OES_get_program_binary", "GL_APPLE_texture_max_level", "GL_EXT_discard_framebuffer", "GL_EXT_read_format_bgra", "GL_EXT_texture_storage", "GL_NV_pack_subimage", "GL_NV_texture_barrier", "GL_EXT_frag_depth", "GL_NV_fbo_color_attachments", "GL_OES_EGL_image_external", "GL_OES_EGL_sync", "GL_OES_vertex_array_object", "GL_OES_viewport_array", "GL_ANGLE_pack_reverse_row_order", "GL_ANGLE_texture_compression_dxt3", "GL_ANGLE_texture_compression_dxt5", "GL_EXT_occlusion_query_boolean", "GL_EXT_robustness", "GL_EXT_texture_rg", "GL_EXT_unpack_subimage", "GL_NV_draw_buffers", "GL_NV_read_buffer", "GL_NV_read_depth", "GL_NV_read_depth_stencil", "GL_NV_read_stencil", "GL_APPLE_sync", "GL_EXT_draw_buffers", "GL_EXT_instanced_arrays", "GL_EXT_map_buffer_range", "GL_EXT_shadow_samplers", "GL_KHR_debug", "GL_KHR_robustness", "GL_KHR_texture_compression_astc_ldr", "GL_NV_generate_mipmap_sRGB", "GL_NV_pixel_buffer_object", "GL_OES_depth_texture_cube_map", "GL_OES_required_internalformat", "GL_OES_surfaceless_context", "GL_EXT_color_buffer_float", "GL_EXT_debug_label", "GL_EXT_sRGB_write_control", "GL_EXT_separate_shader_objects", "GL_EXT_shader_framebuffer_fetch", "GL_EXT_shader_group_vote", "GL_EXT_shader_implicit_conversions", "GL_EXT_shader_integer_mix", "GL_EXT_tessellation_point_size", "GL_EXT_tessellation_shader", "GL_ANDROID_extension_pack_es31a", "GL_ARM_shader_framebuffer_fetch_depth_stencil", "GL_EXT_base_instance", "GL_EXT_compressed_ETC1_RGB8_sub_texture", "GL_EXT_copy_image", "GL_EXT_draw_buffers_indexed", "GL_EXT_draw_elements_base_vertex", "GL_EXT_gpu_shader5", "GL_EXT_multi_draw_indirect", "GL_EXT_polygon_offset_clamp", "GL_EXT_primitive_bounding_box", "GL_EXT_render_snorm", "GL_EXT_shader_io_blocks", "GL_EXT_texture_border_clamp", "GL_EXT_texture_buffer", "GL_EXT_texture_cube_map_array", "GL_EXT_texture_norm16", "GL_EXT_texture_view", "GL_KHR_blend_equation_advanced", "GL_KHR_blend_equation_advanced_coherent", "GL_KHR_context_flush_control", "GL_KHR_robust_buffer_access_behavior", "GL_NV_image_formats", "GL_NV_shader_noperspective_interpolation", "GL_OES_copy_image", "GL_OES_draw_buffers_indexed", "GL_OES_draw_elements_base_vertex", "GL_OES_gpu_shader5", "GL_OES_primitive_bounding_box", "GL_OES_sample_shading", "GL_OES_sample_variables", "GL_OES_shader_io_blocks", "GL_OES_shader_multisample_interpolation", "GL_OES_tessellation_point_size", "GL_OES_tessellation_shader", "GL_OES_texture_border_clamp", "GL_OES_texture_buffer", "GL_OES_texture_cube_map_array", "GL_OES_texture_stencil8", "GL_OES_texture_storage_multisample_2d_array", "GL_OES_texture_view", "GL_EXT_blend_func_extended", "GL_EXT_buffer_storage", "GL_EXT_float_blend", "GL_EXT_geometry_point_size", "GL_EXT_geometry_shader", "GL_EXT_texture_filter_minmax", "GL_EXT_texture_sRGB_R8", "GL_EXT_texture_sRGB_RG8", "GL_KHR_no_error", "GL_KHR_texture_compression_astc_sliced_3d", "GL_OES_EGL_image_external_essl3", "GL_OES_geometry_point_size", "GL_OES_geometry_shader", "GL_OES_shader_image_atomic", "GL_EXT_clear_texture", "GL_EXT_clip_cull_distance", "GL_EXT_conservative_depth", "GL_EXT_disjoint_timer_query", "GL_EXT_texture_compression_s3tc_srgb", "GL_MESA_shader_integer_functions", "GL_EXT_clip_control", "GL_EXT_color_buffer_half_float", "GL_EXT_memory_object", "GL_EXT_memory_object_fd", "GL_EXT_texture_compression_bptc", "GL_EXT_texture_mirror_clamp_to_edge", "GL_KHR_parallel_shader_compile", "GL_NV_alpha_to_coverage_dither_control", "GL_EXT_EGL_image_storage", "GL_EXT_shader_framebuffer_fetch_non_coherent", "GL_EXT_texture_shadow_lod", "GL_MESA_framebuffer_flip_y", "GL_OVR_multiview", "GL_OVR_multiview2", "GL_EXT_depth_clamp", "GL_EXT_texture_query_lod", "GL_MESA_sampler_objects", "GL_EXT_EGL_image_storage_compression", "GL_EXT_texture_storage_compression", "GL_MESA_bgra", "GL_EXT_shader_clock", ""]
+ INFO Created new socket name=Some("wayland-1")
+ INFO listening on wayland socket socket="wayland-1"
+ INFO input_seat{name="seat0"}:add_keyboard_with_context_flags{xkb_config=XkbConfig { rules: "", model: "", layout: "", variant: "", options: None } repeat_delay=300 repeat_rate=30 context_flags=0}:input_keyboard: Initializing a xkbcommon handler with keymap query
+ INFO input_seat{name="seat0"}:add_keyboard_with_context_flags{xkb_config=XkbConfig { rules: "", model: "", layout: "", variant: "", options: None } repeat_delay=300 repeat_rate=30 context_flags=0}:input_keyboard: Loaded Keymap name="English (US)"
+ INFO generated palette seed="#3c1c1b" primary="#f7630c"
+ INFO explicit sync enabled
+ INFO Initializing a libinput backend
+ INFO connecting output name="Virtual-2" make="RHT" model="QEMU Monitor" mode=(1280, 800) refresh=60.024
+ INFO new{name="Virtual-2" physical=PhysicalProperties { size: Size<smithay::utils::geometry::Raw> { w: 320, h: 200 }, subpixel: Unknown, make: "RHT", model: "QEMU Monitor", serial_number: "" }}: Creating new Output name="Virtual-2"
+ INFO drm_atomic:create_surface{crtc=crtc::Handle(42) mode=Mode { name: "1280x800", clock: 83496, size: (1280, 800), hsync: (1344, 1480, 1680), vsync: (801, 804, 828), hskew: 0, vscan: 0, vrefresh: 60, mode_type: ModeTypeFlags(USERDEF) } connectors=[connector::Handle(43)]}:drm_atomic{crtc=crtc::Handle(42)}: Initializing drm surface (crtc::Handle(42):plane::Handle(38)) with mode Mode { name: "1280x800", clock: 83496, size: (1280, 800), hsync: (1344, 1480, 1680), vsync: (801, 804, 828), hskew: 0, vscan: 0, vrefresh: 60, mode_type: ModeTypeFlags(USERDEF) } and connectors [connector::Handle(43)]
+ INFO output ready name="Virtual-2" format=DrmFourcc(XR24) hdr=false scale=1.0
+ INFO Creating new wl_output output="Virtual-2"
+dbus-daemon[359]: [session uid=1003 pid=359] Activating service name='org.freedesktop.systemd1' requested by ':1.0' (uid=1003 pid=415 comm="systemctl --user import-environment WAYLAND_DISPLA" label="unconfined")
+dbus-daemon[359]: [session uid=1003 pid=359] Activated service 'org.freedesktop.systemd1' failed: Process org.freedesktop.systemd1 exited with status 1
+Failed to import environment: Process org.freedesktop.systemd1 exited with status 1
+ INFO exported session environment vars=["WAYLAND_DISPLAY", "XDG_CURRENT_DESKTOP", "XDG_SESSION_DESKTOP", "XDG_SESSION_TYPE", "PATH", "GTK_USE_PORTAL", "XCURSOR_THEME"]
+ INFO spawning XWayland instance
+ WARN polkit agent disabled, no system bus: Failed to connect to address `unix:path=/var/run/dbus/system_bus_socket`: No such file or directory (os error 2)
+ INFO notification server running
+setpriv: failed to execute /tmp/b/brackhorn-portal: No such file or directory
+DEBUG drew taskbar elapsed=100.834528ms
+DEBUG background wallpaper rasterized elapsed_ms=279
+ INFO Adding connector: Virtual
+ INFO Setting new mode: "1280x800"
+ WARN Failed to destroy old mode property blob: No such file or directory (os error 2)
+DEBUG slow frame scene_time=176.169136ms total=1.237455364s elements=2
+ INFO the screen stood still for a moment scene_time=176.169136ms rest=1.061286228s elements=2 animating=false window= size=Some(Size<smithay::utils::geometry::Physical> { w: 1280, h: 800 })
+DEBUG drew taskbar elapsed=1.254492ms
+DEBUG slow frame scene_time=5.412087ms total=45.410753ms elements=3
+ INFO window mapped title="Untitled - Notepad" frame=Some(Rectangle<smithay::utils::geometry::Logical> { x: 150, y: 29, width: 980, height: 698 }) geometry=Rectangle<smithay::utils::geometry::Logical> { x: 0, y: 0, width: 980, height: 660 } ssd=true
+DEBUG drew taskbar elapsed=907.839µs
+DEBUG slow frame scene_time=111.015787ms total=214.827961ms elements=16
+ INFO the screen stood still for a moment scene_time=111.015787ms rest=103.812174ms elements=16 animating=true window=brackhorn-notepad size=Some(Size<smithay::utils::geometry::Physical> { w: 1280, h: 800 })
+DEBUG slow frame scene_time=121.737µs total=28.340363ms elements=16
+dbus-daemon[359]: [session uid=1003 pid=359] Activating service name='org.freedesktop.systemd1' requested by ':1.7' (uid=1003 pid=505 comm="systemctl --user import-environment DISPLAY" label="unconfined")
+dbus-daemon[359]: [session uid=1003 pid=359] Activated service 'org.freedesktop.systemd1' failed: Process org.freedesktop.systemd1 exited with status 1
+Failed to import environment: Process org.freedesktop.systemd1 exited with status 1
+ INFO exported session environment vars=["DISPLAY"]
+ INFO Xwayland ready display=":1"
+dbus-daemon[359]: [session uid=1003 pid=359] Activating service name='org.freedesktop.systemd1' requested by ':1.9' (uid=1003 pid=523 comm="systemctl --user import-environment STEAM_FORCE_DE" label="unconfined")
+dbus-daemon[359]: [session uid=1003 pid=359] Activated service 'org.freedesktop.systemd1' failed: Process org.freedesktop.systemd1 exited with status 1
+Failed to import environment: Process org.freedesktop.systemd1 exited with status 1
+ INFO exported session environment vars=["STEAM_FORCE_DESKTOPUI_SCALING", "QT_ENABLE_HIGHDPI_SCALING"]
+ INFO Xwayland scaling applied scale=1.0 dpi=96
+DEBUG drew taskbar elapsed=973.263µs
+DEBUG drew taskbar elapsed=1.016254ms
+DEBUG drew taskbar elapsed=744.106µs
+DEBUG drew taskbar elapsed=795.998µs
+DEBUG drew taskbar elapsed=869.287µs
+DEBUG drew taskbar elapsed=735.235µs
+ INFO New device "event5"
+DEBUG drew taskbar elapsed=571.016µs
+DEBUG slow frame scene_time=206.16µs total=5.215103ms elements=16
+DEBUG slow frame scene_time=122.806µs total=4.851931ms elements=16
+DEBUG drew taskbar elapsed=1.156862ms
+DEBUG drew taskbar elapsed=602.457µs
+DEBUG slow frame scene_time=125.369µs total=4.135678ms elements=16
+DEBUG drew taskbar elapsed=902.18µs
+DEBUG slow frame scene_time=139.367µs total=5.233347ms elements=16
+DEBUG slow frame scene_time=167.462µs total=5.455333ms elements=16
+DEBUG slow frame scene_time=136.103µs total=4.924627ms elements=16
+DEBUG drew taskbar elapsed=621.772µs
+DEBUG slow frame scene_time=124.805µs total=8.050752ms elements=16
+DEBUG slow frame scene_time=90.814µs total=5.366871ms elements=16
+DEBUG drew taskbar elapsed=784.239µs
+DEBUG slow frame scene_time=175.507µs total=7.710874ms elements=16
+DEBUG drew taskbar elapsed=479.074µs
+DEBUG slow frame scene_time=110.075µs total=6.796311ms elements=16
+DEBUG slow frame scene_time=101.292µs total=4.306034ms elements=16
+DEBUG slow frame scene_time=119.875µs total=4.547064ms elements=16
+DEBUG drew taskbar elapsed=553.712µs
+DEBUG slow frame scene_time=110.256µs total=4.543481ms elements=16
+DEBUG slow frame scene_time=137.315µs total=7.820068ms elements=16
+DEBUG slow frame scene_time=113.651µs total=4.007624ms elements=16
+DEBUG slow frame scene_time=194.821µs total=9.261059ms elements=16
+DEBUG slow frame scene_time=121.02µs total=7.622662ms elements=16
+DEBUG drew taskbar elapsed=669.442µs
+DEBUG drew taskbar elapsed=548.737µs
+DEBUG slow frame scene_time=139.81µs total=8.38488ms elements=16
+DEBUG slow frame scene_time=110.28µs total=7.212681ms elements=16
+DEBUG slow frame scene_time=119.392µs total=6.581398ms elements=16
+DEBUG slow frame scene_time=108.441µs total=8.591373ms elements=16
+DEBUG slow frame scene_time=196.148µs total=15.332547ms elements=16
+DEBUG drew taskbar elapsed=926.67µs
+DEBUG slow frame scene_time=5.763003ms total=6.777971ms elements=16
+DEBUG drew taskbar elapsed=725.782µs
+DEBUG slow frame scene_time=188.876µs total=7.140601ms elements=16
+DEBUG drew taskbar elapsed=581.542µs
+DEBUG slow frame scene_time=81.588µs total=10.624529ms elements=16
+DEBUG drew taskbar elapsed=568.001µs
+DEBUG slow frame scene_time=126.112µs total=5.545441ms elements=16
+DEBUG drew taskbar elapsed=521.034µs
+ WARN the desktop stood still for a moment took=123.849121ms what="what a program asked for"
+DEBUG slow frame scene_time=129.599µs total=11.318769ms elements=16
+DEBUG slow frame scene_time=112.817µs total=7.328569ms elements=16
+ INFO Wayland client disconnected client_id=InnerClientId { id: 3, serial: 4 } reason=ConnectionClosed
+DEBUG drew taskbar elapsed=842.746µs
+DEBUG slow frame scene_time=127.789µs total=6.063709ms elements=16
+DEBUG slow frame scene_time=117.218µs total=5.257843ms elements=16
+DEBUG slow frame scene_time=110.101µs total=7.593743ms elements=16
+DEBUG slow frame scene_time=100.263µs total=4.725784ms elements=16
+ INFO Device changed: #57856
+DEBUG drew taskbar elapsed=663.376µs
+DEBUG drew taskbar elapsed=755.348µs
+DEBUG drew taskbar elapsed=730.023µs
+DEBUG slow frame scene_time=8.407318ms total=9.680881ms elements=16
+DEBUG drew taskbar elapsed=661.049µs
+DEBUG slow frame scene_time=3.510566ms total=8.408491ms elements=16
+DEBUG drew taskbar elapsed=1.175955ms
+DEBUG drew taskbar elapsed=713.191µs
+DEBUG drew taskbar elapsed=723.727µs
+DEBUG drew taskbar elapsed=695.813µs
+DEBUG drew taskbar elapsed=659.567µs
+DEBUG drew taskbar elapsed=809.365µs
+DEBUG slow frame scene_time=4.304321ms total=4.739158ms elements=16
+DEBUG drew taskbar elapsed=619.988µs
+DEBUG drew taskbar elapsed=687.276µs
+DEBUG slow frame scene_time=3.80044ms total=4.223528ms elements=16
+DEBUG drew taskbar elapsed=709.325µs
+DEBUG drew taskbar elapsed=708.717µs
+DEBUG drew taskbar elapsed=567.87µs
+DEBUG drew taskbar elapsed=649.348µs
+DEBUG drew taskbar elapsed=755.241µs
+DEBUG drew taskbar elapsed=655.511µs
+DEBUG drew taskbar elapsed=600.43µs
+DEBUG drew taskbar elapsed=624.627µs
+DEBUG drew taskbar elapsed=621.353µs
+DEBUG drew taskbar elapsed=646.877µs
+DEBUG drew taskbar elapsed=585.613µs
+ INFO Device changed: #57856
+DEBUG drew taskbar elapsed=784.835µs
+DEBUG slow frame scene_time=10.410312ms total=10.873188ms elements=16
+DEBUG drew taskbar elapsed=533.878µs
+DEBUG drew taskbar elapsed=669.325µs
+DEBUG slow frame scene_time=5.069935ms total=5.501437ms elements=16
+DEBUG drew taskbar elapsed=595.833µs
+DEBUG drew taskbar elapsed=585.677µs
+DEBUG drew taskbar elapsed=795.024µs
+ INFO asked to end signal=15
+ WARN drm_atomic:create_surface{crtc=crtc::Handle(42) mode=Mode { name: "1280x800", clock: 83496, size: (1280, 800), hsync: (1344, 1480, 1680), vsync: (801, 804, 828), hskew: 0, vscan: 0, vrefresh: 60, mode_type: ModeTypeFlags(USERDEF) } connectors=[connector::Handle(43)]}:drm_atomic{crtc=crtc::Handle(42)}: Unable to clear state: DRM access error: Failed to commit on clear_state on device `Some("/dev/dri/card0")` (Permission denied (os error 13))
+ERROR drm_atomic: Failed to restore previous state. Error: Permission denied (os error 13)
+ INFO Dropping device: Some("/dev/dri/card0")
+ INFO Cleaning up X11 lock.
+Io error:  INFO Brackhorn exited
+Io error: Broken pipe (os error Broken pipe (os error 32)32)
+

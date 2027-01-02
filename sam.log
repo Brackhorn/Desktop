@@ -1,0 +1,144 @@
+2027-01-02T15:16:49.361158Z  INFO brackhorn: starting Brackhorn version="0.1.0" nested=false
+2027-01-02T15:16:49.363553Z  INFO brackhorn::config: loaded config file="/tmp/home/sam/.config/brackhorn/config.toml"
+2027-01-02T15:16:49.386970Z  INFO brackhorn::backend::udev: using GPU primary=card0
+2027-01-02T15:16:49.398011Z  WARN smithay::backend::drm::device::fd: Unable to become drm master, assuming unprivileged mode
+2027-01-02T15:16:49.398453Z  INFO smithay::backend::drm::device: DrmDevice initializing
+2027-01-02T15:16:54.119910Z  INFO smithay::backend::egl::display: Successfully selected EGL platform: PLATFORM_GBM_KHR
+2027-01-02T15:16:54.125384Z  INFO smithay::backend::egl::display: EGL Initialized
+2027-01-02T15:16:54.126132Z  INFO smithay::backend::egl::display: EGL Version: (1, 5)
+2027-01-02T15:16:54.127326Z  INFO smithay::backend::egl::display: Supported EGL display extensions: EGLExtensions { extensions: ["EGL_ANDROID_blob_cache", "EGL_EXT_buffer_age", "EGL_EXT_config_select_group", "EGL_EXT_create_context_robustness", "EGL_EXT_image_dma_buf_import", "EGL_EXT_image_dma_buf_import_modifiers", "EGL_EXT_query_reset_notification_strategy", "EGL_EXT_surface_compression", "EGL_KHR_cl_event2", "EGL_KHR_config_attribs", "EGL_KHR_context_flush_control", "EGL_KHR_create_context", "EGL_KHR_create_context_no_error", "EGL_KHR_fence_sync", "EGL_KHR_get_all_proc_addresses", "EGL_KHR_gl_colorspace", "EGL_KHR_gl_renderbuffer_image", "EGL_KHR_gl_texture_2D_image", "EGL_KHR_gl_texture_3D_image", "EGL_KHR_gl_texture_cubemap_image", "EGL_KHR_image", "EGL_KHR_image_base", "EGL_KHR_image_pixmap", "EGL_KHR_no_config_context", "EGL_KHR_reusable_sync", "EGL_KHR_surfaceless_context", "EGL_EXT_pixel_format_float", "EGL_KHR_wait_sync", "EGL_MESA_configless_context", "EGL_MESA_gl_interop", "EGL_MESA_image_dma_buf_export", "EGL_MESA_query_driver", "EGL_MESA_x11_native_visual_id", ""], has_fences: true, has_native_fences: false, has_image_base: true, has_import_dmabuf: true, has_import_dmabuf_modifiers: true, has_export_dmabuf: true }
+2027-01-02T15:16:54.128780Z  WARN smithay::backend::egl::error: Erroneous EGL call didn't set EGLError
+2027-01-02T15:16:56.750142Z  INFO egl{native="/dev/dri/card0" native="/dev/dri/card0" platform="PLATFORM_GBM_KHR" platform="PLATFORM_GBM_KHR" version=(1, 5) version=(1, 5)}:egl_context{ptr=96372592059072 ptr=96372592059072}: smithay::backend::egl::context: EGL context created priority=None
+2027-01-02T15:16:56.802683Z  INFO egl{native="/dev/dri/card0" native="/dev/dri/card0" platform="PLATFORM_GBM_KHR" platform="PLATFORM_GBM_KHR" version=(1, 5) version=(1, 5)}:egl_context{ptr=96372592059072 ptr=96372592059072}:renderer_gles2: smithay::backend::renderer::gles: Initializing OpenGL ES Renderer
+2027-01-02T15:16:56.803378Z  INFO egl{native="/dev/dri/card0" native="/dev/dri/card0" platform="PLATFORM_GBM_KHR" platform="PLATFORM_GBM_KHR" version=(1, 5) version=(1, 5)}:egl_context{ptr=96372592059072 ptr=96372592059072}:renderer_gles2: smithay::backend::renderer::gles: GL Version: "OpenGL ES 3.2 Mesa 25.2.8-0ubuntu0.24.04.5"
+2027-01-02T15:16:56.803859Z  INFO egl{native="/dev/dri/card0" native="/dev/dri/card0" platform="PLATFORM_GBM_KHR" platform="PLATFORM_GBM_KHR" version=(1, 5) version=(1, 5)}:egl_context{ptr=96372592059072 ptr=96372592059072}:renderer_gles2: smithay::backend::renderer::gles: GL Vendor: "Mesa"
+2027-01-02T15:16:56.804303Z  INFO egl{native="/dev/dri/card0" native="/dev/dri/card0" platform="PLATFORM_GBM_KHR" platform="PLATFORM_GBM_KHR" version=(1, 5) version=(1, 5)}:egl_context{ptr=96372592059072 ptr=96372592059072}:renderer_gles2: smithay::backend::renderer::gles: GL Renderer: "llvmpipe (LLVM 20.1.2, 256 bits)"
+2027-01-02T15:16:56.804870Z  INFO egl{native="/dev/dri/card0" native="/dev/dri/card0" platform="PLATFORM_GBM_KHR" platform="PLATFORM_GBM_KHR" version=(1, 5) version=(1, 5)}:egl_context{ptr=96372592059072 ptr=96372592059072}:renderer_gles2: smithay::backend::renderer::gles: Supported GL Extensions: ["GL_EXT_blend_minmax", "GL_EXT_multi_draw_arrays", "GL_EXT_texture_filter_anisotropic", "GL_EXT_texture_compression_s3tc", "GL_EXT_texture_compression_dxt1", "GL_EXT_texture_compression_rgtc", "GL_EXT_texture_format_BGRA8888", "GL_OES_compressed_ETC1_RGB8_texture", "GL_OES_depth24", "GL_OES_element_index_uint", "GL_OES_fbo_render_mipmap", "GL_OES_mapbuffer", "GL_OES_rgb8_rgba8", "GL_OES_standard_derivatives", "GL_OES_stencil8", "GL_OES_texture_3D", "GL_OES_texture_float", "GL_OES_texture_float_linear", "GL_OES_texture_half_float", "GL_OES_texture_half_float_linear", "GL_OES_texture_npot", "GL_OES_vertex_half_float", "GL_EXT_draw_instanced", "GL_EXT_texture_sRGB_decode", "GL_OES_EGL_image", "GL_OES_depth_texture", "GL_OES_packed_depth_stencil", "GL_EXT_texture_type_2_10_10_10_REV", "GL_NV_conditional_render", "GL_OES_get_program_binary", "GL_APPLE_texture_max_level", "GL_EXT_discard_framebuffer", "GL_EXT_read_format_bgra", "GL_EXT_texture_storage", "GL_NV_pack_subimage", "GL_NV_texture_barrier", "GL_EXT_frag_depth", "GL_NV_fbo_color_attachments", "GL_OES_EGL_image_external", "GL_OES_EGL_sync", "GL_OES_vertex_array_object", "GL_OES_viewport_array", "GL_ANGLE_pack_reverse_row_order", "GL_ANGLE_texture_compression_dxt3", "GL_ANGLE_texture_compression_dxt5", "GL_EXT_occlusion_query_boolean", "GL_EXT_robustness", "GL_EXT_texture_rg", "GL_EXT_unpack_subimage", "GL_NV_draw_buffers", "GL_NV_read_buffer", "GL_NV_read_depth", "GL_NV_read_depth_stencil", "GL_NV_read_stencil", "GL_APPLE_sync", "GL_EXT_draw_buffers", "GL_EXT_instanced_arrays", "GL_EXT_map_buffer_range", "GL_EXT_shadow_samplers", "GL_KHR_debug", "GL_KHR_robustness", "GL_KHR_texture_compression_astc_ldr", "GL_NV_generate_mipmap_sRGB", "GL_NV_pixel_buffer_object", "GL_OES_depth_texture_cube_map", "GL_OES_required_internalformat", "GL_OES_surfaceless_context", "GL_EXT_color_buffer_float", "GL_EXT_debug_label", "GL_EXT_sRGB_write_control", "GL_EXT_separate_shader_objects", "GL_EXT_shader_framebuffer_fetch", "GL_EXT_shader_group_vote", "GL_EXT_shader_implicit_conversions", "GL_EXT_shader_integer_mix", "GL_EXT_tessellation_point_size", "GL_EXT_tessellation_shader", "GL_ANDROID_extension_pack_es31a", "GL_ARM_shader_framebuffer_fetch_depth_stencil", "GL_EXT_base_instance", "GL_EXT_compressed_ETC1_RGB8_sub_texture", "GL_EXT_copy_image", "GL_EXT_draw_buffers_indexed", "GL_EXT_draw_elements_base_vertex", "GL_EXT_gpu_shader5", "GL_EXT_multi_draw_indirect", "GL_EXT_polygon_offset_clamp", "GL_EXT_primitive_bounding_box", "GL_EXT_render_snorm", "GL_EXT_shader_io_blocks", "GL_EXT_texture_border_clamp", "GL_EXT_texture_buffer", "GL_EXT_texture_cube_map_array", "GL_EXT_texture_norm16", "GL_EXT_texture_view", "GL_KHR_blend_equation_advanced", "GL_KHR_blend_equation_advanced_coherent", "GL_KHR_context_flush_control", "GL_KHR_robust_buffer_access_behavior", "GL_NV_image_formats", "GL_NV_shader_noperspective_interpolation", "GL_OES_copy_image", "GL_OES_draw_buffers_indexed", "GL_OES_draw_elements_base_vertex", "GL_OES_gpu_shader5", "GL_OES_primitive_bounding_box", "GL_OES_sample_shading", "GL_OES_sample_variables", "GL_OES_shader_io_blocks", "GL_OES_shader_multisample_interpolation", "GL_OES_tessellation_point_size", "GL_OES_tessellation_shader", "GL_OES_texture_border_clamp", "GL_OES_texture_buffer", "GL_OES_texture_cube_map_array", "GL_OES_texture_stencil8", "GL_OES_texture_storage_multisample_2d_array", "GL_OES_texture_view", "GL_EXT_blend_func_extended", "GL_EXT_buffer_storage", "GL_EXT_float_blend", "GL_EXT_geometry_point_size", "GL_EXT_geometry_shader", "GL_EXT_texture_filter_minmax", "GL_EXT_texture_sRGB_R8", "GL_EXT_texture_sRGB_RG8", "GL_KHR_no_error", "GL_KHR_texture_compression_astc_sliced_3d", "GL_OES_EGL_image_external_essl3", "GL_OES_geometry_point_size", "GL_OES_geometry_shader", "GL_OES_shader_image_atomic", "GL_EXT_clear_texture", "GL_EXT_clip_cull_distance", "GL_EXT_conservative_depth", "GL_EXT_disjoint_timer_query", "GL_EXT_texture_compression_s3tc_srgb", "GL_MESA_shader_integer_functions", "GL_EXT_clip_control", "GL_EXT_color_buffer_half_float", "GL_EXT_memory_object", "GL_EXT_memory_object_fd", "GL_EXT_texture_compression_bptc", "GL_EXT_texture_mirror_clamp_to_edge", "GL_KHR_parallel_shader_compile", "GL_NV_alpha_to_coverage_dither_control", "GL_EXT_EGL_image_storage", "GL_EXT_shader_framebuffer_fetch_non_coherent", "GL_EXT_texture_shadow_lod", "GL_MESA_framebuffer_flip_y", "GL_OVR_multiview", "GL_OVR_multiview2", "GL_EXT_depth_clamp", "GL_EXT_texture_query_lod", "GL_MESA_sampler_objects", "GL_EXT_EGL_image_storage_compression", "GL_EXT_texture_storage_compression", "GL_MESA_bgra", "GL_EXT_shader_clock", ""]
+2027-01-02T15:16:57.289526Z  INFO smithay::wayland::socket: Created new socket name=Some("wayland-1")
+2027-01-02T15:16:57.290305Z  INFO brackhorn::state: listening on wayland socket socket="wayland-1"
+2027-01-02T15:16:57.291183Z  INFO input_seat{name="seat0"}:add_keyboard_with_context_flags{xkb_config=XkbConfig { rules: "", model: "", layout: "", variant: "", options: None } repeat_delay=300 repeat_rate=30 context_flags=0}:input_keyboard: smithay::input::keyboard: Initializing a xkbcommon handler with keymap query
+2027-01-02T15:16:57.459988Z  INFO input_seat{name="seat0"}:add_keyboard_with_context_flags{xkb_config=XkbConfig { rules: "", model: "", layout: "", variant: "", options: None } repeat_delay=300 repeat_rate=30 context_flags=0}:input_keyboard: smithay::input::keyboard: Loaded Keymap name="English (US)"
+2027-01-02T15:16:57.692301Z  INFO brackhorn::theme: generated palette seed="#3c1c1b" primary="#f7630c"
+2027-01-02T15:16:57.758473Z  INFO brackhorn::backend::udev: explicit sync enabled
+2027-01-02T15:16:57.759047Z  INFO smithay::backend::libinput: Initializing a libinput backend
+2027-01-02T15:16:57.774200Z  INFO brackhorn::backend::udev: connecting output name="Virtual-2" make="RHT" model="QEMU Monitor" mode=(1280, 800) refresh=60.024
+2027-01-02T15:16:57.774820Z  INFO new{name="Virtual-2" physical=PhysicalProperties { size: Size<smithay::utils::geometry::Raw> { w: 320, h: 200 }, subpixel: Unknown, make: "RHT", model: "QEMU Monitor", serial_number: "" }}: smithay::output: Creating new Output name="Virtual-2"
+2027-01-02T15:16:57.776010Z  INFO drm_atomic:create_surface{crtc=crtc::Handle(42) mode=Mode { name: "1280x800", clock: 83496, size: (1280, 800), hsync: (1344, 1480, 1680), vsync: (801, 804, 828), hskew: 0, vscan: 0, vrefresh: 60, mode_type: ModeTypeFlags(USERDEF) } connectors=[connector::Handle(43)]}:drm_atomic{crtc=crtc::Handle(42)}: smithay::backend::drm::surface::atomic: Initializing drm surface (crtc::Handle(42):plane::Handle(38)) with mode Mode { name: "1280x800", clock: 83496, size: (1280, 800), hsync: (1344, 1480, 1680), vsync: (801, 804, 828), hskew: 0, vscan: 0, vrefresh: 60, mode_type: ModeTypeFlags(USERDEF) } and connectors [connector::Handle(43)]
+2027-01-02T15:16:57.778752Z  INFO brackhorn::backend::udev: output ready name="Virtual-2" format=DrmFourcc(XR24) hdr=false scale=1.0
+2027-01-02T15:16:57.779451Z  INFO smithay::wayland::output: Creating new wl_output output="Virtual-2"
+2027-01-02T15:16:57.941309Z  INFO brackhorn::session: exported session environment vars=["WAYLAND_DISPLAY", "XDG_CURRENT_DESKTOP", "XDG_SESSION_DESKTOP", "XDG_SESSION_TYPE", "PATH", "GTK_USE_PORTAL", "XCURSOR_THEME"]
+2027-01-02T15:16:57.945256Z  INFO smithay::xwayland::xserver: spawning XWayland instance
+2027-01-02T15:16:57.961371Z  WARN brackhorn::polkit_agent: polkit agent disabled, no system bus: Failed to connect to address `unix:path=/var/run/dbus/system_bus_socket`: No such file or directory (os error 2)
+2027-01-02T15:16:57.967420Z  INFO brackhorn::ui::notify: notification server running
+2027-01-02T15:16:58.144559Z DEBUG brackhorn::ui::bar: drew taskbar elapsed=100.834528ms
+2027-01-02T15:16:58.425690Z DEBUG brackhorn::render::wallpaper_worker: background wallpaper rasterized elapsed_ms=279
+2027-01-02T15:16:59.202431Z  INFO smithay::backend::drm::surface::atomic: Adding connector: Virtual
+2027-01-02T15:16:59.203289Z  INFO smithay::backend::drm::surface::atomic: Setting new mode: "1280x800"
+2027-01-02T15:16:59.204098Z  WARN smithay::backend::drm::surface::atomic: Failed to destroy old mode property blob: No such file or directory (os error 2)
+2027-01-02T15:16:59.207264Z DEBUG brackhorn::backend::udev: slow frame scene_time=176.169136ms total=1.237455364s elements=2
+2027-01-02T15:16:59.210063Z  INFO brackhorn::backend::udev: the screen stood still for a moment scene_time=176.169136ms rest=1.061286228s elements=2 animating=false window= size=Some(Size<smithay::utils::geometry::Physical> { w: 1280, h: 800 })
+2027-01-02T15:16:59.225056Z DEBUG brackhorn::ui::bar: drew taskbar elapsed=1.254492ms
+2027-01-02T15:16:59.269132Z DEBUG brackhorn::backend::udev: slow frame scene_time=5.412087ms total=45.410753ms elements=3
+2027-01-02T15:16:59.456736Z  INFO brackhorn::shell: window mapped title="Untitled - Notepad" frame=Some(Rectangle<smithay::utils::geometry::Logical> { x: 150, y: 29, width: 980, height: 698 }) geometry=Rectangle<smithay::utils::geometry::Logical> { x: 0, y: 0, width: 980, height: 660 } ssd=true
+2027-01-02T15:16:59.459309Z DEBUG brackhorn::ui::bar: drew taskbar elapsed=907.839µs
+2027-01-02T15:16:59.673188Z DEBUG brackhorn::backend::udev: slow frame scene_time=111.015787ms total=214.827961ms elements=16
+2027-01-02T15:16:59.680009Z  INFO brackhorn::backend::udev: the screen stood still for a moment scene_time=111.015787ms rest=103.812174ms elements=16 animating=true window=brackhorn-notepad size=Some(Size<smithay::utils::geometry::Physical> { w: 1280, h: 800 })
+2027-01-02T15:16:59.768464Z DEBUG brackhorn::backend::udev: slow frame scene_time=121.737µs total=28.340363ms elements=16
+2027-01-02T15:16:59.981070Z  INFO brackhorn::session: exported session environment vars=["DISPLAY"]
+2027-01-02T15:16:59.981448Z  INFO brackhorn::handlers::xwayland: Xwayland ready display=":1"
+2027-01-02T15:17:00.139232Z  INFO brackhorn::session: exported session environment vars=["STEAM_FORCE_DESKTOPUI_SCALING", "QT_ENABLE_HIGHDPI_SCALING"]
+2027-01-02T15:17:00.139838Z  INFO brackhorn::handlers::xwayland: Xwayland scaling applied scale=1.0 dpi=96
+2027-01-02T15:17:00.222282Z DEBUG brackhorn::ui::bar: drew taskbar elapsed=973.263µs
+2027-01-02T15:17:02.226752Z DEBUG brackhorn::ui::bar: drew taskbar elapsed=1.016254ms
+2027-01-02T15:17:05.232116Z DEBUG brackhorn::ui::bar: drew taskbar elapsed=744.106µs
+2027-01-02T15:17:08.241507Z DEBUG brackhorn::ui::bar: drew taskbar elapsed=795.998µs
+2027-01-02T15:17:11.243422Z DEBUG brackhorn::ui::bar: drew taskbar elapsed=869.287µs
+2027-01-02T15:17:14.249557Z DEBUG brackhorn::ui::bar: drew taskbar elapsed=735.235µs
+2027-01-02T15:17:16.918140Z  INFO smithay::backend::libinput: New device "event5"
+2027-01-02T15:17:17.253728Z DEBUG brackhorn::ui::bar: drew taskbar elapsed=571.016µs
+2027-01-02T15:17:17.882365Z DEBUG brackhorn::backend::udev: slow frame scene_time=206.16µs total=5.215103ms elements=16
+2027-01-02T15:17:18.136385Z DEBUG brackhorn::backend::udev: slow frame scene_time=122.806µs total=4.851931ms elements=16
+2027-01-02T15:17:20.262368Z DEBUG brackhorn::ui::bar: drew taskbar elapsed=1.156862ms
+2027-01-02T15:17:23.267157Z DEBUG brackhorn::ui::bar: drew taskbar elapsed=602.457µs
+2027-01-02T15:17:31.055594Z DEBUG brackhorn::backend::udev: slow frame scene_time=125.369µs total=4.135678ms elements=16
+2027-01-02T15:17:32.301512Z DEBUG brackhorn::ui::bar: drew taskbar elapsed=902.18µs
+2027-01-02T15:17:33.212454Z DEBUG brackhorn::backend::udev: slow frame scene_time=139.367µs total=5.233347ms elements=16
+2027-01-02T15:17:33.829282Z DEBUG brackhorn::backend::udev: slow frame scene_time=167.462µs total=5.455333ms elements=16
+2027-01-02T15:17:34.337892Z DEBUG brackhorn::backend::udev: slow frame scene_time=136.103µs total=4.924627ms elements=16
+2027-01-02T15:17:35.309162Z DEBUG brackhorn::ui::bar: drew taskbar elapsed=621.772µs
+2027-01-02T15:17:36.494637Z DEBUG brackhorn::backend::udev: slow frame scene_time=124.805µs total=8.050752ms elements=16
+2027-01-02T15:17:37.828424Z DEBUG brackhorn::backend::udev: slow frame scene_time=90.814µs total=5.366871ms elements=16
+2027-01-02T15:17:38.312924Z DEBUG brackhorn::ui::bar: drew taskbar elapsed=784.239µs
+2027-01-02T15:17:39.873566Z DEBUG brackhorn::backend::udev: slow frame scene_time=175.507µs total=7.710874ms elements=16
+2027-01-02T15:17:41.318559Z DEBUG brackhorn::ui::bar: drew taskbar elapsed=479.074µs
+2027-01-02T15:17:41.825087Z DEBUG brackhorn::backend::udev: slow frame scene_time=110.075µs total=6.796311ms elements=16
+2027-01-02T15:17:42.946267Z DEBUG brackhorn::backend::udev: slow frame scene_time=101.292µs total=4.306034ms elements=16
+2027-01-02T15:17:43.868625Z DEBUG brackhorn::backend::udev: slow frame scene_time=119.875µs total=4.547064ms elements=16
+2027-01-02T15:17:44.327760Z DEBUG brackhorn::ui::bar: drew taskbar elapsed=553.712µs
+2027-01-02T15:17:45.100031Z DEBUG brackhorn::backend::udev: slow frame scene_time=110.256µs total=4.543481ms elements=16
+2027-01-02T15:17:45.819806Z DEBUG brackhorn::backend::udev: slow frame scene_time=137.315µs total=7.820068ms elements=16
+2027-01-02T15:17:47.865312Z DEBUG brackhorn::backend::udev: slow frame scene_time=113.651µs total=4.007624ms elements=16
+2027-01-02T15:17:48.384498Z DEBUG brackhorn::backend::udev: slow frame scene_time=194.821µs total=9.261059ms elements=16
+2027-01-02T15:17:49.816749Z DEBUG brackhorn::backend::udev: slow frame scene_time=121.02µs total=7.622662ms elements=16
+2027-01-02T15:17:50.342755Z DEBUG brackhorn::ui::bar: drew taskbar elapsed=669.442µs
+2027-01-02T15:17:53.348466Z DEBUG brackhorn::ui::bar: drew taskbar elapsed=548.737µs
+2027-01-02T15:17:53.813595Z DEBUG brackhorn::backend::udev: slow frame scene_time=139.81µs total=8.38488ms elements=16
+2027-01-02T15:17:55.861585Z DEBUG brackhorn::backend::udev: slow frame scene_time=110.28µs total=7.212681ms elements=16
+2027-01-02T15:17:55.964034Z DEBUG brackhorn::backend::udev: slow frame scene_time=119.392µs total=6.581398ms elements=16
+2027-01-02T15:17:59.855630Z DEBUG brackhorn::backend::udev: slow frame scene_time=108.441µs total=8.591373ms elements=16
+2027-01-02T15:18:00.175059Z DEBUG brackhorn::backend::udev: slow frame scene_time=196.148µs total=15.332547ms elements=16
+2027-01-02T15:18:00.375008Z DEBUG brackhorn::ui::bar: drew taskbar elapsed=926.67µs
+2027-01-02T15:18:00.380802Z DEBUG brackhorn::backend::udev: slow frame scene_time=5.763003ms total=6.777971ms elements=16
+2027-01-02T15:18:02.377083Z DEBUG brackhorn::ui::bar: drew taskbar elapsed=725.782µs
+2027-01-02T15:18:03.854299Z DEBUG brackhorn::backend::udev: slow frame scene_time=188.876µs total=7.140601ms elements=16
+2027-01-02T15:18:05.384125Z DEBUG brackhorn::ui::bar: drew taskbar elapsed=581.542µs
+2027-01-02T15:18:05.397775Z DEBUG brackhorn::backend::udev: slow frame scene_time=81.588µs total=10.624529ms elements=16
+2027-01-02T15:18:11.393810Z DEBUG brackhorn::ui::bar: drew taskbar elapsed=568.001µs
+2027-01-02T15:18:11.832237Z DEBUG brackhorn::backend::udev: slow frame scene_time=126.112µs total=5.545441ms elements=16
+2027-01-02T15:18:14.400840Z DEBUG brackhorn::ui::bar: drew taskbar elapsed=521.034µs
+2027-01-02T15:18:17.271148Z  WARN brackhorn::hitch: the desktop stood still for a moment took=123.849121ms what="what a program asked for"
+2027-01-02T15:18:17.283059Z DEBUG brackhorn::backend::udev: slow frame scene_time=129.599µs total=11.318769ms elements=16
+2027-01-02T15:18:17.377450Z DEBUG brackhorn::backend::udev: slow frame scene_time=112.817µs total=7.328569ms elements=16
+2027-01-02T15:18:17.402663Z  INFO brackhorn::state: Wayland client disconnected client_id=InnerClientId { id: 3, serial: 4 } reason=ConnectionClosed
+2027-01-02T15:18:17.408505Z DEBUG brackhorn::ui::bar: drew taskbar elapsed=842.746µs
+2027-01-02T15:18:17.478268Z DEBUG brackhorn::backend::udev: slow frame scene_time=127.789µs total=6.063709ms elements=16
+2027-01-02T15:18:17.568451Z DEBUG brackhorn::backend::udev: slow frame scene_time=117.218µs total=5.257843ms elements=16
+2027-01-02T15:18:17.582735Z DEBUG brackhorn::backend::udev: slow frame scene_time=110.101µs total=7.593743ms elements=16
+2027-01-02T15:18:17.682762Z DEBUG brackhorn::backend::udev: slow frame scene_time=100.263µs total=4.725784ms elements=16
+2027-01-02T15:18:17.861651Z  INFO smithay::backend::udev: Device changed: #57856
+2027-01-02T15:18:20.418026Z DEBUG brackhorn::ui::bar: drew taskbar elapsed=663.376µs
+2027-01-02T15:18:23.423868Z DEBUG brackhorn::ui::bar: drew taskbar elapsed=755.348µs
+2027-01-02T15:18:26.433973Z DEBUG brackhorn::ui::bar: drew taskbar elapsed=730.023µs
+2027-01-02T15:18:26.442840Z DEBUG brackhorn::backend::udev: slow frame scene_time=8.407318ms total=9.680881ms elements=16
+2027-01-02T15:18:32.451794Z DEBUG brackhorn::ui::bar: drew taskbar elapsed=661.049µs
+2027-01-02T15:18:32.459466Z DEBUG brackhorn::backend::udev: slow frame scene_time=3.510566ms total=8.408491ms elements=16
+2027-01-02T15:18:35.452726Z DEBUG brackhorn::ui::bar: drew taskbar elapsed=1.175955ms
+2027-01-02T15:19:00.488125Z DEBUG brackhorn::ui::bar: drew taskbar elapsed=713.191µs
+2027-01-02T15:19:05.499178Z DEBUG brackhorn::ui::bar: drew taskbar elapsed=723.727µs
+2027-01-02T15:19:08.503345Z DEBUG brackhorn::ui::bar: drew taskbar elapsed=695.813µs
+2027-01-02T15:19:11.507065Z DEBUG brackhorn::ui::bar: drew taskbar elapsed=659.567µs
+2027-01-02T15:19:20.542382Z DEBUG brackhorn::ui::bar: drew taskbar elapsed=809.365µs
+2027-01-02T15:19:20.546232Z DEBUG brackhorn::backend::udev: slow frame scene_time=4.304321ms total=4.739158ms elements=16
+2027-01-02T15:19:23.541316Z DEBUG brackhorn::ui::bar: drew taskbar elapsed=619.988µs
+2027-01-02T15:19:26.555875Z DEBUG brackhorn::ui::bar: drew taskbar elapsed=687.276µs
+2027-01-02T15:19:26.559328Z DEBUG brackhorn::backend::udev: slow frame scene_time=3.80044ms total=4.223528ms elements=16
+2027-01-02T15:19:29.594282Z DEBUG brackhorn::ui::bar: drew taskbar elapsed=709.325µs
+2027-01-02T15:19:32.599458Z DEBUG brackhorn::ui::bar: drew taskbar elapsed=708.717µs
+2027-01-02T15:19:35.603462Z DEBUG brackhorn::ui::bar: drew taskbar elapsed=567.87µs
+2027-01-02T15:19:38.608312Z DEBUG brackhorn::ui::bar: drew taskbar elapsed=649.348µs
+2027-01-02T15:19:59.636630Z DEBUG brackhorn::ui::bar: drew taskbar elapsed=755.241µs
+2027-01-02T15:20:00.637854Z DEBUG brackhorn::ui::bar: drew taskbar elapsed=655.511µs
+2027-01-02T15:20:02.640589Z DEBUG brackhorn::ui::bar: drew taskbar elapsed=600.43µs
+2027-01-02T15:20:08.644695Z DEBUG brackhorn::ui::bar: drew taskbar elapsed=624.627µs
+2027-01-02T15:20:11.648808Z DEBUG brackhorn::ui::bar: drew taskbar elapsed=621.353µs
+2027-01-02T15:20:17.658259Z DEBUG brackhorn::ui::bar: drew taskbar elapsed=646.877µs
+2027-01-02T15:20:20.662774Z DEBUG brackhorn::ui::bar: drew taskbar elapsed=585.613µs
+2027-01-02T15:20:27.577523Z  INFO smithay::backend::udev: Device changed: #57856
+2027-01-02T15:20:29.694825Z DEBUG brackhorn::ui::bar: drew taskbar elapsed=784.835µs
+2027-01-02T15:20:29.704723Z DEBUG brackhorn::backend::udev: slow frame scene_time=10.410312ms total=10.873188ms elements=16
+2027-01-02T15:20:32.711686Z DEBUG brackhorn::ui::bar: drew taskbar elapsed=533.878µs
+2027-01-02T15:20:35.720841Z DEBUG brackhorn::ui::bar: drew taskbar elapsed=669.325µs
+2027-01-02T15:20:35.725588Z DEBUG brackhorn::backend::udev: slow frame scene_time=5.069935ms total=5.501437ms elements=16
+2027-01-02T15:20:38.732135Z DEBUG brackhorn::ui::bar: drew taskbar elapsed=595.833µs
+2027-01-02T15:20:41.736306Z DEBUG brackhorn::ui::bar: drew taskbar elapsed=585.677µs
+2027-01-02T15:21:00.763265Z DEBUG brackhorn::ui::bar: drew taskbar elapsed=795.024µs

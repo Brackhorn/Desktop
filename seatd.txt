@@ -1,0 +1,5 @@
+00:00:00.000 [INFO] [seatd/seat.c:39] Created VT-bound seat seat0
+00:00:00.003 [INFO] [seatd/seatd.c:194] seatd started
+00:00:01.583 [INFO] [seatd/server.c:145] New client connected (pid: 2095, uid: 1002, gid: 1002)
+00:00:01.585 [INFO] [seatd/seat.c:170] Added client 1 to seat0
+00:00:01.586 [INFO] [seatd/seat.c:480] Opened client 1 on seat0
