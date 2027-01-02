@@ -177,6 +177,17 @@ fn builtin() -> Vec<App> {
     ]
 }
 
+/// The name of a program that isn't in the menu and has windows all the same (NoDisplay): Windows programs that are only run once, for example.
+pub fn hidden_name(app_id: &str) -> Option<String> {
+    hidden_name_in(&data_dirs(), app_id)
+}
+
+fn hidden_name_in(dirs: &[PathBuf], app_id: &str) -> Option<String> {
+    if app_id.is_empty() || app_id.contains('/') { return None; }
+    let locale = locale_candidates();
+    dirs.iter().find_map(|d| parse_entry(&d.join("applications").join(format!("{app_id}.desktop")), &locale)?.remove("Name")).filter(|n| !n.trim().is_empty())
+}
+
 pub fn discover() -> Vec<App> {
     let locale = locale_candidates();
     let desktops = current_desktops();
@@ -322,6 +333,17 @@ mod tests {
         assert_eq!(named("hearth-join", "Brackhorn (game invites)"), "Game invites");
         assert_eq!(named("hearth-settings", "Brackhorn Settings"), "Older settings");
         assert_eq!(named("org.example.Hearth", "Hearth Stone"), "Hearth Stone", "somebody else's keeps its name");
+    }
+
+    #[test]
+    fn a_program_that_stays_out_of_the_menu_has_its_name() {
+        let dir = std::env::temp_dir().join(format!("brackhorn-hidden-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("applications")).unwrap();
+        std::fs::write(dir.join("applications/windows.sketcher.desktop"), "[Desktop Entry]\nType=Application\nName=Sketcher\nNoDisplay=true\nExec=true\n").unwrap();
+        let named = |id: &str| hidden_name_in(std::slice::from_ref(&dir), id);
+        assert_eq!(named("windows.sketcher").as_deref(), Some("Sketcher"));
+        assert_eq!((named("windows.other"), named(""), named("../applications/windows.sketcher")), (None, None, None));
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

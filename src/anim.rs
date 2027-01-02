@@ -389,7 +389,7 @@ impl Brackhorn {
             let bar = Rectangle::new((0, 0).into(), (frame.size.w, crate::shell::TITLEBAR).into());
             if let Some(e) = self
                 .ui
-                .titlebar_element(renderer, window.id(), &title, &app_id, bar, focused, maximized, scale.x, 1.0)
+                .titlebar_element(renderer, window.id(), &title, &app_id, bar, focused, maximized, crate::shell::title_buttons(window), scale.x, 1.0)
             {
                 elements.push(e);
             }

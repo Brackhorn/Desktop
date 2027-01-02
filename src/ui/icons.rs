@@ -433,7 +433,7 @@ pub fn our_picture(id: &str) -> Option<&'static str> {
     // (the ones that do the same, or have another name inside)
     let name = match name {
         "command-center" => "ai-command-center", "tasks" | "resmon" | "task-manager" => "monitor", "photos" => "viewer", "player" => "videos", "text" => "notepad",
-        "capture" => "screenshot", "system-restore" => "restore", "share" => "nearby", "join" | "games" => "gamestore", "link" => "connect", "calendar-app" => "calendar",
+        "capture" => "screenshot", "system-restore" => "restore", "share" => "nearby", "join" | "games" => "gamestore", "link" => "connect", "calendar-app" => "calendar", "picker" => "files",
         other => other,
     };
     OURS.iter().find(|o| o.0 == name).map(|o| o.0)

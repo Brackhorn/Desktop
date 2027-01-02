@@ -896,6 +896,14 @@ pub fn frame_from_client(window: &Window, client: Rectangle<i32, Logical>) -> Re
     Rectangle::new(client.loc - Point::from((0, t)), client.size + Size::from((0, t)))
 }
 
+/// Which title bar buttons a window has, from right to left: one whose size is fixed can't be maximized, and one that belongs to another window goes
+/// down with that one.
+pub fn title_buttons(window: &Window) -> &'static [crate::ui::overlays::TitleButton] {
+    let (min, max) = size_constraints(window);
+    let child = window.toplevel().is_some_and(|t| t.parent().is_some()) || window.x11_surface().is_some_and(|x| x.is_transient_for().is_some());
+    crate::ui::overlays::TitleButton::of(min.w > 0 && min.h > 0 && min == max, child)
+}
+
 /// Minimum and maximum client sizes requested by a toplevel (0 = unbounded).
 pub fn size_constraints(window: &Window) -> (Size<i32, Logical>, Size<i32, Logical>) {
     if let Some(toplevel) = window.toplevel() {

@@ -406,7 +406,7 @@ pub fn window_scene(state: &mut Brackhorn, window: &smithay::desktop::Window) ->
     let mut elements = Vec::new();
     if bar_h > 0 {
         let bar = Rectangle::new((0, 0).into(), (frame.size.w, bar_h).into());
-        if let Some(e) = state.ui.titlebar_element(renderer, window.id(), &title, &app_id, bar, focused, maximized, scale.x, 1.0) { elements.push(e); }
+        if let Some(e) = state.ui.titlebar_element(renderer, window.id(), &title, &app_id, bar, focused, maximized, crate::shell::title_buttons(window), scale.x, 1.0) { elements.push(e); }
     }
     let content = Rectangle::new(Point::<i32, Logical>::from((0, bar_h)).to_f64().to_physical(scale).to_i32_round(), window.geometry().size.to_f64().to_physical(scale).to_i32_round());
     let clip = crate::render::window_clip(window, content, state.theme.radius, scale, size.h);

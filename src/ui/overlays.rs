@@ -37,6 +37,13 @@ pub enum TitleButton {
     Minimize = 2,
 }
 
+impl TitleButton {
+    pub fn of(fixed: bool, child: bool) -> &'static [TitleButton] {
+        use TitleButton::*;
+        match (fixed, child) { (false, _) => &[Close, Maximize, Minimize], (true, false) => &[Close, Minimize], (true, true) => &[Close] }
+    }
+}
+
 fn snap_strips(w: i32, h: i32, r: i32) -> [(i32, i32, i32, i32, f32); 7] {
     [
         (r, 0, w - 2 * r, 2, 0.7), (r, h - 2, w - 2 * r, 2, 0.7),
@@ -693,12 +700,13 @@ impl Ui {
         frame: Rectangle<i32, Logical>,
         focused: bool,
         maximized: bool,
+        has: &'static [TitleButton],
         scale: f64,
         alpha: f32,
     ) -> Option<BrackhornElement> {
         let hover = self.titlebar_hover.filter(|(id, _)| *id == window_id).map(|(_, b)| b);
         let w = frame.size.w;
-        let key = hash_of(&(title, app_id, w, focused, maximized, hover, (scale * 1000.0) as i64));
+        let key = hash_of(&(title, app_id, w, focused, maximized, hover, has.len(), (scale * 1000.0) as i64));
         if self.titlebars.get(&window_id).is_none_or(|l| l.key != key) {
             let p = self.palette.clone();
             let fonts = self.fonts.clone();
@@ -724,19 +732,18 @@ impl Ui {
                 }
                 None => 14.0,
             };
-            let buttons_w = 3.0 * BTN_W;
+            let buttons_w = has.len() as f32 * BTN_W;
             let label = Canvas::ellipsize(&fonts, title, 13.0, Weight::Regular, fw - buttons_w - text_x - 12.0);
             c.text(&fonts, &label, text_x, fh / 2.0, 13.0, Weight::Regular, Align::Start, fg);
-            for (i, sym) in [
-                Symbol::Close,
-                if maximized { Symbol::Restore } else { Symbol::Maximize },
-                Symbol::Minimize,
-            ]
-            .into_iter()
-            .enumerate()
-            {
+            for (i, button) in has.iter().enumerate() {
+                let sym = match button {
+                    TitleButton::Close => Symbol::Close,
+                    TitleButton::Maximize if maximized => Symbol::Restore,
+                    TitleButton::Maximize => Symbol::Maximize,
+                    TitleButton::Minimize => Symbol::Minimize,
+                };
                 let bx = fw - (i as f32 + 1.0) * BTN_W;
-                let hovered = hover == Some(i as u8);
+                let hovered = hover == Some(*button as u8);
                 if hovered {
                     let hb = if i == 0 { CLOSE_RED } else { p.secondary_container.with_alpha(0.3) };
                     // Keep the top-right corner rounded under the close button.
@@ -777,17 +784,15 @@ impl Ui {
     }
 
     /// Which title bar button (if any) is at `local` within a frame of width `w`.
-    pub fn titlebar_button_at(w: i32, local: Point<f64, Logical>) -> Option<TitleButton> {
+    pub fn titlebar_button_at(w: i32, local: Point<f64, Logical>, has: &[TitleButton]) -> Option<TitleButton> {
         if local.y < 0.0 || local.y >= TITLEBAR as f64 {
             return None;
         }
         let from_right = w as f64 - local.x;
-        match (from_right / BTN_W as f64).floor() as i32 {
-            0 => Some(TitleButton::Close),
-            1 => Some(TitleButton::Maximize),
-            2 => Some(TitleButton::Minimize),
-            _ => None,
+        if from_right < 0.0 {
+            return None;
         }
+        has.get((from_right / BTN_W as f64) as usize).copied()
     }
 
     /// Drops cached title bars for windows that no longer exist.
@@ -867,6 +872,18 @@ impl Ui {
 #[cfg(test)]
 mod snap_preview_tests {
     use super::*;
+
+    #[test]
+    fn a_window_has_only_the_buttons_that_do_something() {
+        use TitleButton::*;
+        let at = |right: f64, has| crate::ui::Ui::titlebar_button_at(600, Point::from((600.0 - right, 10.0)), has);
+        let b = BTN_W as f64;
+        let all = TitleButton::of(false, true);
+        assert_eq!([at(1.0, all), at(b + 1.0, all), at(2.0 * b + 1.0, all), at(3.0 * b + 1.0, all), at(-1.0, all)], [Some(Close), Some(Maximize), Some(Minimize), None, None]);
+        let fixed = TitleButton::of(true, false);
+        assert_eq!([at(1.0, fixed), at(b + 1.0, fixed), at(2.0 * b + 1.0, fixed)], [Some(Close), Some(Minimize), None]);
+        assert_eq!(TitleButton::of(true, true), &[Close]);
+    }
 
     #[test]
     fn preview_fill_covers_the_rounded_rect_once_without_gaps_or_double_shading() {
