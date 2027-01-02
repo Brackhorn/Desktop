@@ -119,7 +119,7 @@ impl Surface {
 }
 
 pub struct UdevData {
-    session: LibSeatSession,
+    pub(super) session: LibSeatSession,
     pub renderer: GlesRenderer,
     node: DrmNode,
     render_node: DrmNode,

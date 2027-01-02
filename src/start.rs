@@ -334,7 +334,7 @@ pub const PAGES: [(&str, &str, &str); 23] = [
     ("network", "Network", "wifi wi-fi internet ethernet cable vpn"),
     ("bluetooth", "Bluetooth", "pair headphones controller wireless"),
     ("printers", "Printers", "print scan paper"),
-    ("input", "Mouse and keyboard", "touchpad pointer speed scroll layout typing keys repeat"),
+    ("input", "Mouse and keyboard", "touchpad pointer speed scroll layout typing keys repeat controller gamepad"),
     ("personalization", "Personalization", "theme wallpaper background colors accent dark light fonts look animations"),
     ("bar", "Start and bar", "taskbar panel menu tiles icons middle small clock seconds cpu memory names hide edge"),
     ("apps", "Apps", "default browser remove uninstall start up"),

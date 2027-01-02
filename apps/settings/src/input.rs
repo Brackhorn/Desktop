@@ -7,6 +7,7 @@ use crate::page::{Block, Did, Kind, row};
 const SIZES: [u64; 3] = [24, 36, 48];
 const SCROLL: (f64, f64) = (0.5, 4.0);
 const REPEAT: (f64, f64) = (5.0, 60.0);
+const STICK: (f64, f64) = (0.2, 3.0);
 
 #[derive(Default)]
 pub struct Input {
@@ -50,8 +51,9 @@ pub fn shown(keys: &str) -> String {
     }).collect::<Vec<_>>().join(" + ")
 }
 
-/// Scrolling twice as fast is as far along the slider wherever it starts.
-fn scroll_at(s: f64) -> f64 { ((s / SCROLL.0).ln() / (SCROLL.1 / SCROLL.0).ln()).clamp(0.0, 1.0) }
+/// Twice as fast is as far along the slider wherever it starts.
+fn along(s: f64, (lo, hi): (f64, f64)) -> f64 { ((s / lo).ln() / (hi / lo).ln()).clamp(0.0, 1.0) }
+fn scroll_at(s: f64) -> f64 { along(s, SCROLL) }
 
 impl Input {
     pub fn blocks(&self, desk: &Value) -> Vec<Block> {
@@ -62,6 +64,7 @@ impl Input {
         let speed = (n("speed") + 1.0) / 2.0;
         let scroll = scroll_at(i["scroll"].as_f64().unwrap_or(1.0));
         let repeat = ((n("repeat") - REPEAT.0) / (REPEAT.1 - REPEAT.0)).clamp(0.0, 1.0);
+        let fast = along(i["controller_speed"].as_f64().unwrap_or(1.0), STICK);
         let pad = on("touchpad");
         let id = format!("{} {}", i["layout"].as_str().unwrap_or("us"), i["variant"].as_str().unwrap_or(""));
         let at = self.layouts.iter().position(|k| k.id == id.trim());
@@ -77,6 +80,11 @@ impl Input {
             Block::Card(vec![
                 row("Tap to click", "").switch("tap", on("tap")).off_unless(pad, "This PC has no touchpad."),
                 row("Scroll the other way", "The page follows your fingers").switch("natural", on("natural")).off_unless(pad, "This PC has no touchpad."),
+            ]),
+            Block::Heading("Controller".into()),
+            Block::Card(vec![
+                row("Use the desktop with a controller", "The right stick moves the pointer, A clicks. Games have it to themselves").icon("game").switch("controller", on("controller")).off_unless(on("pad"), "No controller is connected."),
+                row("Pointer speed", "").slider("controller-speed", fast as f32, format!("{}×", n("controller_speed"))).off_unless(on("pad") && on("controller"), if on("pad") { "It's switched off above." } else { "No controller is connected." }),
             ]),
             Block::Heading("Keyboard".into()),
             Block::Card(vec![
@@ -110,6 +118,8 @@ impl Input {
             (("pointer-speed", _), Did::Slid(v, _)) => Ask::Set("pointer-speed", n(*v as f64 * 2.0 - 1.0, 100.0)),
             (("pointer-faster", _), Did::Switched(on)) => Ask::Set("pointer-faster", json!(on)),
             (("scroll-speed", _), Did::Slid(v, _)) => Ask::Set("scroll-speed", n(SCROLL.0 * (SCROLL.1 / SCROLL.0).powf(*v as f64), 10.0)),
+            (("controller", _), Did::Switched(on)) => Ask::Set("controller", json!(on)),
+            (("controller-speed", _), Did::Slid(v, _)) => Ask::Set("controller-speed", n(STICK.0 * (STICK.1 / STICK.0).powf(*v as f64), 20.0)),
             (("left-handed", _), Did::Chose(i)) => Ask::Set("left-handed", json!(*i == 1)),
             (("pointer-size", _), Did::Chose(i)) => Ask::Set("pointer-size", json!(SIZES[(*i).min(2)])),
             (("tap", _), Did::Switched(on)) => Ask::Set("tap", json!(on)),
@@ -134,7 +144,7 @@ pub fn example() -> (Input, Value) {
     let layouts = layouts("! model\n  pc105 Generic\n\n! layout\n  us              English (US)\n  de              German\n  custom          A user-defined custom Layout\n\n! variant\n  intl            us: English (US, intl., with dead keys)\n  neo             de: German (Neo 2)\n\n! option\n  grp Switching\n");
     let one = |id: &str, name: &str, keys: &[&str], own: bool| json!({ "id": id, "name": name, "keys": keys, "own": own });
     (Input { shortcuts: false, layouts }, json!({
-        "input": { "speed": 0.1, "faster": false, "scroll": 1.15, "left_handed": false, "size": 24, "touchpad": true, "tap": true, "natural": true, "layout": "us", "variant": "", "repeat": 43 },
+        "input": { "speed": 0.1, "faster": false, "scroll": 1.15, "left_handed": false, "size": 24, "touchpad": true, "tap": true, "natural": true, "layout": "us", "variant": "", "repeat": 43, "pad": true, "controller": true, "controller_speed": 1.0 },
         "shortcuts": [one("menu", "Open the menu", &["super+space", "super+a"], false), one("terminal", "Terminal", &["ctrl+alt+t"], true), one("files", "Files", &["super+e"], false), one("shot-window", "Picture of the window", &["alt+shift+Print", "alt+shift+Sys_Req"], false)],
         "keys_for": "files", "keys_said": null }))
 }
@@ -162,6 +172,10 @@ mod tests {
         for s in [0.5, 1.0, 2.0, 4.0] {
             let Ask::Set(_, v) = i.did("scroll-speed", &Did::Slid(scroll_at(s) as f32, true)) else { panic!() };
             assert!((v.as_f64().unwrap() - s).abs() < 0.06, "{s} {v}");
+        }
+        for s in [0.2, 1.0, 1.5, 3.0] {
+            let Ask::Set(_, v) = i.did("controller-speed", &Did::Slid(along(s, STICK) as f32, true)) else { panic!() };
+            assert!((v.as_f64().unwrap() - s).abs() < 0.03, "{s} {v}");
         }
         let Ask::Set(_, v) = i.did("pointer-speed", &Did::Slid(0.5, true)) else { panic!() };
         assert_eq!(v, json!(0.0));

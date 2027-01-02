@@ -148,6 +148,13 @@ impl Brackhorn {
             match is { "down" => self.finger_down(slot, pos, InputTime::now()), "move" => self.finger_moved(slot, pos, InputTime::now()), _ => self.finger_up(slot, InputTime::now()) }
             return;
         }
+        // How things are for a controller, for trying it (and the pointer put somewhere first).
+        if !crate::session::is_session() && !asked["pad"].is_null() {
+            if let (Some(x), Some(y)) = (asked["pad"][0].as_f64(), asked["pad"][1].as_f64()) { self.pointer_to((x, y).into(), smithay::backend::input::InputTime::now()); }
+            let view = self.pad_view().to_string();
+            say(&mut app, &view);
+            return;
+        }
         if !crate::session::is_session() && asked["bell"].as_bool() == Some(true) { return self.flash_now(); }
         // One of our programs says how far it is with something (nothing: it's done).
         if let Some(program) = asked["badge"].as_str() {

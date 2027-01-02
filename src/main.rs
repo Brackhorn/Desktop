@@ -27,6 +27,7 @@ mod magnifier;
 mod menus;
 mod osk;
 mod overview;
+mod pad;
 mod touch;
 mod keyboard_test;
 mod layout_test;
@@ -158,6 +159,7 @@ pub fn startup(state: &mut Brackhorn) {
     keyboard_test::install(state);
     anim_test::install(state);
     x11_window_test::install(state);
+    pad::start(state);
     if session::is_greeter() {
         state.greeter = Some(ui::greeter::Greeter::new());
         // Signing-in results arrive on a worker thread; check a few times a second.

@@ -993,7 +993,9 @@ mod tests {
         shot(&s, "personalization-keys", 1240.0, 930.0, 1.0);
         shot(&with("bar"), "bar", 1240.0, 930.0, 1.5);
         let mut s = with("input");
-        shot(&s, "input", 1240.0, 930.0, 1.5);
+        shot(&s, "input", 1240.0, 1180.0, 1.5);
+        s.desk.as_mut().unwrap()["input"]["pad"] = false.into();
+        shot(&s, "input-no-controller", 1240.0, 1180.0, 1.0);
         s.input.shortcuts = true;
         shot(&s, "input-shortcuts", 1240.0, 700.0, 1.0);
         // The pages hearth-pc-panel makes, from what it says about a made-up PC (written by its own test).
