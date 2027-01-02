@@ -423,8 +423,13 @@ pub fn window_app_id(window: &Window) -> String {
         // (Proton calls every program that isn't Steam's the same: its box says which one it is)
         if (class.starts_with("steam_app_") || class.to_lowercase().ends_with(".exe"))
             && let Some(id) = crate::state::wstate(window).windows_program.get_or_init(|| {
-                let pid = x11.get_client_pid().ok()?;
-                windows_program(&std::fs::read(format!("/proc/{pid}/environ")).ok()?)
+                // (what started it says it too, where the program itself can't be asked)
+                let mut pid = x11.get_client_pid().ok().or_else(|| x11.pid())?;
+                for _ in 0..12 {
+                    if let Some(id) = std::fs::read(format!("/proc/{pid}/environ")).ok().and_then(|e| windows_program(&e)) { return Some(id); }
+                    pid = std::fs::read_to_string(format!("/proc/{pid}/stat")).ok()?.rsplit_once(')')?.1.split_whitespace().nth(1)?.parse().ok().filter(|p| *p > 1)?;
+                }
+                None
             }) {
             return id.clone();
         }
