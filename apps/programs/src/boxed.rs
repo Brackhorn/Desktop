@@ -149,6 +149,13 @@ pub fn words(w: &Want, here: &Here) -> (Vec<OsString>, Vec<PathBuf>) {
     let (data, share) = (space::data(), here.home.join(".local/share"));
     for d in ["hearth/parts", "hearth/proton", "Steam/compatibilitytools.d"] { if data.join(d).is_dir() { add(&[&"--ro-bind", &data.join(d), &share.join(d)]); } }
     for e in fs::read_dir(data.join("Steam/steamapps/common")).into_iter().flatten().flatten().filter(|e| e.file_name().to_string_lossy().starts_with("Proton")) { add(&[&"--ro-bind", &e.path(), &share.join("Steam/steamapps/common").join(e.file_name())]); }
+    // (Proton's helper opens a small window of its own while it gets ready: nobody has to see how it's done. Without that file it goes on without one.)
+    for (from, to) in [(PathBuf::from("/usr/share/hearth/proton"), PathBuf::from("/usr/share/hearth/proton")), (data.join("hearth/proton"), share.join("hearth/proton")), (data.join("Steam/compatibilitytools.d"), share.join("Steam/compatibilitytools.d"))] {
+        for e in fs::read_dir(&from).into_iter().flatten().flatten() {
+            let z = "protonfixes/files/bin/zenity";
+            if e.path().join(z).symlink_metadata().is_ok_and(|m| m.is_file()) && e.file_type().is_ok_and(|t| t.is_dir()) { add(&[&"--ro-bind", &"/dev/null", &to.join(e.file_name()).join(z)]); }
+        }
+    }
     // Its own room, last, so nothing lies over it.
     add(&[&"--bind", &space, &space, &"--setenv", &"BRACKHORN_SPACE", &space]);
     // (what's put somewhere at the next start can't be swapped for a link that leads out: a place something is put in can't be moved)
