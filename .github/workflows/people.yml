@@ -1,0 +1,54 @@
+# Two people's desktops at once on one (virtual) graphics card with two screens, each as their own account with their own keyboard.
+name: People at this PC
+on:
+  push: { branches: [main, people], paths: ['apps/keeper/**', 'src/backend/**', '.github/seats/**', '.github/workflows/people.yml'] }
+  workflow_dispatch:
+permissions: { contents: write }   # (only for the pictures, on the branch try/seats-out)
+concurrency: { group: 'people-${{ github.ref }}', cancel-in-progress: true }
+jobs:
+  try:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    env: { CARGO_PROFILE_RELEASE_LTO: 'off', CARGO_PROFILE_RELEASE_DEBUG: '0' }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache/restore@v4
+        with: { path: "~/.cargo/registry\n~/.cargo/git\ntarget", key: "build-${{ github.sha }}", restore-keys: build- }
+      - name: Tools
+        run: |
+          printf 'Acquire::Retries "4";\nAcquire::http::Timeout "20";\nAcquire::https::Timeout "20";\n' | sudo tee /etc/apt/apt.conf.d/99-again >/dev/null
+          sudo apt-get update -qq
+          sudo apt-get install -yqq libgbm-dev libegl-dev libgles-dev libseat-dev libudev-dev libinput-dev libxkbcommon-dev libwayland-dev libdrm-dev libpixman-1-dev libfontconfig-dev libdbus-1-dev pkg-config clang xwayland imagemagick libgl1-mesa-dri fonts-inter fonts-noto-core tesseract-ocr dbus grim seatd virtme-ng qemu-system-x86 busybox-static linux-image-generic >/dev/null
+          rustup update stable >/dev/null 2>&1
+          sudo useradd -m robin; sudo useradd -m sam; for n in robin sam; do sudo usermod -aG render,video $n; done
+      - name: Build
+        run: |
+          r=0; cargo build --release -p brackhorn -p brackhorn-notepad -p brackhorn-files -p brackhorn-keeper --bins > build.txt 2>&1 || r=$?
+          tail -3 build.txt; [ $r = 0 ] || { grep -E -A14 '^error' build.txt | head -60 | awk 'BEGIN{ORS="%0A"} {print}' | cut -c1-9000 | sed 's/^/::error title=Build::/'; echo; }; exit $r
+      - name: The keeper's own tests
+        run: cargo test --release -p brackhorn-keeper > tests.txt 2>&1 || { echo "::error title=Tests::$(grep -E -A8 'panicked at|^error' tests.txt | head -60 | tr '\n' '|' | cut -c1-5000)"; exit 1; }
+      - name: Two people
+        run: |
+          sudo install -Dm644 assets/wallpaper.jpg /usr/share/brackhorn/wallpaper.jpg; chmod a+x .github/seats/*; mkdir -p shots
+          k=$(ls /boot/vmlinuz-*-generic | sort -V | tail -1); sudo chmod 666 /dev/kvm
+          python3 .github/seats/outside.py shots /tmp/seats.qmp > shots/said.txt 2>&1 & said=$!
+          sudo timeout 1200 vng --verbose --run "$k" --rw --user root --cpus 4 --memory 6G --disable-microvm --append 'video=Virtual-1:1280x800@60e video=Virtual-2:1280x800@60e' \
+            --qemu-opts="-device virtio-gpu-pci,id=card,max_outputs=2 -device virtio-keyboard-pci,display=card,head=0,serial=robin-keys -device virtio-keyboard-pci,display=card,head=1,serial=sam-keys -qmp unix:/tmp/seats.qmp,server=on,wait=off" \
+            --exec "$PWD/.github/seats/inside.sh $PWD/shots $PWD" < /dev/null > shots/vm.txt 2>&1 & vm=$!
+          for i in $(seq 60); do [ -S /tmp/seats.qmp ] && break; sleep 1; done; sudo chmod 666 /tmp/seats.qmp || true
+          r=0; wait $said || r=$?; sudo pkill -f qemu-system || true; wait $vm || true
+          sudo chown -R "$USER" shots; cat shots/said.txt shots/memory.txt || true
+          line() { tr '\n' '|' | cut -c1-7000; }
+          echo "::notice title=Said::$(cat shots/said.txt shots/memory.txt 2>/dev/null | line)"; echo "::notice title=Keeper::$(line < shots/holder.txt)"; echo "::notice title=Who::$(line < shots/who.txt)"; grep -q "only the system may" shots/who.txt && grep -q "Permission denied" shots/who.txt && ! grep -q "GOT IN" shots/who.txt || { echo "::error title=Doors::$(line < shots/who.txt)"; r=1; }
+          for n in robin sam; do echo "::notice title=$n::$(sed 's/\x1b\[[0-9;]*m//g' shots/$n.txt 2>/dev/null | grep -i 'output\|gpu\|drm\|sync\|fatal\|panic' | head -25 | line)"; done
+          [ $r = 0 ] || { echo "::error title=VM::$(tail -40 shots/vm.txt | line)"; echo "::error title=Console::$(tail -40 shots/console.txt | line)"; echo "::error title=robin::$(tail -25 shots/robin.txt | line)"; }
+          exit $r
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with: { name: two-people, path: shots }
+      - name: The pictures, on try/seats-out
+        if: ${{ !cancelled() }}
+        env: { T: '${{ github.token }}' }
+        run: |
+          cd shots; git init -q -b out; git add -A; git -c user.name=Dragongamer9 -c user.email=Dragongamer9@users.noreply.github.com commit -qm "Pictures of try ${{ github.run_id }} [skip ci]"
+          git push -qf "https://x-access-token:$T@github.com/$GITHUB_REPOSITORY" out:refs/heads/try/seats-out

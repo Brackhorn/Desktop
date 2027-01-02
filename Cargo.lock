@@ -487,6 +487,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "brackhorn-keeper"
+version = "0.1.0"
+dependencies = [
+ "drm",
+ "libc",
+ "serde_json",
+]
+
+[[package]]
 name = "brackhorn-monitor"
 version = "0.1.0"
 dependencies = [
