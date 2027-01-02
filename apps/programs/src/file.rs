@@ -126,7 +126,9 @@ fn pictures<'a>(list: &'a [u8], each: usize, find: impl Fn(&'a [u8]) -> Option<&
         ico.extend_from_slice(&(data.len() as u32).to_le_bytes());
         ico.extend_from_slice(&22u32.to_le_bytes());
         ico.extend_from_slice(data);
-        let Ok(Ok(p)) = std::panic::catch_unwind(|| image::load_from_memory_with_format(&ico, image::ImageFormat::Ico)) else { continue };
+        // (big ones are a .png of any kind inside, which the reader of .ico files is choosy about)
+        let png = data.starts_with(b"\x89PNG");
+        let Ok(Ok(p)) = std::panic::catch_unwind(|| if png { image::load_from_memory_with_format(data, image::ImageFormat::Png) } else { image::load_from_memory_with_format(&ico, image::ImageFormat::Ico) }) else { continue };
         let p = p.to_rgba8();
         let w = p.width();
         if w == 0 || w > 1024 || p.height() != w { continue }
@@ -202,7 +204,7 @@ pub fn plain_name(t: &str) -> String {
     let words: Vec<String> = t.split(' ').filter(|w| !w.is_empty() && !drop(w)).map(|w| w.split('-').filter(|p| !drop(p)).collect::<Vec<_>>().join("-")).filter(|w| !w.is_empty()).collect();
     let mut name = words.join(" ");
     for end in ["Setup", "Installer", "setup", "installer"] { if let Some(r) = name.strip_suffix(end).filter(|r| r.len() > 2) { name = r.trim_end().to_string(); } }
-    name.trim_matches(|c: char| c.is_whitespace() || c == '.' || c == ',').chars().take(60).collect()
+    name.trim_matches(|c: char| c.is_whitespace() || matches!(c, '.' | ',' | '-')).chars().take(60).collect()
 }
 
 fn is_version(w: &str) -> bool { let w = w.strip_prefix('v').unwrap_or(w); w.contains('.') && w.chars().all(|c| c.is_ascii_digit() || c == '.') }
@@ -331,7 +333,7 @@ pub mod tests {
 
     #[test]
     fn names_and_versions_are_said_the_way_people_do() {
-        for (t, n) in [("Sketcher Setup 4.2", "Sketcher"), ("sketcher-setup-4.2-x64", "sketcher"), ("VC_redist.x64", "VC redist.x64"), ("Red Arena", "Red Arena"), ("SketcherSetup", "Sketcher"), ("setup", ""), ("7-Zip", "7-Zip"), ("Red - Blue", "Red Blue")] { assert_eq!(plain_name(t), n, "{t}"); }
+        for (t, n) in [("Sketcher Setup 4.2", "Sketcher"), ("sketcher-setup-4.2-x64", "sketcher"), ("VC_redist.x64", "VC redist.x64"), ("Red Arena", "Red Arena"), ("SketcherSetup", "Sketcher"), ("setup", ""), ("7-Zip", "7-Zip"), ("Red - Blue", "Red - Blue"), ("Sketcher - Setup", "Sketcher")] { assert_eq!(plain_name(t), n, "{t}"); }
         for (t, v) in [("4.2.0.0", "4.2"), ("4, 2, 0, 1", "4.2.0.1"), ("4.2", "4.2"), ("1.0.0.0", "1.0"), ("0.0.0.0", ""), ("", ""), ("next", ""), ("12", "12")] { assert_eq!(plain_version(t), v, "{t}"); }
         assert!(says_setup("Sketcher Setup 4.2") && says_setup("SketcherSetup") && !says_setup("Upset") && !says_setup("Sketcher"));
     }

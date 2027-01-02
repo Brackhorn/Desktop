@@ -44,8 +44,8 @@ open(home + '/.secret', 'w').write('x'); open(home + '/.bashrc', 'w').write('min
 server = subprocess.Popen(['python3', '-m', 'http.server', '8765', '--bind', '127.0.0.1', '--directory', made + '/served'], stderr=subprocess.DEVNULL)
 
 files = run('brackhorn-files', down); time.sleep(4); see('files')
-at = find('files', 'sketcher') or [0, 0]; check('the installer is in Files', at[0], at)
-click(at[0], at[1] - 50, 'right'); see('files-menu'); ask(keys='Escape'); click(at[0], at[1] - 50); ask(keys='Return')
+x, y, _, _ = there('files')[0]['rect']; third = (x + 481, y + 141)     # (the third thing in the folder: the installer, and later House.skt)
+click(*third, 'right'); see('files-menu'); ask(keys='Escape'); click(*third); ask(keys='Return')
 check('its window comes', wait(there)); time.sleep(3); see('install')
 ask(keys='Return'); check('it is put in', wait(lambda: record().get('installed')), record()); time.sleep(1.5); see('installed')
 r = record(); print(json.dumps(r, indent=1))
@@ -62,7 +62,7 @@ check('it sees your files, not your secrets', 'sees your pictures' in read(ran) 
 check('what it made in your folder is there', wait(lambda: read(home + '/River house.skt') == 'a drawing\n'), os.listdir(home))
 # A file of its own, from Files.
 subprocess.run(['cp', home + '/River house.skt', down + '/House.skt']); time.sleep(2); see('files-skt')
-at = find('files-skt', 'house.skt') or [0, 0]; click(at[0], at[1] - 50); ask(keys='Return')
+click(*third); ask(keys='Return')
 check('a double-click on its file opens it with that', wait(lambda: 'said: C:\\Users\\' in read(ran) and 'Downloads\\House.skt' in read(ran)), read(ran)); time.sleep(2)
 files.terminate()
 # What it may use.

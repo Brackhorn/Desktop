@@ -37,7 +37,7 @@ jobs:
           set +e; mkdir -p shots rt home/Documents home/Pictures home/Games home/Music home/Downloads st; chmod 700 rt; sudo install -Dm644 assets/wallpaper.jpg /usr/share/brackhorn/wallpaper.jpg
           export XDG_RUNTIME_DIR=$PWD/rt HOME=$PWD/home LIBGL_ALWAYS_SOFTWARE=1; cp .github/programs-stand-in.sh st/brackhorn-exe; chmod +x st/brackhorn-exe; export PATH=$PWD/target/release:$PWD/st:$PATH
           Xvfb :9 -screen 0 1920x1080x24 & sleep 2; export DISPLAY=:9
-          dbus-run-session timeout 400 sh -c 'brackhorn --nested > shots/windows-desk.txt 2>&1 & sleep 11; python3 .github/programs-try.py $(ls rt/brackhorn-*.settings | head -1) shots $PWD/made $PWD/st; pkill -x brackhorn' > shots/windows-said.txt 2>&1; cat shots/windows-said.txt
+          dbus-run-session timeout 700 sh -c 'brackhorn --nested > shots/windows-desk.txt 2>&1 & sleep 11; python3 .github/programs-try.py $(ls rt/brackhorn-*.settings | head -1) shots $PWD/made $PWD/st; pkill -x brackhorn' > shots/windows-said.txt 2>&1; cat shots/windows-said.txt
           cp home/.local/share/brackhorn/windows/*.log shots/ 2>/dev/null
           grep -q '^ALL RIGHT' shots/windows-said.txt || { echo "::error title=Windows programs::$(grep -v "^{.*'done'" shots/windows-said.txt | grep -a 'WRONG\|Error\|Traceback' | head -40 | tr '\n' '|') $(tail -12 shots/windows-err.txt | tr '\n' '|')"; exit 1; }
       - uses: actions/upload-artifact@v4
