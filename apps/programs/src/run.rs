@@ -2,10 +2,10 @@
 
 use std::{fs, io::{Read, Write}, path::{Path, PathBuf}, process::{Command, Stdio}, sync::{Arc, atomic::{AtomicBool, Ordering}}, time::{Duration, Instant}};
 
-use crate::{boxed::{self, Here, Want}, file::Kind, parts, sound, space::{self, Files, Record, Way}, tool};
+use crate::{boxed::{self, Here, Want}, file::Kind, parts, sound, space::{self, Files, Record, Way}, tool, way};
 
 /// Our own layer, and the helper that runs Proton.
-const OURS: &str = "brackhorn-exe";
+pub const OURS: &str = "brackhorn-exe";
 const PROTON: &str = "hearth-winapps";
 const PROTON_FILES: &str = "hearth-proton-run";
 
@@ -15,18 +15,18 @@ pub fn ways() -> Vec<Way> { [(OURS, Way::Ours), (PROTON, Way::Proton)].into_iter
 #[derive(Debug, Clone, PartialEq)]
 pub struct Can { pub way: Option<Way>, pub missing: Vec<String> }
 
-/// Really looked at, by asking our layer about the file.
+/// Really looked at, by asking our layer about the file. With another way at hand, ours goes first also when it may not be enough.
 pub fn look(path: &Path, kind: Kind) -> Can {
     let ways = ways();
     let mut missing = Vec::new();
     if ways.contains(&Way::Ours) && matches!(kind, Kind::Program | Kind::Installer) {
-        match ask(path) { Some((0, _)) => return Can { way: Some(Way::Ours), missing }, Some((3, said)) => missing = said, _ => {} }
+        match ask(path) { Some((0, _)) => return Can { way: Some(Way::Ours), missing }, Some((3, said)) if ways.contains(&Way::Proton) && way::worth(&said) => return Can { way: Some(Way::Ours), missing: said }, Some((3, said)) => missing = said, _ => {} }
     }
     Can { way: ways.contains(&Way::Proton).then_some(Way::Proton), missing }
 }
 
 /// What it asks for that our layer doesn't have: the way it ended, and each line of it.
-fn ask(path: &Path) -> Option<(i32, Vec<String>)> {
+pub fn ask(path: &Path) -> Option<(i32, Vec<String>)> {
     let mut c = Command::new(tool(OURS)?).arg("--can").arg(path).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().ok()?;
     let mut out = c.stdout.take()?;
     let said = std::thread::spawn(move || { let mut b = Vec::new(); let _ = out.by_ref().take(1 << 20).read_to_end(&mut b); let _ = std::io::copy(&mut out, &mut std::io::sink()); String::from_utf8_lossy(&b).lines().map(String::from).collect::<Vec<_>>() });
@@ -50,9 +50,15 @@ pub struct Ended {
     /// What it started itself may go on: this ends when that does.
     rest: Option<std::thread::JoinHandle<()>>,
     _held: space::Held,
+    log: PathBuf,
 }
 
-impl Ended { pub fn wait_for_the_rest(mut self) { if let Some(r) = self.rest.take() { let _ = r.join(); } } }
+impl Ended {
+    /// Everything that was said, once all of it has ended.
+    pub fn wait_for_the_rest(mut self) -> String { if let Some(r) = self.rest.take() { let _ = r.join(); } fs::read(&self.log).map(|b| String::from_utf8_lossy(&b).into_owned()).unwrap_or_default() }
+    /// What a stopped program leaves running usually ends by itself in a moment.
+    pub fn let_go(self) { for _ in 0..100 { if self.rest.as_ref().is_none_or(|r| r.is_finished()) { break } std::thread::sleep(Duration::from_millis(50)); } }
+}
 
 /// A path of this PC the way Windows says it.
 fn windows(p: &Path, way: Way) -> String {
@@ -112,6 +118,11 @@ fn start_words(r: &Record, what: &What) -> Result<Start, String> {
 /// Runs it and waits until it has ended. `files`: what it may use of yours this time.
 pub fn start(id: &str, what: What, files: Files) -> Result<Ended, String> {
     let r = space::load(id)?.ok_or("This program isn’t here any more.")?;
+    if matches!(what, What::Open { .. }) && r.ran != Some(r.way) {
+        // (while another one of it is open nothing is moved: then it's the next time's turn)
+        let along = match r.ran { None => true, Some(was) => match space::resting(id) { Some(_one) => { way::carry(&r, was).map_err(|e| format!("What it keeps couldn’t be taken along: {e}"))?; true } None => false } };
+        if along { let _ = space::change(id, |x| x.ran = Some(r.way)); }
+    }
     let held = space::running(id).ok_or("It’s being taken off this moment.")?;
     let bwrap = tool("bwrap").ok_or("bubblewrap isn’t on this PC. Without it a Windows program could change anything, so none is started.")?;
     boxed::make_ready(&r).map_err(|e| format!("There’s no room for it: {e}"))?;
@@ -124,14 +135,23 @@ pub fn start(id: &str, what: What, files: Files) -> Result<Ended, String> {
     let want = Want { record: &r, files, given: s.given, installing, runner: s.runner.clone(), dir: s.dir, sound: sound.clone(), bus: bus.as_ref().map(|b| b.1.clone()) };
     let (words, put) = boxed::words(&want, &here);
 
+    let mut log = fs::File::create(r.log()).map_err(|e| format!("Couldn’t write down what it says: {e}"))?;
+    let _ = writeln!(log, "{} · {} · {} · {}", r.title(), r.way.word(), chrono::Local::now().format("%Y-%m-%d %H:%M:%S"), s.words.join(" "));
+    // What it wrote in our registry, for Proton's: in the same box, before it starts.
+    let import = way::to_import(&r);
+    if r.way == Way::Proton && import.is_file() && let (Some(t), Some((_, at, _))) = (tool(PROTON_FILES), proton_app(&r)) {
+        let home = space::home().join("Games/Windows apps").join(at.file_name().unwrap_or_default()).join("prefix");
+        let c = Command::new(&bwrap).args(&words).arg(t).args(["reg", "import"]).arg(format!("Z:{}", import.to_string_lossy().replace('/', "\\"))).env("WINEPREFIX", home).stdin(Stdio::null()).stdout(log.try_clone().map_err(|e| e.to_string())?).stderr(log.try_clone().map_err(|e| e.to_string())?).spawn();
+        // (when it doesn't work, it's tried again the next time)
+        if c.ok().and_then(|mut c| ended_within(&mut c, Duration::from_secs(240))) == Some(0) { let _ = fs::remove_file(&import); }
+    }
+
     let (mut rx, tx) = std::io::pipe().map_err(|e| e.to_string())?;
     let mut c = Command::new(bwrap);
     c.args(words).arg(&s.runner).args(&s.words).envs(s.set).env("BRACKHORN_APP_ID", entry_id(&r.id, if let What::Open { entry, .. } = &what { *entry } else { 0 })).env("BRACKHORN_EXE_LOG", "1").stdin(Stdio::null());
     let more = r.space().join("parts");
     if more.is_dir() { c.env("BRACKHORN_DLLS", more); }
     c.stdout(tx.try_clone().map_err(|e| e.to_string())?).stderr(tx);
-    let mut log = fs::File::create(r.log()).map_err(|e| format!("Couldn’t write down what it says: {e}"))?;
-    let _ = writeln!(log, "{} · {} · {} · {}", r.title(), r.way.word(), chrono::Local::now().format("%Y-%m-%d %H:%M:%S"), s.words.join(" "));
     let child = c.spawn();
     drop(c);
     let mut child = match child { Ok(c) => c, Err(e) => { end_bus(&mut bus); return Err(format!("It didn’t start: {e}")) } };
@@ -151,8 +171,8 @@ pub fn start(id: &str, what: What, files: Files) -> Result<Ended, String> {
     if alone && let Some(_one) = space::resting(id) { boxed::bring_out(&r.space().join("home"), &here.home, &put); }
     let held = space::running(id).ok_or("It was taken off.")?;
     let crashed = ended_badly(r.way, code, &said);
-    let _ = space::change(id, |r| { if !installing { r.used += 1; if crashed { r.closed += 1; } } if let Some(a) = proton_app(r) { r.winapp = a.0; } });
-    Ok(Ended { code, crashed, said, rest: Some(rest), _held: held })
+    let _ = space::change(id, |r| { if !installing { r.used += 1; if crashed { r.closed += 1; } } if installing && r.ran.is_none() { r.ran = Some(r.way); } if let Some(a) = proton_app(r) { r.winapp = a.0; } });
+    Ok(Ended { code, crashed, said, rest: Some(rest), _held: held, log: r.log() })
 }
 
 /// Whether it ended by itself, from how it ended and what was said on the way.
@@ -230,7 +250,7 @@ pub fn problems(r: &Record) -> Vec<String> {
     if !ways().contains(&r.way) { v.push(format!("{} isn’t on this PC any more. Pick another way below.", if r.way == Way::Ours { "Brackhorn’s own way to run it" } else { "Proton" })); }
     if let Some(g) = crate::file::guard(exe, &tops()) { v.push(format!("It has a guard against cheating ({g}) that only accepts Windows itself.")); }
     if r.way == Way::Ours && let Some((3, said)) = ask(exe) {
-        v.push(match parts::of(&said.join("\n").to_lowercase()) { Some(p) => format!("It needs {}. Opening it offers to get that.", p.name), None => format!("It asks for {} {} Brackhorn can’t do yet. {}", said.len(), if said.len() == 1 { "thing" } else { "things" }, if ways().contains(&Way::Proton) { "Proton may run it better." } else { "An update may bring them." }) });
+        v.push(match parts::of(&said.join("\n").to_lowercase()) { Some(p) => format!("It needs {}. Opening it offers to get that.", p.name), None => format!("It asks for {} {} Brackhorn can’t do yet. {}", said.len(), if said.len() == 1 { "thing" } else { "things" }, if !ways().contains(&Way::Proton) { "An update may bring them." } else if r.picked { "Proton may run it better." } else { "When it needs one, it goes on with Proton by itself." }) });
     }
     if r.closed > 0 {
         let said = fs::read_to_string(r.log()).unwrap_or_default();

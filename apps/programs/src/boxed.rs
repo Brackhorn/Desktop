@@ -150,7 +150,10 @@ pub fn words(w: &Want, here: &Here) -> (Vec<OsString>, Vec<PathBuf>) {
     for d in ["hearth/parts", "hearth/proton", "Steam/compatibilitytools.d"] { if data.join(d).is_dir() { add(&[&"--ro-bind", &data.join(d), &share.join(d)]); } }
     for e in fs::read_dir(data.join("Steam/steamapps/common")).into_iter().flatten().flatten().filter(|e| e.file_name().to_string_lossy().starts_with("Proton")) { add(&[&"--ro-bind", &e.path(), &share.join("Steam/steamapps/common").join(e.file_name())]); }
     // Its own room, last, so nothing lies over it.
-    add(&[&"--bind", &space, &space, &"--setenv", &"BRACKHORN_SPACE", &space, &"--bind", &space.join("Proton"), &here.home.join("Games/Windows apps")]);
+    add(&[&"--bind", &space, &space, &"--setenv", &"BRACKHORN_SPACE", &space]);
+    // (what's put somewhere at the next start can't be swapped for a link that leads out: a place something is put in can't be moved)
+    for d in PUT { add(&[&"--bind", &space.join(d), &space.join(d)]); }
+    add(&[&"--bind", &space.join("Proton"), &here.home.join("Games/Windows apps")]);
     put.extend([here.home.join("Games"), here.home.join("Games/Windows apps")]);
     let runs = w.runner.parent().unwrap_or(Path::new("/"));
     if !["/usr", "/bin", "/opt", "/nix"].iter().any(|d| runs.starts_with(d)) { add(&[&"--ro-bind", &runs, &runs]); }
@@ -161,8 +164,18 @@ pub fn words(w: &Want, here: &Here) -> (Vec<OsString>, Vec<PathBuf>) {
 
 fn brackhorn_app_colors() -> PathBuf { var("XDG_STATE_HOME").unwrap_or_else(|| space::home().join(".local/state")).join("brackhorn/colors.json") }
 
-/// The folders a start needs, made before it.
-pub fn make_ready(r: &Record) -> std::io::Result<()> { for d in ["home", "Proton", "Desktop", "C", "AppData"] { fs::create_dir_all(r.space().join(d))?; } Ok(()) }
+/// What of its room is put somewhere else in the box.
+const PUT: [&str; 3] = ["home", "Proton", "Desktop"];
+
+/// The folders a start needs, made before it. A link in place of one goes: whatever it leads to would be in the box.
+pub fn make_ready(r: &Record) -> std::io::Result<()> {
+    for d in PUT.into_iter().chain(["C", "AppData"]) {
+        let d = r.space().join(d);
+        if d.symlink_metadata().is_ok_and(|m| !m.is_dir()) { fs::remove_file(&d)?; }
+        fs::create_dir_all(d)?;
+    }
+    Ok(())
+}
 
 /// What the program made at the top of your home folder is yours: it goes where it seemed to be. The empty places where your own things stood go.
 pub fn bring_out(own: &Path, home: &Path, put: &[PathBuf]) -> Vec<PathBuf> {
@@ -257,17 +270,21 @@ mod tests {
         fs::write(here.home.join(".ssh/id"), "secret").unwrap();
         fs::write(here.home.join("Games/Neverdeep/game"), "x").unwrap();
         let h = here.home.display();
-        let script = format!("echo a > '{h}/Documents/new.txt' && echo documents; echo a > '{h}/top.txt' && echo top; cat '{h}/.ssh/id' && echo SSH; echo b > '{h}/Games/Neverdeep/game' && echo GAME; echo b > /etc/brackhorn-x && echo ETC; echo b > /usr/brackhorn-x && echo USR; echo c > \"$BRACKHORN_SPACE/C/x\" && echo space; ls /run/dbus /root && echo DBUS; cat /proc/net/dev | grep -v lo: | grep : && echo NET; ls '{0}' && echo ROOM; true", space::root().display());
+        let script = format!("echo a > '{h}/Documents/new.txt' && echo documents; echo a > '{h}/top.txt' && echo top; cat '{h}/.ssh/id' && echo SSH; echo b > '{h}/Games/Neverdeep/game' && echo GAME; echo b > /etc/brackhorn-x && echo ETC; echo b > /usr/brackhorn-x && echo USR; echo c > \"$BRACKHORN_SPACE/C/x\" && echo space; for d in home Proton Desktop; do mv \"$BRACKHORN_SPACE/$d\" \"$BRACKHORN_SPACE/gone\" && echo MOVED; rmdir \"$BRACKHORN_SPACE/$d\" && echo MOVED; done; ls /run/dbus /root && echo DBUS; cat /proc/net/dev | grep -v lo: | grep : && echo NET; ls '{0}' && echo ROOM; true", space::root().display());
         let w = Want { record: &r, files: Files::All, given: vec![], installing: false, runner: "/bin/sh".into(), dir: here.home.join("Documents"), sound: None, bus: None };
         let (a, put) = words(&w, &here);
         let o = std::process::Command::new("bwrap").args(a).args(["/bin/sh", "-c", &script]).output().unwrap();
         let said = String::from_utf8_lossy(&o.stdout).into_owned();
-        let did: Vec<&str> = said.lines().filter(|l| ["documents", "top", "space", "SSH", "GAME", "ETC", "USR", "DBUS", "NET"].contains(l)).collect();
+        let did: Vec<&str> = said.lines().filter(|l| ["documents", "top", "space", "SSH", "GAME", "ETC", "USR", "DBUS", "NET", "MOVED"].contains(l)).collect();
         assert_eq!(did, ["documents", "top", "space"], "{said}\n{}", String::from_utf8_lossy(&o.stderr));
         // (of all the rooms it sees its own)
         assert!(said.contains("box-test\nROOM") || said.ends_with("box-test\nROOM\n"), "{said}");
         assert_eq!(fs::read_to_string(here.home.join("Documents/new.txt")).unwrap(), "a\n");
         assert_eq!(bring_out(&r.space().join("home"), &here.home, &put), [here.home.join("top.txt")]);
+        fs::remove_dir_all(r.space().join("Desktop")).unwrap();
+        std::os::unix::fs::symlink("/etc", r.space().join("Desktop")).unwrap();
+        make_ready(&r).unwrap();
+        assert!(r.space().join("Desktop").symlink_metadata().unwrap().is_dir());
         space::forget(&r.id);
         fs::remove_dir_all(d).unwrap();
     }

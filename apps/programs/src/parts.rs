@@ -3,7 +3,7 @@
 
 use std::{fs, io::{Cursor, Read}, path::{Path, PathBuf}, process::{Command, Stdio}};
 
-use crate::{file::{Front, Source, front}, sign::{self, Signed}, space::Record, tool};
+use crate::{file::{Front, Source, front}, sign::{self, Signed}, space::Record, tool, way};
 
 #[derive(Debug, PartialEq)]
 pub struct Part {
@@ -67,7 +67,8 @@ fn put(p: &Part, r: &Record, bits: u8, all: &[u8]) -> Result<(), String> {
     found.retain(|(name, data)| right(name, data, bits));
     if found.is_empty() { return Err("The part wasn’t in what Microsoft sent.".into()) }
     for d in places(r, bits) {
-        fs::create_dir_all(&d).map_err(|e| e.to_string())?;
+        // (never through a link out of its room)
+        if way::own(&r.space(), &d, true).is_none() { continue }
         for (name, data) in &found {
             // (one the program brought itself stays)
             let at = d.join(name);
@@ -93,7 +94,7 @@ fn places(r: &Record, bits: u8) -> Vec<PathBuf> {
     let mut v: Vec<PathBuf> = Vec::new();
     if exe.starts_with(r.space()) { v.extend(exe.parent().map(PathBuf::from)); } else {
         let d = r.space().join("parts");
-        let _ = fs::create_dir_all(&d);
+        let _ = way::own(&r.space(), &d, true);
         // (the layer looks in one folder: what's in the system's own is there too)
         for e in std::env::var_os("BRACKHORN_DLLS").and_then(|s| fs::read_dir(s).ok()).into_iter().flatten().flatten() { let _ = std::os::unix::fs::symlink(e.path(), d.join(e.file_name())); }
         v.push(d);

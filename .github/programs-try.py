@@ -82,6 +82,21 @@ for _ in range(3): ask(keys='Tab')
 ask(keys='Return'); time.sleep(1.5); see('sent'); log = read(st + '/more/sent.txt'); check('the log is sent, without who you are', 'msvcp140.dll' in log and home not in log, log)
 ask(keys='Up'); ask(keys='Up'); ask(keys='Return'); check('the other way opens it', wait(lambda: p.poll() is not None) and record().get('way') == 'proton' and record().get('winapp') == 'sketcher', record()); p.poll() is None and p.terminate()
 check('in the same room', os.path.exists(root + '/sketcher/Proton/Sketcher/hearth-app.json') and not os.path.exists(home + '/Games/Windows apps'), os.listdir(root + '/sketcher'))
+# One that misses a few things: ours first, Proton when it stops, ours again once that's newer. Nobody is asked anything.
+more = dict(env, PATH=st + '/more:' + env['PATH']); few = down + '/Few/Few.exe'; os.makedirs(down + '/Few', exist_ok=True); subprocess.run(['cp', made + '/Small 32.exe', few])
+def go(*a):
+    p = subprocess.Popen(['brackhorn-programs', *a], env=more, stderr=open(shots + '/windows-err.txt', 'a')); saw = []
+    ok = wait(lambda: saw.extend(there()) or p.poll() is not None, 25); p.poll() is None and p.terminate(); return ok and not saw
+quiet = go(few); i = next((f[:-5] for f in os.listdir(root) if f.endswith('.json') and record(f[:-5]).get('from') == few), 'none'); r = record(i); print(json.dumps(r, indent=1)); app = (glob.glob('%s/%s/Proton/*/' % (root, i)) + ['/none/'])[0]
+check('one that misses a few things opens, and nobody is asked', quiet and read('%s/%s/C/ways.txt' % (root, i)) == 'ours\n' and read(app + 'ways.txt') == 'proton\n', os.listdir(root))
+check('that is remembered, and counts as once', (r.get('way'), r.get('picked'), r.get('used'), r.get('closed')) == ('proton', False, 1, 0) and 'PaintDesktop' in r['tried']['missing'], r)
+check('what it kept went along', read(app + 'found.txt') == 'drawn with ours\n' and b'N\0o\0r\0t\0h' in open(app + 'prefix/imported.reg', 'rb').read(), glob.glob(app + '**', recursive=True))
+check('it stays with what works', go('--run', i) and record(i)['way'] == 'proton' and record(i)['used'] == 2 and read('%s/%s/C/ways.txt' % (root, i)) == 'ours\n', record(i))
+open(st + '/brackhorn-exe', 'a').write('# newer\n')
+check('with a newer one of ours it is tried again', go('--run', i) and (record(i)['way'], record(i)['used'], record(i)['closed']) == ('ours', 3, 0), record(i))
+check('and finds what it kept with Proton', read('%s/%s/C/found.txt' % (root, i)) == 'drawn with Proton\n' and '"Zoom"="5"' in read('%s/%s/registry/user.reg' % (root, i)), read('%s/%s/registry/user.reg' % (root, i)))
+# The same one with a guard beside it is never tried, whatever is missing.
+os.makedirs(down + '/Few/EasyAntiCheat'); subprocess.run(['cp', few, down + '/Few/Other Few.exe']); n = len(os.listdir(root)); p = subprocess.Popen(['brackhorn-programs', down + '/Few/Other Few.exe'], env=more); check('one with a guard is never tried', wait(there) and len(os.listdir(root)) == n, os.listdir(root)); ask(keys='Escape'); wait(lambda: p.poll() is not None, 5); p.poll() is None and p.terminate()
 # It asks first.
 r = record(); r['way'] = 'ours'; open(root + '/sketcher/C/Program Files/Sketcher/msvcp140.dll', 'w').close(); r['files'] = 'ask'; json.dump(r, open(root + '/sketcher.json', 'w')); p = run('brackhorn-programs', '--run', 'sketcher'); check('it asks', wait(there)); see('asks'); ask(keys='Return'); p.wait(20); check('and gets nothing', 'sees your pictures' not in read(ran))
 # One whose guard refuses, one that isn't what its name says, one that can't run yet, and an .msi.

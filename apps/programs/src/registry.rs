@@ -25,7 +25,7 @@ fn quoted(t: &str) -> Option<(String, &str)> {
         match ch {
             '"' => return Some((out, &t[i + 1..])),
             '\\' => match c.next()?.1 {
-                'n' => out.push('\n'), 'r' => out.push('\r'), 't' => out.push('\t'), '0' => {}
+                'n' => out.push('\n'), 'r' => out.push('\r'), 't' => out.push('\t'), '0' => out.push('\0'),
                 'x' => {
                     let hex: String = c.clone().map(|x| x.1).take_while(char::is_ascii_hexdigit).take(4).collect();
                     for _ in 0..hex.len() { c.next(); }
@@ -38,6 +38,8 @@ fn quoted(t: &str) -> Option<(String, &str)> {
     }
     None
 }
+
+pub const HEAD: &str = "Windows Registry Editor Version 5.00";
 
 pub fn read(text: &[u8], hive: &str) -> Vec<Key> {
     let text = letters(text);
@@ -57,8 +59,8 @@ pub fn read(text: &[u8], hive: &str) -> Vec<Key> {
         let Some((name, rest)) = (if let Some(r) = line.strip_prefix('@') { Some((String::new(), r)) } else { quoted(&line) }) else { continue };
         let Some(value) = rest.trim_start().strip_prefix('=') else { continue };
         let low = value.to_ascii_lowercase();
-        if let Some((v, _)) = quoted(value) { key.words.push((name, v)); }
-        else if let Some((v, _)) = value.split_once(':').filter(|v| v.0.starts_with("str(")).and_then(|v| quoted(v.1)) { key.words.push((name, v)); }
+        if let Some((v, _)) = quoted(value) { key.words.push((name, v.replace('\0', ""))); }
+        else if let Some((v, _)) = value.split_once(':').filter(|v| v.0.starts_with("str(")).and_then(|v| quoted(v.1)) { key.words.push((name, v.replace('\0', ""))); }
         else if let Some(n) = low.strip_prefix("dword:").and_then(|n| u32::from_str_radix(n.trim(), 16).ok()) { key.numbers.push((name, n)); }
         else if let Some(h) = low.strip_prefix("hex(2):").or_else(|| low.strip_prefix("hex(1):")) {
             let b: Vec<u8> = h.split(',').map_while(|b| u8::from_str_radix(b.trim(), 16).ok()).collect();
@@ -108,16 +110,67 @@ pub fn opens(keys: &[Key]) -> Vec<(String, String)> {
     out
 }
 
+/// Makers in the registry that are the system itself.
+const SYSTEMS: [&str; 6] = ["microsoft", "wine", "classes", "policies", "valve", ""];
+
+/// Whose part a key under Software is ("[" is off already).
+fn maker(k: &str) -> Option<String> {
+    // (Proton doubles the backslashes, ours says whose part it is)
+    let k = k.to_lowercase().replace("\\\\", "\\");
+    let k = ["hkey_current_user\\", "hkey_local_machine\\"].iter().find_map(|h| k.strip_prefix(h)).unwrap_or(&k);
+    k.strip_prefix("software\\").map(|r| r.strip_prefix("wow6432node\\").unwrap_or(r).split(['\\', ']']).next().unwrap_or("").to_string())
+}
+
+/// The other half of our layer's: what programs wrote, and which files they open.
+pub fn theirs(text: &str) -> String {
+    let (mut out, mut take) = (String::new(), false);
+    for l in text.lines() {
+        if let Some(k) = l.strip_prefix('[') { take = k.to_lowercase().starts_with("hkey_classes_root\\") || maker(k).is_some_and(|m| m == "classes" && !k.to_lowercase().ends_with("\\classes]") || !SYSTEMS.contains(&m.as_str())); }
+        if take { out.push_str(l); out.push_str("\r\n"); }
+    }
+    out
+}
+
+/// A text the way Windows writes one down; one with a new line in it, or that's more than one, as its bytes.
+fn written(t: &str, kind: u8) -> String {
+    if kind == 1 && !t.contains(char::is_control) { return format!("\"{}\"", t.replace('\\', "\\\\").replace('"', "\\\"")) }
+    format!("hex({kind}):{}", t.encode_utf16().chain([0]).flat_map(u16::to_le_bytes).map(|b| format!("{b:02x}")).collect::<Vec<_>>().join(","))
+}
+
+/// What programs wrote in Proton's registry, in our layer's words. (Which files they open stays: there, Windows' own are among them.)
+pub fn from_proton(text: &str, hive: &str) -> String {
+    let (mut out, mut lines, mut take): (Vec<String>, _, bool) = (Vec::new(), text.lines(), false);
+    while let Some(l) = lines.next() {
+        let mut l = l.trim().to_string();
+        if let Some(k) = l.strip_prefix('[') {
+            take = false;
+            let Some(k) = k.rfind(']').map(|e| &k[..e]).filter(|k| maker(k).is_some_and(|m| !SYSTEMS.contains(&m.as_str()))) else { continue };
+            let Some((k, _)) = quoted(&format!("\"{k}\"")).filter(|k| k.1.is_empty() && !k.0.contains(char::is_control)) else { continue };
+            take = true;
+            out.push(format!("[{hive}\\{k}]\n"));
+            continue;
+        }
+        while l.ends_with('\\') && !l.ends_with("\\\\") { l.pop(); let Some(more) = lines.next() else { break }; l.push_str(more.trim()); }
+        let Some(key) = out.last_mut().filter(|_| take) else { continue };
+        let Some((name, v)) = (if let Some(r) = l.strip_prefix('@') { Some((String::new(), r)) } else { quoted(&l) }).and_then(|(n, r)| Some((n, r.strip_prefix('=')?))) else { continue };
+        if name.contains(char::is_control) { continue }
+        let value = if let Some((t, "")) = quoted(v) { written(&t, 1) }
+            else if let Some((t, "")) = v.strip_prefix("str(2):").and_then(quoted) { written(&t, 2) }
+            else if let Some((t, "")) = v.strip_prefix("str(7):").and_then(quoted) { written(&t, 7) }
+            else if v.strip_prefix("dword:").is_some_and(|n| n.len() == 8 && n.bytes().all(|b| b.is_ascii_hexdigit())) { v.into() }
+            else if v.starts_with("hex") && v.split_once(':').is_some_and(|(k, b)| (k == "hex" || k.strip_prefix("hex(").and_then(|k| k.strip_suffix(')')).is_some_and(|k| !k.is_empty() && k.bytes().all(|b| b.is_ascii_hexdigit()))) && b.split(',').all(|b| b.is_empty() || b.len() == 2 && b.bytes().all(|b| b.is_ascii_hexdigit()))) { v.into() }
+            else { continue };
+        key.push_str(&format!("{}={value}\n", if name.is_empty() { "@".into() } else { written(&name, 1) }));
+    }
+    out.join("\n")
+}
+
 /// The file of your own settings, our layer's or Proton's, with what programs wrote taken out; what's Windows' own stays.
 pub fn fresh(text: &str) -> String {
     let (mut out, mut keep) = (String::with_capacity(text.len()), true);
     for l in text.split_inclusive('\n') {
         if let Some(k) = l.strip_prefix('[') {
-            // (Proton doubles the backslashes, ours says whose part it is)
-            let k = k.to_lowercase().replace("\\\\", "\\");
-            let k = k.strip_prefix("hkey_current_user\\").unwrap_or(&k);
-            let of = k.strip_prefix("software\\").map(|r| r.strip_prefix("wow6432node\\").unwrap_or(r).split(['\\', ']']).next().unwrap_or("").to_string());
-            keep = of.is_none_or(|m| matches!(m.as_str(), "microsoft" | "wine" | "classes" | "policies" | "valve" | ""));
+            keep = maker(k).is_none_or(|m| SYSTEMS.contains(&m.as_str()));
         }
         if keep { out.push_str(l); }
     }
@@ -154,6 +207,16 @@ mod tests {
         assert_eq!(read(&wide, ""), read(OURS.as_bytes(), ""));
         for cut in (0..PROTONS.len()).filter(|c| PROTONS.is_char_boundary(*c)) { let _ = (opens(&read(&PROTONS.as_bytes()[..cut], "x")), fresh(&PROTONS[..cut])); }
         assert!(read(&[0xff; 99], "x").is_empty());
+    }
+
+    #[test]
+    fn what_programs_wrote_goes_from_one_to_the_other() {
+        let t = theirs(OURS);
+        assert!(t.starts_with("[HKEY_CLASSES_ROOT\\.skt]\r\n@=") && !t.contains("Uninstall"), "{t}");
+        let t = "WINE REGISTRY Version 2\n\n[Software\\\\North\\\\Caf\\x00e9] 17\n#time=1\n\"Path\"=\"C:\\\\a \\\"b\\\"\"\n\"n\"=dword:0000000a\n\"e\"=str(2):\"%x%\"\n\"m\"=str(7):\"a\\0b\\0\"\n\"h\"=hex:01,\\\n  02\n\"two\"=\"a\\nb\"\n\"odd\"=link:x\n\n[Software\\\\Microsoft\\\\x] 17\n\"a\"=\"b\"\n";
+        let f = from_proton(t, "HKEY_CURRENT_USER");
+        assert_eq!(f, "[HKEY_CURRENT_USER\\Software\\North\\Café]\n\"Path\"=\"C:\\\\a \\\"b\\\"\"\n\"n\"=dword:0000000a\n\"e\"=hex(2):25,00,78,00,25,00,00,00\n\"m\"=hex(7):61,00,00,00,62,00,00,00,00,00\n\"h\"=hex:01,02\n\"two\"=hex(1):61,00,0a,00,62,00,00,00\n");
+        for cut in (0..t.len()).filter(|c| t.is_char_boundary(*c)) { let _ = from_proton(&t[..cut], "x"); }
     }
 
     #[test]

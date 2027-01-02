@@ -11,7 +11,7 @@ mod window;
 
 use std::{path::{Path, PathBuf}, sync::Arc};
 
-use brackhorn_programs::{file::{self, Kind, Program}, human, install, parts, run::{self, Can, Need, What}, sign::{self, Signed}, space::{self, Files, Record, Way}, tool};
+use brackhorn_programs::{file::{self, Kind, Program}, human, install, parts, run::{self, Can, Need, What}, sign::{self, Signed}, space::{self, Files, Record, Way}, tool, way};
 use tiny_skia::Pixmap;
 use window::{Act, View, Window, line, pixmap, show};
 
@@ -79,6 +79,7 @@ fn title(p: &Program) -> String { if p.version.is_empty() || p.name.ends_with(&p
 /// What was found out about whether it runs, as the window says it.
 fn works(c: &Can) -> window::Line {
     match c.way {
+        Some(Way::Ours) if !c.missing.is_empty() => line("ok", "It should work here", "It runs on Brackhorn itself. If that isn’t enough, it goes on with Proton by itself."),
         Some(Way::Ours) => line("ok", "It works here", "It runs on Brackhorn itself. Nothing else is needed."),
         Some(Way::Proton) => line("ok", "It should work here", "It runs with Proton, another way that’s already on this PC. It takes longer to start."),
         None => line("help", "It can’t run here yet", &match c.missing.len() {
@@ -138,19 +139,39 @@ fn keep(p: &Program, can: Can, once: bool) -> Result<Record, String> {
 fn only_once(p: &Program, can: Can) {
     let head = || Some((picture(p), title(p), String::new()));
     let r = match keep(p, can, true) { Ok(r) => r, Err(e) => return say("This can’t open here", head(), &e) };
-    let what = if p.kind == Kind::Program { What::Open { entry: 0, files: Vec::new() } } else { What::Install(p.path.clone()) };
-    match run::start(&r.id, what, Files::All) {
+    let what = || if p.kind == Kind::Program { What::Open { entry: 0, files: Vec::new() } } else { What::Install(p.path.clone()) };
+    let mut done = run::start(&r.id, what(), Files::All);
+    if let Ok(e) = &done && let Some(m) = missed(e) && way::other(&r, &m, (0, 0)) {
+        if let Ok(e) = done { e.let_go(); }
+        if p.kind != Kind::Program { way::clear(&r); }
+        done = run::start(&r.id, what(), Files::All);
+    }
+    match done {
         Ok(e) => { let bad = e.crashed; e.wait_for_the_rest(); if bad { say(&format!("{} closed by itself", p.name), head(), "It stopped working. Nothing of it was kept."); } }
         Err(e) => say("It didn’t start", head(), &e),
     }
     space::forget(&r.id);
 }
 
+/// What it stopped on, when that's something our layer doesn't have. (A part its maker gives away is offered instead.)
+fn missed(e: &run::Ended) -> Option<String> { match run::need(&e.said) { Need::Ours(w) if e.crashed => Some(w), _ => None } }
+
 fn put_in(p: &Program, can: Can) {
-    let head = || Some((picture(p), title(p), String::new()));
     let new = space::of_file(&p.path).is_none() && space::load(&space::id_of(&p.name)).ok().flatten().is_none();
+    put_in_as(p, can, new);
+}
+
+/// `new`: nothing of it was here before this, so nothing stays when it goes wrong.
+fn put_in_as(p: &Program, can: Can, new: bool) {
+    let head = || Some((picture(p), title(p), String::new()));
     let r = match keep(p, can, false) { Ok(r) => r, Err(e) => return say("It wasn’t installed", head(), &e) };
     let mut end = match run::start(&r.id, What::Install(p.path.clone()), Files::All) { Ok(e) => Some(e), Err(e) => { if new { space::forget(&r.id); } return say("It wasn’t installed", head(), &e) } };
+    if let Some(m) = end.as_ref().and_then(missed) && way::other(&r, &m, (0, 0)) {
+        // (from the beginning, the other way: half of it is no use)
+        if let Some(e) = end.take() { e.let_go(); }
+        if new { way::clear(&r); }
+        return put_in_as(p, Can { way: Some(Way::Proton), missing: Vec::new() }, new);
+    }
     match install::done(&r.id, &p.path) {
         Ok((r, desktop)) => {
             let text = if desktop { "It’s in Start, and on the desktop" } else { "It’s in Start" };
@@ -193,10 +214,18 @@ fn go_on(id: &str, entry: usize, files: Vec<PathBuf>) {
     loop {
         let r = match space::load(id) { Ok(Some(r)) => r, Ok(None) => return say("This program isn’t here any more", None, "It was uninstalled. Its installer puts it back."), Err(e) => return say("This doesn’t open", None, &e) };
         if let Some(g) = file::guard(Path::new(r.exe()), &run::tops()) { return if let Ok(p) = file::read(Path::new(r.exe())) { cant(&p, g) } }
+        let r = way::before(r);
         let Some(may) = allowed(&r) else { return };
+        let began = std::time::Instant::now();
         match run::start(id, What::Open { entry, files: files.clone() }, may) {
+            Ok(e) if missed(&e).is_some_and(|m| way::other(&r, &m, (1, 1))) => e.let_go(),
             Ok(e) if e.crashed => { let said = e.said.clone(); drop(e); if !crashed(&r, &said, None) { return } }
-            Ok(e) => return e.wait_for_the_rest(),
+            Ok(e) => {
+                // (one that only starts the real program ends well, and that one stops)
+                let said = e.wait_for_the_rest();
+                let last = said.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("");
+                match run::need(last) { Need::Ours(m) if began.elapsed().as_secs() < 15 && way::other(&r, &m, (1, 0)) => {} _ => return }
+            }
             Err(e) => return say(&format!("{} didn’t open", r.name), Some((icon_of(&r), r.title(), String::new())), &e),
         }
     }
@@ -321,6 +350,7 @@ mod tests {
             ("install", install_view(&p, &who, Some(&ours))),
             ("install-looking", install_view(&p, "From Northfield Software. Made for Windows.", None)),
             ("install-other-way", install_view(&Program { takes: None, ..p.clone() }, &from_whom(&p, &Signed::Unknown("Northfield Software".into())), Some(&Can { way: Some(Way::Proton), missing: vec![] }))),
+            ("install-may-go-on", install_view(&p, &who, Some(&Can { way: Some(Way::Ours), missing: vec!["user32 PaintDesktop".into()] }))),
             ("install-not-yet", install_view(&p, &from_whom(&p, &Signed::No), Some(&Can { way: None, missing: vec!["user32 A".into(); 12] }))),
             ("closed-by-itself", crash_view(&r, &part, true, true, Some(14 << 20))),
             ("closed-unknown", crash_view(&r, &Need::Ours("kernel32 CreateFooW".into()), true, false, None)),
