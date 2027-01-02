@@ -1,0 +1,28 @@
+#!/bin/bash
+# Runs inside the virtual PC: two people, one card, two screens, two keyboards. What happened goes to $1; who is where by its marks.
+out=$1; repo=$2
+mark() { echo "$(cut -d' ' -f1 /proc/uptime) $*" | tee -a "$out/inside.txt"; : > "$out/mark-$1"; sync; }
+exec > "$out/console.txt" 2>&1
+uname -r; ls /dev/dri /sys/class/drm; modprobe -a virtio_gpu virtio_input; udevadm trigger; udevadm settle
+for c in /sys/class/drm/card*-*; do echo "$c $(cat "$c/status")"; done
+grep -H . /sys/class/input/event*/device/{name,uniq}
+mkdir -p /tmp/.X11-unix /tmp/b /run/seats; chmod 1777 /tmp/.X11-unix
+cp "$repo"/target/release/brackhorn{,-notepad} /tmp/b/
+python3 "$repo/.github/seats/holder.py" /run/seats robin=1:robin-keys sam=2:sam-keys > "$out/holder.txt" 2>&1 & holder=$!
+sleep 1
+person() { # somebody's own desktop, as their own account
+  local n=$1 u; u=$(id -u "$n"); mkdir -p "/tmp/home/$n" "/tmp/run/$u"; chown -R "$n:" "/tmp/home/$n" "/tmp/run/$u"; chmod 700 "/tmp/home/$n" "/tmp/run/$u"; rm -f "/tmp/run/$u/up"
+  setsid setpriv --reuid "$n" --regid "$n" --init-groups env -i PATH=/tmp/b:/usr/bin:/bin HOME="/tmp/home/$n" USER="$n" XDG_RUNTIME_DIR="/tmp/run/$u" LIBSEAT_BACKEND=seatd SEATD_SOCK="/run/seats/$n" \
+    LIBGL_ALWAYS_SOFTWARE=1 BRACKHORN_LOG=info BRACKHORN_READY="/tmp/run/$u/up" BRACKHORN_DEV_SPAWN=brackhorn-notepad dbus-run-session brackhorn --tty >> "$out/$n.txt" 2>&1 &
+}
+up() { for _ in $(seq 90); do [ -e "/tmp/run/$(id -u "$1")/up" ] && return 0; sleep 1; done; mark "late-$1"; return 1; }
+pid() { pgrep -u "$1" -x brackhorn; }
+person robin; person sam; up robin; up sam
+for n in robin sam; do p=$(pid $n); echo "$n: $(id -u $n), $p, $(grep -E '^(Pss|Rss):' /proc/"$p"/smaps_rollup | tr -s ' \n' ' ')" >> "$out/memory.txt"; done
+before=$(pid sam); sleep 12; mark both; sleep 45
+kill -9 "$(pid robin)"; mark fell; sleep 30
+[ "$(pid sam)" = "$before" ] && mark sam-stayed
+person robin; up robin && sleep 12 && mark back; sleep 30
+[ "$(pid sam)" = "$before" ] && kill -0 $holder && mark all-there
+for n in robin sam; do cp "/tmp/home/$n/.local/state/brackhorn/brackhorn.log" "$out/$n.log"; done
+dmesg | grep -i 'drm\|virtio' | tail -40 > "$out/kernel.txt"; mark end
