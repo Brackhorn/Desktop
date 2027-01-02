@@ -228,7 +228,7 @@ pub fn startup(state: &mut Brackhorn) {
             if let channel::Event::Msg(event) = event {
                 match event {
                     NotifyEvent::Show(mut n) => {
-                        n.lines = state.ui.toast_lines(&n.body);
+                        n.lines = state.ui.toast_lines(&n);
                         state.ui.notifications.retain(|x| x.id != n.id);
                         if !n.passing { state.ui.keep_note(n.clone()); }
                         // (quiet: it's on the bell, and nothing pops up)

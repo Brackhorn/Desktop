@@ -100,6 +100,8 @@ pub enum Hit {
     PowerItem(PowerAction),
     PowerBackdrop,
     Notification(u32),
+    /// The button on a notice.
+    NotificationButton(u32),
     SwitcherItem(usize),
     Setting(settings::SetHit),
     /// A pinned app on the taskbar that isn't running, by app index.

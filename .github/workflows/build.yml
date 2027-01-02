@@ -1,7 +1,7 @@
 # Builds the desktop, runs its tests and pictures it in a window.
 name: Build
 on:
-  push: { branches: [main] }
+  push: { branches: [main, programs] }
   pull_request:
   workflow_dispatch:
 permissions: { contents: read }

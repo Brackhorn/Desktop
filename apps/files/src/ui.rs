@@ -1028,7 +1028,10 @@ fn draw_thumb(c: &mut Canvas, img: &Pixmap, x: f32, y: f32, size: f32, e: &Entry
     let s = size / iw.max(ih);
     let (w, h) = (iw * s, ih * s);
     let (dx, dy) = (x + (size - w) / 2.0, y + (size - h) / 2.0);
-    if size > 40.0 {
+    if e.kind == Kind::Windows {
+        // (its own picture, which has the shape it should have)
+        c.image(img, dx, dy, w, h, 1.0);
+    } else if size > 40.0 {
         draw_tile(c, img, dx, dy, w, h, e);
     } else {
         c.image_cover(img, dx, dy, w, h, 2.0);
@@ -1063,7 +1066,7 @@ fn kind_color(kind: Kind) -> Color {
         Kind::Font => 0x5a4fb3,
         Kind::Archive => 0x8a6a3c,
         Kind::DiskImage => 0x56606e,
-        Kind::Executable => 0x4b5563,
+        Kind::Executable | Kind::Windows => 0x4b5563,
         Kind::Folder | Kind::Other => 0x7a7f88,
     };
     Color::from_u8((hex >> 16) as u8, (hex >> 8) as u8, hex as u8)

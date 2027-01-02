@@ -8,6 +8,7 @@ license = "GPL-3.0-or-later"
 [dependencies]
 libc = "0.2"
 brackhorn-app = { path = "../../crates/brackhorn-app" }
+brackhorn-programs = { path = "../programs" }
 brackhorn-ui = { path = "../../crates/brackhorn-ui" }
 smithay-client-toolkit = { version = "0.21", default-features = false, features = ["calloop", "xkbcommon"] }
 tiny-skia = "0.12"

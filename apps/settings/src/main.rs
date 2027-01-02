@@ -10,6 +10,7 @@ mod nav;
 mod page;
 mod panel;
 mod personal;
+mod programs;
 mod tool;
 mod updates;
 
@@ -45,6 +46,7 @@ struct Settings {
     input: input::Input,
     papers: Vec<String>,
     panel: panel::Panel,
+    programs: programs::Programs,
     dialog: Option<Dialog>,
     section: usize,
     search: Editor,
@@ -95,6 +97,9 @@ fn start(program: &str, args: &[&str]) -> Result<(), String> {
     }
 }
 
+/// Another of the desktop's own programs, which stand beside this one.
+fn beside(name: &str) -> String { brackhorn_programs::tool(name).map_or(name.into(), |p| p.to_string_lossy().into_owned()) }
+
 const SIDE: f32 = 256.0;
 const SIDE_SMALL: f32 = 60.0;
 const SIDE_ROW: f32 = 36.0;
@@ -107,7 +112,7 @@ fn clock() -> i64 { std::time::SystemTime::now().duration_since(std::time::UNIX_
 impl Settings {
     fn new(section: usize) -> Settings {
         Settings {
-            palette: AppPalette::load(), fonts: brackhorn_app::fonts(), desk: None, lost: false, display: Display::default(), updates: updates::Updates::default(), input: input::Input::default(), papers: Vec::new(), panel: panel::Panel::default(), dialog: None, section, search: Editor::new(String::new()),
+            palette: AppPalette::load(), fonts: brackhorn_app::fonts(), desk: None, lost: false, display: Display::default(), updates: updates::Updates::default(), input: input::Input::default(), papers: Vec::new(), panel: panel::Panel::default(), programs: programs::Programs::default(), dialog: None, section, search: Editor::new(String::new()),
             focus: Focus::Side(section), keys: false, hot: None, down: 0.0, side_down: 0.0, list: None, slide: None, drag: None, wrong: None, trial: None, tools: Tools::look(),
         }
     }
@@ -137,6 +142,7 @@ impl Settings {
             "bar" => self.desk.as_ref().map(bar::blocks).unwrap_or_default(),
             "personalization" => self.desk.as_ref().map(|d| personal::blocks(d, &self.papers)).unwrap_or_default(),
             "input" => self.desk.as_ref().map(|d| self.input.blocks(d)).unwrap_or_default(),
+            "apps" => if let Some(page) = self.programs.page() { page } else if self.panel.behind().is_empty() { self.programs.among(self.panel.blocks()) } else { self.panel.blocks() },
             id if panel::PAGES.contains(&id) => self.panel.blocks(),
             "display" => match &self.desk {
                 Some(desk) => self.display.blocks(desk, self.tools.cooler),
@@ -205,7 +211,7 @@ impl Settings {
     }
 
     fn go(&mut self, section: usize, ctx: &mut Ctx<Self>) {
-        if section != self.section { self.section = section; self.down = 0.0; self.display.moving = None; self.input.shortcuts = false; self.wrong = None; self.arrived(ctx); }
+        if section != self.section { self.section = section; self.down = 0.0; self.display.moving = None; self.input.shortcuts = false; self.programs.open = None; self.wrong = None; self.arrived(ctx); }
         self.list = None;
         self.tools = Tools::look();
     }
@@ -215,10 +221,50 @@ impl Settings {
         if SECTIONS[self.section].id == "updates" && !self.updates.at_it() { self.look_for_updates(ctx); }
         let id = SECTIONS[self.section].id;
         if panel::PAGES.contains(&id) { self.open_panel(id, ctx); } else { self.panel.close(); }
+        if id == "apps" { self.look_at_programs(ctx); }
         if id == "personalization" { self.papers = personal::papers(); self.make_thumbs(ctx); }
         if id == "input" && self.input.layouts.is_empty() {
             self.input.layouts = std::fs::read_to_string("/usr/share/X11/xkb/rules/evdev.lst").map(|t| input::layouts(&t)).unwrap_or_default();
         }
+    }
+
+    /// Windows programs as they are now, and again every few seconds while the page is open; how much room each takes is added up beside the window.
+    fn look_at_programs(&mut self, ctx: &mut Ctx<Self>) {
+        self.programs.look();
+        self.hold(ctx.width, ctx.height);
+        self.programs.round += 1;
+        let (to, all, round) = (ctx.sender(), self.programs.all(), self.programs.round);
+        std::thread::spawn(move || {
+            for r in all {
+                let size = brackhorn_programs::space::size(&r);
+                let _ = to.send(Box::new(move |s: &mut Settings, ctx: &mut Ctx<Settings>| { s.programs.sized(r.id, size); ctx.redraw(); }));
+            }
+            std::thread::sleep(Duration::from_secs(4));
+            let _ = to.send(Box::new(move |s: &mut Settings, ctx: &mut Ctx<Settings>| if SECTIONS[s.section].id == "apps" && s.programs.round == round { s.look_at_programs(ctx); ctx.redraw(); }));
+        });
+    }
+
+    fn programs_did(&mut self, id: &str, did: &Did, ctx: &mut Ctx<Self>) -> Result<(), String> {
+        use programs::Ask;
+        let was = self.programs.open.clone();
+        let asked = self.programs.did(id, did);
+        if self.programs.open != was { self.down = 0.0; self.focus = Focus::Page(0); }
+        match asked {
+            Ask::Nothing | Ask::Back => {}
+            Ask::Open(id) => return start(&beside("brackhorn-programs"), &["--run", &id]),
+            Ask::Show(folder) => return start(&beside("brackhorn-files"), &[&folder]),
+            Ask::Say(why) => return Err(why),
+            Ask::Sure(id, title, text, ok) => { self.dialog = Some(Dialog { id: id.into(), title, text, ok, field: None, secret: false, hint: String::new(), only: false }); self.list = None; }
+            Ask::Problems(r) => {
+                let to = ctx.sender();
+                std::thread::spawn(move || {
+                    let found = brackhorn_programs::run::problems(&r);
+                    let (title, text) = if found.is_empty() { ("Nothing wrong was found".to_string(), format!("{} is all there, and it asks for nothing that’s missing.", r.name)) } else { ("This was found".to_string(), found.join("\n")) };
+                    let _ = to.send(Box::new(move |s: &mut Settings, ctx: &mut Ctx<Settings>| { s.dialog = Some(Dialog { id: "win-found".into(), title, text, ok: "Close".into(), field: None, secret: false, hint: String::new(), only: true }); ctx.redraw(); }));
+                });
+            }
+        }
+        Ok(())
     }
 
     fn open_panel(&mut self, id: &str, ctx: &mut Ctx<Self>) {
@@ -286,6 +332,11 @@ impl Settings {
 
     fn answer(&mut self, yes: bool, ctx: &mut Ctx<Self>) {
         let Some(d) = self.dialog.take() else { return };
+        if d.id.starts_with("win-") {
+            if yes && let Err(why) = self.programs.sure(&d.id) { self.say(why, ctx); }
+            self.hold(ctx.width, ctx.height);
+            return ctx.redraw();
+        }
         if yes { self.panel.tell(match d.field { Some(f) => json!({ "id": d.id, "text": f.text }), None => json!({ "id": d.id, "yes": true }) }); } else { self.panel.tell(json!({ "id": d.id, "no": true })); }
         ctx.redraw();
     }
@@ -372,6 +423,7 @@ impl Settings {
         let opened = match id {
             "cooler" => start(COOLER, &[]),
             id if SECTIONS[self.section].id == "updates" => self.updates_did(id, &did, ctx),
+            id if SECTIONS[self.section].id == "apps" && (id.starts_with("win") || self.programs.open.is_some()) => self.programs_did(id, &did, ctx),
             "panel-again" => { self.open_panel(SECTIONS[self.section].id, ctx); Ok(()) }
             id if panel::PAGES.contains(&SECTIONS[self.section].id) => { self.panel.did(id, &did); Ok(()) }
             id if SECTIONS[self.section].id == "personalization" => {
@@ -729,6 +781,7 @@ impl App for Settings {
                 Keysym::Right => { self.step(i, 1, ctx); }
                 Keysym::Escape if self.display.moving.take().is_some() => {}
                 Keysym::Escape if self.input.shortcuts => { self.input.shortcuts = false; self.focus = Focus::Page(0); }
+                Keysym::Escape if self.programs.open.take().is_some() => { self.down = 0.0; self.focus = Focus::Page(0); }
                 Keysym::Escape => self.focus = near,
                 Keysym::Up => self.focus = Focus::Page(i.saturating_sub(1)),
                 Keysym::Down => self.focus = Focus::Page((i + 1).min(many.saturating_sub(1))),
@@ -824,9 +877,13 @@ fn main() {
     // `brackhorn-settings updates` (or brackhorn-settings:updates, from a link) opens on that page.
     let asked = std::env::args().nth(1).unwrap_or_default();
     let asked = asked.rsplit(':').next().unwrap_or("").trim_matches('/').to_lowercase();
+    // (`brackhorn-settings program=sketcher`: that program's own page)
+    let program = asked.strip_prefix("program=").map(String::from);
+    let asked = if program.is_some() { "apps".to_string() } else { asked };
     let section = nav::index(&asked).or_else(|| nav::find(&asked).first().copied().filter(|_| !asked.is_empty())).or_else(|| nav::index("display")).unwrap_or(0);
     let mut settings = Settings::new(if asked == "shortcuts" { nav::index("input").unwrap_or(section) } else { section });
     settings.input.shortcuts = asked == "shortcuts";
+    settings.programs.open = program;
     brackhorn_app::run(settings);
 }
 
@@ -852,8 +909,9 @@ mod tests {
 
     #[test]
     fn everything_drawn_can_be_clicked_where_its_drawn() {
-        for (section, (w, h)) in ["display", "personalization", "bar", "input"].into_iter().flat_map(|s| [(1180.0, 860.0), (700.0, 500.0), (430.0, 330.0)].map(|z| (s, z))) {
+        for (section, (w, h)) in ["display", "personalization", "bar", "input", "apps"].into_iter().flat_map(|s| [(1180.0, 860.0), (700.0, 500.0), (430.0, 330.0)].map(|z| (s, z))) {
             let mut s = with(section);
+            if section == "apps" { s.programs = programs::Programs::example(); s.programs.open = Some("sketcher".into()); }
             let n = s.layout(w).controls.len();
             assert!(n >= 8);
             for i in 0..n {
@@ -939,6 +997,13 @@ mod tests {
             s.panel.heard(Some(json!({ "is": "meter", "id": "hears", "at": 0.625 })));
             shot(&s, id, 1240.0, 930.0, 1.5);
         }
+        let mut s = with("apps");
+        s.panel = panel::Panel::example("apps", &serde_json::from_str::<Value>(include_str!("example/apps.json")).unwrap()["blocks"]);
+        s.programs = programs::Programs::example();
+        shot(&s, "apps-windows", 1240.0, 930.0, 1.5);
+        s.programs.open = Some("sketcher".into());
+        shot(&s, "program", 1240.0, 957.0, 1.5);
+        shot(&s, "program-small", 520.0, 900.0, 1.5);
         for (name, said) in [("folders", include_str!("example/server-folders.json")), ("drives", include_str!("example/server-drives.json")), ("apps", include_str!("example/server-apps.json")), ("house", include_str!("example/server-house.json")), ("rules", include_str!("example/server-rules.json"))] {
             let mut s = with("server");
             s.panel = panel::Panel::example("server", &serde_json::from_str::<Value>(said).unwrap()["blocks"]);

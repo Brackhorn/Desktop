@@ -1,5 +1,5 @@
 [workspace]
-members = [".", "apps/terminal", "apps/files", "apps/calculator", "apps/notepad", "apps/viewer", "apps/archives", "apps/videos", "apps/music", "apps/cadence", "apps/screenshot", "apps/picker", "apps/portal", "apps/bluetooth", "apps/network", "apps/settings", "apps/monitor", "apps/recorder", "apps/server-screen", "apps/gtk-theme", "crates/brackhorn-ui", "crates/brackhorn-app"]
+members = [".", "apps/terminal", "apps/files", "apps/calculator", "apps/notepad", "apps/viewer", "apps/archives", "apps/videos", "apps/music", "apps/cadence", "apps/screenshot", "apps/picker", "apps/portal", "apps/bluetooth", "apps/network", "apps/settings", "apps/monitor", "apps/recorder", "apps/server-screen", "apps/gtk-theme", "apps/programs", "crates/brackhorn-ui", "crates/brackhorn-app"]
 
 [package]
 name = "brackhorn"

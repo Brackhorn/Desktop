@@ -230,6 +230,7 @@ fn generate(job: &Job, px: u32) -> Option<RgbaImage> {
         Kind::Document | Kind::Spreadsheet | Kind::Presentation => office_preview(&job.path, px),
         Kind::Text | Kind::Code => text_preview(&job.path, px),
         Kind::Font => font_preview(&job.path, px),
+        Kind::Windows => brackhorn_programs::file::read(&job.path).ok()?.icons.into_iter().next(),
         _ => None,
     }
 }

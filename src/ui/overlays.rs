@@ -16,6 +16,8 @@ use crate::{render::BrackhornElement, shell::TITLEBAR};
 const MENU_W: i32 = 232;
 const MENU_ITEM_H: i32 = 48;
 const TOAST_W: i32 = 380;
+/// With a button on it.
+const TOAST_WIDE: i32 = 410;
 const TOAST_H: i32 = 76;
 /// A notice shows this many lines of its words at most; each after the first makes it this much taller.
 const TOAST_LINES: usize = 4;
@@ -75,8 +77,21 @@ impl Ui {
     }
 
     /// A notice's words in lines that fit it.
-    pub fn toast_lines(&self, body: &str) -> Vec<String> {
-        Canvas::wrap(&self.fonts, body, 13.0, Weight::Regular, TOAST_W as f32 - 88.0, TOAST_LINES)
+    pub fn toast_lines(&self, n: &super::Notification) -> Vec<String> {
+        let room = match self.toast_button(n) { Some((_, w)) => TOAST_WIDE as f32 - 88.0 - w - 12.0, None => TOAST_W as f32 - 88.0 };
+        Canvas::wrap(&self.fonts, &n.body, 13.0, Weight::Regular, room, TOAST_LINES)
+    }
+
+    /// The first of a notice's buttons, which stands on it, and how wide that is. The others are on the bell.
+    fn toast_button<'a>(&self, n: &'a super::Notification) -> Option<(&'a (String, String), f32)> {
+        let a = n.actions.iter().find(|a| a.0 != "default" && !a.1.trim().is_empty())?;
+        Some((a, (Canvas::text_width(&self.fonts, &a.1, 14.0, Weight::Medium) + 36.0).ceil().min(150.0)))
+    }
+
+    /// Where it stands on the notice: as far from its end as its picture is from the beginning.
+    fn toast_button_rect(&self, output: Rectangle<i32, Logical>, i: usize) -> Option<Rectangle<i32, Logical>> {
+        let (r, (_, w)) = (self.toast_rect(output, i), self.toast_button(self.notifications.get(i)?)?);
+        Some(Rectangle::new((r.loc.x + r.size.w - 16 - w as i32, r.loc.y + (r.size.h - 36) / 2).into(), (w as i32, 36).into()))
     }
 
     /// Toasts stack upwards from the bottom-right corner, above the taskbar, each as tall as its words.
@@ -85,9 +100,10 @@ impl Ui {
         let below: i32 = self.notifications.iter().take(i).map(|n| tall(n) + 8).sum();
         let h = self.notifications.get(i).map_or(TOAST_H, tall);
         let free = beside(output, self.edge);
+        let w = if self.notifications.get(i).is_some_and(|n| self.toast_button(n).is_some()) { TOAST_WIDE } else { TOAST_W };
         Rectangle::new(
-            (free.loc.x + free.size.w - TOAST_W - 12, free.loc.y + free.size.h - 12 - below - h).into(),
-            (TOAST_W, h).into(),
+            (free.loc.x + free.size.w - w - 12, free.loc.y + free.size.h - 12 - below - h).into(),
+            (w, h).into(),
         )
     }
 
@@ -205,6 +221,7 @@ impl Ui {
             return Some(Hit::SwitcherItem(i.max(0.0) as usize));
         }
         for (i, n) in self.notifications.iter().take(4).enumerate() {
+            if self.toast_button_rect(output, i).is_some_and(&inside) { return Some(Hit::NotificationButton(n.id)); }
             if inside(self.toast_rect(output, i)) {
                 return Some(Hit::Notification(n.id));
             }
@@ -514,7 +531,9 @@ impl Ui {
         for (i, n) in toasts.into_iter().enumerate() {
             let rect = self.toast_rect(output, i);
             let hovered = self.hover == Some(Hit::Notification(n.id));
-            let key = hash_of(&(n.id, &n.summary, &n.body, &n.icon, hovered, rk(rect), (scale * 1000.0) as i64));
+            let on_button = self.hover == Some(Hit::NotificationButton(n.id));
+            let button = self.toast_button(&n).map(|(a, w)| (a.1.clone(), w));
+            let key = hash_of(&(n.id, &n.summary, &n.body, &n.icon, hovered, on_button, button.as_ref().map(|b| b.0.as_str()), rk(rect), (scale * 1000.0) as i64));
             let alpha = super::anim_t(n.created, std::time::Duration::from_millis(180)) as f32;
             let e = self.cached(
                 renderer,
@@ -548,7 +567,14 @@ impl Ui {
                         }
                     }
                     let tx = 72.0;
-                    let tw = w - tx - 16.0;
+                    let tw = w - tx - 16.0 - button.as_ref().map_or(0.0, |b| b.1 + 12.0);
+                    if let Some((words, bw)) = &button {
+                        let (bg, fg) = p.accent_fill();
+                        let (x, y) = (w - 16.0 - bw, (h - 36.0) / 2.0);
+                        c.rounded_rect(x, y, *bw, 36.0, 18.0, if on_button { bg.layer(fg, 0.1) } else { bg });
+                        let words = Canvas::ellipsize(&fonts, words, 14.0, Weight::Medium, bw - 20.0);
+                        c.text(&fonts, &words, x + bw / 2.0, h / 2.0, 14.0, Weight::Medium, Align::Center, fg);
+                    }
                     let summary = Canvas::ellipsize(&fonts, &n.summary, 14.0, Weight::Medium, tw);
                     // (the middle of the title and its words together stays in the middle of the notice)
                     let mut y = (h - n.lines.len() as f32 * TOAST_LINE_H as f32) / 2.0;

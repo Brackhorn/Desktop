@@ -110,6 +110,8 @@ pub enum MenuCmd {
     ToggleHidden,
     OpenTerminal,
     ExtractHere,
+    /// A Windows program, with nothing of it kept.
+    RunOnce(PathBuf),
     Compress(&'static str),
     Undo,
     Redo,
@@ -678,6 +680,12 @@ impl App {
             model::spawn(&format!("{} {}", model::shell_quote(&archives), model::shell_quote(&e.path.to_string_lossy())));
             return;
         }
+        if e.kind == Kind::Windows && self.open_windows(&e.path, false) { return }
+        // A kind of file somebody picked a Windows program for.
+        if let Some(r) = brackhorn_programs::space::opener(&kind::ext(&e.path)) && let Some(programs) = sibling_binary("brackhorn-programs") {
+            model::spawn(&format!("{} --run {} {}", model::shell_quote(&programs), r.id, model::shell_quote(&e.path.to_string_lossy())));
+            return;
+        }
         // Executable AppImages and binaries are applications in their own right.
         // Run them directly instead of sending them through MIME association
         // lookup. Desktop launchers and Flatpak references still use handlers.
@@ -687,7 +695,7 @@ impl App {
             .map(|metadata| metadata.permissions().mode() & 0o111 != 0)
             .unwrap_or(false);
         let extension = kind::ext(&e.path);
-        if e.kind == Kind::Executable
+        if matches!(e.kind, Kind::Executable | Kind::Windows)
             && executable
             && !matches!(extension.as_str(), "desktop" | "flatpakref")
         {
@@ -726,6 +734,13 @@ impl App {
                 self.dirty = true;
             }
         }
+    }
+
+    /// A program made for Windows has a window of its own to open or install it. False: that isn't on this PC.
+    fn open_windows(&mut self, path: &Path, once: bool) -> bool {
+        let Some(programs) = sibling_binary("brackhorn-programs") else { return false };
+        model::spawn(&format!("{} {}{}", model::shell_quote(&programs), if once { "--once " } else { "" }, model::shell_quote(&path.to_string_lossy())));
+        true
     }
 
     fn selection_paths(&self) -> Vec<PathBuf> {
@@ -1038,6 +1053,9 @@ impl App {
                     .filter_map(|app| Some(MenuItem::new(app.name.clone(), MenuCmd::OpenWith(self.apps.iter().position(|a| a.id == app.id)?)))).collect();
                 if !with.is_empty() { items.push(MenuItem { more: with, ..MenuItem::new("Open with", MenuCmd::More) }); }
             }
+            if many == 1 && e.kind == Kind::Windows && sibling_binary("brackhorn-programs").is_some() {
+                items.push(MenuItem::new("Only run it once", MenuCmd::RunOnce(path.clone())));
+            }
             if e.kind == Kind::Archive {
                 items.push(MenuItem::new("Extract here", MenuCmd::ExtractHere));
             }
@@ -1183,6 +1201,7 @@ impl App {
             MenuCmd::RenameMany => self.rename_many(),
             MenuCmd::Properties => self.properties(),
             MenuCmd::More => {}
+            MenuCmd::RunOnce(path) => { self.open_windows(&path, true); }
             MenuCmd::LineUp | MenuCmd::IconSize(_) | MenuCmd::HideIcons(_) => self.desk_run(&cmd),
             MenuCmd::Settings(page) => model::spawn(&format!("brackhorn-settings {page}")),
             MenuCmd::Start(path) => self.desk_start(&path),

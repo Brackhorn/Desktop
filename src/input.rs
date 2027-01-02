@@ -1576,6 +1576,16 @@ impl Brackhorn {
                 self.ui.mark_dirty();
             }
             Hit::LauncherSearch => if let Some(what) = self.ui.launcher.take_name() { self.start_change(what); },
+            Hit::NotificationButton(id) => {
+                let what = self.ui.notifications.iter().find(|n| n.id == id).and_then(|n| n.actions.iter().find(|a| a.0 != "default" && !a.1.trim().is_empty())).map(|a| a.0.clone());
+                self.ui.notes.retain(|n| n.id != id);
+                self.ui.notifications.retain(|n| n.id != id);
+                if let (Some(server), Some(what)) = (&self.notify_server, what) {
+                    server.invoked(id, &what);
+                    server.closed(id, 2);
+                }
+                self.ui.mark_dirty();
+            }
             Hit::Notification(id) => {
                 self.ui.notes.retain(|n| n.id != id);
                 self.ui.notifications.retain(|n| n.id != id);

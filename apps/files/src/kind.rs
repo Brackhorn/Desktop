@@ -21,6 +21,8 @@ pub enum Kind {
     Archive,
     DiskImage,
     Executable,
+    /// A program made for Windows, or its installer.
+    Windows,
     Other,
 }
 
@@ -43,6 +45,7 @@ impl Kind {
             Kind::Archive => "Archive",
             Kind::DiskImage => "Disk image",
             Kind::Executable => "Application",
+            Kind::Windows => "Windows program",
             Kind::Other => "File",
         }
     }
@@ -64,6 +67,7 @@ impl Kind {
                 | Kind::Text
                 | Kind::Code
                 | Kind::Font
+                | Kind::Windows
         )
     }
 }
@@ -101,7 +105,8 @@ pub fn classify(path: &Path, is_dir: bool, executable: bool) -> Kind {
         "ttf" | "otf" | "ttc" | "woff" | "woff2" => Kind::Font,
         "zip" | "tar" | "gz" | "tgz" | "xz" | "txz" | "bz2" | "zst" | "7z" | "rar" | "lz" | "lzma" => Kind::Archive,
         "iso" | "img" | "qcow2" | "vdi" | "vmdk" => Kind::DiskImage,
-        "appimage" | "exe" | "msi" | "desktop" | "flatpakref" => Kind::Executable,
+        "exe" | "msi" => Kind::Windows,
+        "appimage" | "desktop" | "flatpakref" => Kind::Executable,
         _ => Kind::Other,
     };
     if kind != Kind::Other {
@@ -181,12 +186,15 @@ pub fn mime(path: &Path, kind: Kind) -> String {
         "otf" => "font/otf",
         "iso" => "application/x-cd-image",
         "appimage" => "application/vnd.appimage",
+        "exe" => "application/vnd.microsoft.portable-executable",
+        "msi" => "application/x-msi",
         _ => match kind {
             Kind::Text | Kind::Code => "text/plain",
             Kind::Image => "image/*",
             Kind::Video => "video/*",
             Kind::Audio => "audio/*",
-            _ => "application/octet-stream",
+            // (one nobody here knows may be a Windows program's own kind)
+            _ => return brackhorn_programs::install::mime_of(&e).unwrap_or_else(|| "application/octet-stream".into()),
         },
     };
     m.to_string()

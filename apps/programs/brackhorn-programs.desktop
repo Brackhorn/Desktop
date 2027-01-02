@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Windows programs
+Exec=brackhorn-programs %f
+Icon=application-x-ms-dos-executable
+Terminal=false
+# (it has no window of its own: this is for opening programs with it)
+NoDisplay=true
+Categories=System;
+MimeType=application/vnd.microsoft.portable-executable;application/x-ms-dos-executable;application/x-msdos-program;application/x-msdownload;application/x-dosexec;application/x-msi;application/x-ms-installer;

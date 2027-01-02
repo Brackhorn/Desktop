@@ -43,6 +43,7 @@ pub fn words(name: &str) -> &'static str {
         "phone" => "M10 4h12v24H10zM15 24h2",
         "mic" => "M12 8a4 4 0 0 1 8 0v7a4 4 0 0 1-8 0zM8 15a8 8 0 0 0 16 0M16 23v5",
         "cube" => "M16 5l10 5.500v11L16 27 6 21.500v-11zM6 10.500l10 5.500 10-5.500M16 16v11",
+        "ok" => "M6 17l7 7L26 9",
         "open" => "M13 7H7v18h18v-6M18 6h8v8M26 6L15 17",
         _ => "o16 16 10",
     }
@@ -183,7 +184,7 @@ pub mod tests {
 
     #[test]
     fn every_icon_draws_inside_its_field() {
-        for name in ["find", "open", "pc", "doc", "movie", "music", "folder", "picture", "down"] {
+        for name in ["ok", "find", "open", "pc", "doc", "movie", "music", "folder", "picture", "down"] {
             inside(name);
         }
     }

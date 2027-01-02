@@ -1,0 +1,45 @@
+# The Windows programs' part on its own, quicker than everything.
+name: Programs
+on: { push: { branches: [programs] } }
+permissions: { contents: read }
+concurrency: { group: 'programs-${{ github.ref }}', cancel-in-progress: true }
+jobs:
+  programs:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env: { CARGO_PROFILE_RELEASE_LTO: 'off', CARGO_PROFILE_RELEASE_DEBUG: '0' }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache/restore@v4
+        with: { path: "~/.cargo/registry\n~/.cargo/git\ntarget", key: "build-none", restore-keys: build- }
+      - name: Tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -yqq libgbm-dev libegl-dev libgles-dev libseat-dev libudev-dev libinput-dev libxkbcommon-dev libxkbcommon-x11-0 libwayland-dev libdrm-dev libpixman-1-dev libfontconfig-dev libdbus-1-dev pkg-config clang xvfb xwayland imagemagick xdotool libgl1-mesa-dri fonts-inter fonts-noto-core tesseract-ocr dbus-x11 pulseaudio pulseaudio-utils libnotify-bin mingw-w64 osslsigncode wixl gcab bubblewrap xdg-dbus-proxy shared-mime-info >/dev/null
+          rustup update stable >/dev/null 2>&1
+      - name: Build
+        run: |
+          r=0; cargo build --release -p brackhorn-programs -p brackhorn-settings -p brackhorn-files -p brackhorn-picker -p brackhorn --bins > build.txt 2>&1 || r=$?
+          grep -A12 '^warning: unused\|^warning: .*never' build.txt | head -60 || true
+          [ $r = 0 ] || { grep -E -A14 '^error' build.txt | head -260 | awk 'BEGIN{ORS="%0A"} {print}' | cut -c1-30000 | fold -w 9500 | sed 's/^/::error title=Build::/'; echo; }
+          exit $r
+      - name: Tests
+        run: |
+          bash apps/programs/tests/make.sh $PWD/made > made.txt 2>&1 || { echo "::error title=Made::$(tail -20 made.txt | tr '\n' '|')"; exit 1; }
+          sudo cp made/ca.crt /usr/local/share/ca-certificates/brackhorn-tests.crt; sudo update-ca-certificates > /dev/null 2>&1; sudo sysctl -qw kernel.apparmor_restrict_unprivileged_userns=0 || true
+          export BRACKHORN_TEST_PROGRAMS=$PWD/made BRACKHORN_TEST_TRUSTED=1 BRACKHORN_TEST_BOX=1 BRACKHORN_PROGRAMS_PICTURES=$PWD/shots BRACKHORN_SETTINGS_PAGES=$PWD/shots/settings
+          r=0; cargo test --release -p brackhorn-programs -p brackhorn-settings -p brackhorn-files -p brackhorn-picker --no-fail-fast > tests.txt 2>&1 || r=$?
+          [ $r = 0 ] || { grep -E -A8 'panicked at|^error' tests.txt | head -120 | awk 'BEGIN{ORS="%0A"} {print}' | cut -c1-9000 | sed 's/^/::error title=Tests::/'; echo; }
+          exit $r
+      - name: Pictures
+        if: ${{ !cancelled() }}
+        run: |
+          set +e; mkdir -p shots rt home/Documents home/Pictures home/Games home/Music home/Downloads st; chmod 700 rt; sudo install -Dm644 assets/wallpaper.jpg /usr/share/brackhorn/wallpaper.jpg
+          export XDG_RUNTIME_DIR=$PWD/rt HOME=$PWD/home LIBGL_ALWAYS_SOFTWARE=1; cp .github/programs-stand-in.sh st/brackhorn-exe; chmod +x st/brackhorn-exe; export PATH=$PWD/target/release:$PWD/st:$PATH
+          Xvfb :9 -screen 0 1920x1080x24 & sleep 2; export DISPLAY=:9
+          dbus-run-session timeout 400 sh -c 'brackhorn --nested > shots/windows-desk.txt 2>&1 & sleep 11; python3 .github/programs-try.py $(ls rt/brackhorn-*.settings | head -1) shots $PWD/made $PWD/st; pkill -x brackhorn' > shots/windows-said.txt 2>&1; cat shots/windows-said.txt
+          cp home/.local/share/brackhorn/windows/*.log shots/ 2>/dev/null
+          grep -q '^ALL RIGHT' shots/windows-said.txt || { echo "::error title=Windows programs::$(grep -v "^{.*'done'" shots/windows-said.txt | grep -a 'WRONG\|Error\|Traceback' | head -40 | tr '\n' '|') $(tail -12 shots/windows-err.txt | tr '\n' '|')"; exit 1; }
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with: { name: pictures, path: "shots\nCargo.lock" }
