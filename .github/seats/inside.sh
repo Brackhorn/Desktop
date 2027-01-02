@@ -7,7 +7,7 @@ uname -r; ls /dev/dri /sys/class/drm; modprobe -a virtio_gpu virtio_input; udeva
 for c in /sys/class/drm/card*-*; do echo "$c $(cat "$c/status")"; done
 grep -H . /sys/class/input/event*/device/{name,uniq}
 mkdir -p /tmp/.X11-unix /tmp/b /run/seats; chmod 1777 /tmp/.X11-unix
-cp "$repo"/target/release/brackhorn{,-notepad} /tmp/b/
+cp "$repo"/target/release/brackhorn{,-notepad,-files} /tmp/b/
 python3 "$repo/.github/seats/holder.py" /run/seats robin=1:robin-keys sam=2:sam-keys > "$out/holder.txt" 2>&1 & holder=$!
 sleep 1
 person() { # somebody's own desktop, as their own account
@@ -19,10 +19,11 @@ up() { for _ in $(seq 90); do [ -e "/tmp/run/$(id -u "$1")/up" ] && return 0; sl
 pid() { pgrep -u "$1" -x brackhorn; }
 person robin; person sam; up robin; up sam
 for n in robin sam; do p=$(pid $n); echo "$n: $(id -u $n), $p, $(grep -E '^(Pss|Rss):' /proc/"$p"/smaps_rollup | tr -s ' \n' ' ')" >> "$out/memory.txt"; done
-before=$(pid sam); sleep 12; mark both; sleep 45
-kill -9 "$(pid robin)"; mark fell; sleep 30
+before=$(pid sam); sleep 12; mark both; sleep 70
+kill -9 "$(pid robin)"; mark fell; sleep 45
 [ "$(pid sam)" = "$before" ] && mark sam-stayed
-person robin; up robin && sleep 12 && mark back; sleep 30
+person robin; up robin && sleep 12 && mark back; sleep 70
+p=$(pid robin); kill -TERM "$p"; for _ in $(seq 20); do kill -0 "$p" 2>/dev/null || { mark out; break; }; sleep .5; done; sleep 50   # (signing out ends the desktop this way)
 [ "$(pid sam)" = "$before" ] && kill -0 $holder && mark all-there
 for n in robin sam; do cp "/tmp/home/$n/.local/state/brackhorn/brackhorn.log" "$out/$n.log"; done
 dmesg | grep -i 'drm\|virtio' | tail -40 > "$out/kernel.txt"; mark end
