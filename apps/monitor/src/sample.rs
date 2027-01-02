@@ -147,6 +147,8 @@ pub struct Battery {
 pub struct Kid {
     pub pid: i32,
     pub name: String,
+    /// How it was really started.
+    pub cmd: String,
     pub ai: bool,
     pub bridge: bool,
     pub cpu: f32,
@@ -177,6 +179,8 @@ pub struct Group {
     pub why: String,
     pub tag: String,
     pub exe: String,
+    /// How its first program was really started.
+    pub cmd: String,
     pub cpu: f32,
     pub mem: u64,
     pub swap: u64,
@@ -898,7 +902,7 @@ impl Sampler {
                     .map(|p| Row {
                         pid: p.pid,
                         ppid: p.ppid,
-                        name: if p.exe.is_empty() { p.comm.clone() } else { p.exe.clone() },
+                        name: apps::name_of(p),
                         status: state_label(p.state),
                         user: self.users.get(&p.uid).cloned().unwrap_or_else(|| p.uid.to_string()),
                         mine: p.uid == self.uid,
@@ -984,6 +988,7 @@ impl Sampler {
                 kids.push(Kid {
                     pid: *pid,
                     name: { let sn = apps::script_name(p); if !sn.is_empty() { sn } else if !p.exe.is_empty() { p.exe.clone() } else { p.comm.clone() } },
+                    cmd: p.cmd.join(" ").chars().take(200).collect(),
                     ai: ai_job(&p.cmd),
                     bridge: p.cmd.iter().take(2).any(|x| x.rsplit('/').next().unwrap_or("").to_lowercase().contains("bridge")),
                     cpu: cpu_of.get(pid).copied().unwrap_or(0.0),
@@ -1011,6 +1016,7 @@ impl Sampler {
             g.frozen = g.suspended && kids.iter().any(|k| frozen.contains(&k.pid));
             g.keep_running = g.pids.iter().any(|x| procs.get(x).map(|p| self.keep.1.contains(&p.comm.chars().take(15).collect::<String>())).unwrap_or(false));
             g.exe = procs.get(&g.pid).map(|p| p.path.clone()).unwrap_or_default();
+            g.cmd = procs.get(&g.pid).map(|p| p.cmd.join(" ").chars().take(200).collect()).unwrap_or_default();
             g.children = if kids.len() > 1 { kids } else { Vec::new() };
         }
         groups.sort_by(|a, b| b.mem.cmp(&a.mem).then_with(|| a.name.to_lowercase().cmp(&b.name.to_lowercase())));

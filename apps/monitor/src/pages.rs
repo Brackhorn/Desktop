@@ -3,7 +3,7 @@
 use brackhorn_app::{Align, Canvas, Color, Weight};
 use serde_json::Value;
 
-use crate::{Do, Page, Tasks, dev::{self, Part, at, kind_of, s_of}, sample::{Group, Kid, Row, Sample}, ui::*, words::*};
+use crate::{Do, Page, Tasks, apps, dev::{self, Part, at, kind_of, s_of}, sample::{Group, Kid, Row, Sample}, ui::*, words::*};
 
 /// What a page says once it's drawn: how tall what's scrolled is, and its rows (their keys, and from where to where in that).
 #[derive(Default)]
@@ -74,7 +74,8 @@ fn hot(s: impl Into<String>, heat: usize) -> Shown { Shown { heat, ..say(s) } }
 
 /// What's in front of a row's name: how deep it is, whether it's folded or open, and what's behind it.
 #[derive(Default)]
-struct Lead { deep: usize, fold: Option<bool>, tag: String }
+struct Lead { deep: usize, fold: Option<bool>, tag: String, /// Quietly after the name, where there's room: how it was started.
+    cmd: String }
 
 #[allow(clippy::too_many_arguments)]
 fn row(u: &mut Ui, a: &Tasks, key: &str, cols: &[Col], cells: Vec<Shown>, lead: Lead, x: f32, y: f32, w: f32, h: f32) {
@@ -100,6 +101,8 @@ fn row(u: &mut Ui, a: &Tasks, key: &str, cols: &[Col], cells: Vec<Shown>, lead: 
         let t = u.fit(&s.text, 14.5, Weight::Medium, cx + cw - tx - 8.0 - tw);
         let n = u.text(&t, tx, mid, 14.5, if lead.deep == 0 { Weight::Medium } else { Weight::Regular }, Align::Start, color);
         if !lead.tag.is_empty() { let k = paint(p); let color = match lead.tag.as_str() { "AI" => k.warn, "Brackhorn" => k.good, _ => k.gpu }; u.tag(&lead.tag, tx + n + 10.0, mid, color); }
+        let (from, end) = (tx + n + 14.0 + tw, cx + cw - 10.0);
+        if !lead.cmd.is_empty() && end - from > 60.0 { let t = u.fit(&lead.cmd, 12.5, Weight::Regular, end - from); u.text(&t, from, mid, 12.5, Weight::Regular, Align::Start, p.on_surface_variant); }
         cx += cw;
     }
     u.c.rounded_rect(x, y + h - 1.0, w, 1.0, 0.0, p.outline_variant.with_alpha(0.35));
@@ -127,7 +130,7 @@ pub fn heat(kind: &str, v: f32) -> usize { let steps: [f32; 5] = match kind { "m
 fn state(g: &Group) -> &'static str { if g.suspended { if g.frozen { "Asleep, to save memory" } else if g.kind == "game" { "Quick resume" } else { "Paused" } } else if g.eco { "Efficiency mode" } else { "" } }
 
 fn fits(g: &Group, q: &str) -> bool {
-    q.is_empty() || [&g.name, &g.exe, &g.desktop, &g.tag].iter().any(|s| s.to_lowercase().contains(q)) || g.pids.iter().any(|p| p.to_string().starts_with(q)) || g.children.iter().any(|c| c.name.to_lowercase().contains(q))
+    q.is_empty() || [&g.name, &g.exe, &g.desktop, &g.tag, &apps::plain(&g.name)].iter().any(|s| s.to_lowercase().contains(q)) || g.pids.iter().any(|p| p.to_string().starts_with(q)) || g.children.iter().any(|c| [&c.name, &c.cmd, &apps::plain(&c.name)].iter().any(|s| s.to_lowercase().contains(q)))
 }
 
 /// What a program's network use is, as the one that counts it says. None: it isn't known.
@@ -169,13 +172,13 @@ fn processes(u: &mut Ui, a: &Tasks, r: Rect) -> Out {
         let (key, desc) = a.sorted("processes");
         let net = |g: &Group| net_of(a, &g.name, &g.pids);
         let mut gs: Vec<&Group> = s.groups.iter().filter(|g| fits(g, &q)).collect();
-        sort(&mut gs, &key, desc, |g, k| group_num(g, k, net), |g, k| if k == "status" { state(g).into() } else { g.name.clone() });
+        sort(&mut gs, &key, desc, |g, k| group_num(g, k, net), |g, k| if k == "status" { state(g).into() } else { apps::plain(&g.name) });
         if every {
-            let mut kids: Vec<(Kid, &Group)> = gs.iter().flat_map(|g| if g.children.is_empty() { vec![(Kid { pid: g.pid, name: g.name.clone(), cpu: g.cpu, mem: g.mem, swap: g.swap, disk: g.disk, gpu: g.gpu, ..Kid::default() }, *g)] } else { g.children.iter().map(|c| (c.clone(), *g)).collect() }).filter(|(c, g)| q.is_empty() || c.name.to_lowercase().contains(&q) || g.name.to_lowercase().contains(&q) || c.pid.to_string().starts_with(&q)).collect();
-            sort(&mut kids, &key, desc, |c, k| kid_num(&c.0, k), |c, _| c.0.name.clone());
+            let mut kids: Vec<(Kid, &Group)> = gs.iter().flat_map(|g| if g.children.is_empty() { vec![(Kid { pid: g.pid, name: g.name.clone(), cmd: g.cmd.clone(), cpu: g.cpu, mem: g.mem, swap: g.swap, disk: g.disk, gpu: g.gpu, ..Kid::default() }, *g)] } else { g.children.iter().map(|c| (c.clone(), *g)).collect() }).filter(|(c, g)| q.is_empty() || c.name.to_lowercase().contains(&q) || apps::plain(&c.name).to_lowercase().contains(&q) || c.cmd.to_lowercase().contains(&q) || g.name.to_lowercase().contains(&q) || c.pid.to_string().starts_with(&q)).collect();
+            sort(&mut kids, &key, desc, |c, k| kid_num(&c.0, k), |c, _| apps::plain(&c.0.name));
             for (c, g) in kids {
                 let k = format!("a/{}", c.pid);
-                if seen(y, 36.0) { let asleep = matches!(c.state, 'T' | 't'); let cells = numbers(&cols, s, c.name.clone(), c.pid, if asleep { "Paused" } else { "" }, c.cpu, c.mem, c.swap, c.disk, c.gpu, net_of(a, "\0", &[c.pid]), asleep, false); row(u, a, &k, &cols, cells, Lead { tag: if c.ai { "AI".into() } else if g.children.is_empty() { g.tag.clone() } else { String::new() }, ..Lead::default() }, x, y, w, 36.0); }
+                if seen(y, 36.0) { let asleep = matches!(c.state, 'T' | 't'); let cells = numbers(&cols, s, apps::plain(&c.name), c.pid, if asleep { "Paused" } else { "" }, c.cpu, c.mem, c.swap, c.disk, c.gpu, net_of(a, "\0", &[c.pid]), asleep, false); row(u, a, &k, &cols, cells, Lead { tag: if c.ai { "AI".into() } else if g.children.is_empty() { g.tag.clone() } else { String::new() }, cmd: c.cmd.clone(), ..Lead::default() }, x, y, w, 36.0); }
                 out.rows.push((k, y - begin, 36.0));
                 y += 36.0;
             }
@@ -187,16 +190,16 @@ fn processes(u: &mut Ui, a: &Tasks, r: Rect) -> Out {
                 y += 37.0;
                 for g in of {
                     let open = a.open.contains(&g.id) && !g.children.is_empty();
-                    let name = if g.children.len() > 1 && !open { format!("{} ({})", g.name, g.children.len()) } else { g.name.clone() };
-                    if seen(y, 38.0) { let cells = numbers(&cols, s, name, g.pid, state(g), g.cpu, g.mem, g.swap, g.disk, g.gpu, net(g), g.suspended, false); row(u, a, &g.id, &cols, cells, Lead { deep: 0, fold: (!g.children.is_empty()).then_some(open), tag: if g.tag.is_empty() && g.children.iter().any(|c| c.ai) { "AI".into() } else { g.tag.clone() } }, x, y, w, 38.0); }
+                    let name = if g.children.len() > 1 && !open { format!("{} ({})", apps::plain(&g.name), g.children.len()) } else { apps::plain(&g.name) };
+                    if seen(y, 38.0) { let cells = numbers(&cols, s, name, g.pid, state(g), g.cpu, g.mem, g.swap, g.disk, g.gpu, net(g), g.suspended, false); row(u, a, &g.id, &cols, cells, Lead { deep: 0, fold: (!g.children.is_empty()).then_some(open), tag: if g.tag.is_empty() && g.children.iter().any(|c| c.ai) { "AI".into() } else { g.tag.clone() }, cmd: if g.children.is_empty() && matches!(g.kind.as_str(), "background" | "system") { g.cmd.clone() } else { String::new() } }, x, y, w, 38.0); }
                     out.rows.push((g.id.clone(), y - begin, 38.0));
                     y += 38.0;
                     if !open { continue; }
                     let mut kids = g.children.clone();
-                    sort(&mut kids, &key, desc, kid_num, |c, _| c.name.clone());
+                    sort(&mut kids, &key, desc, kid_num, |c, _| apps::plain(&c.name));
                     for c in kids {
                         let k = format!("{}/{}", g.id, c.pid);
-                        if seen(y, 34.0) { let asleep = matches!(c.state, 'T' | 't'); let cells = numbers(&cols, s, c.name.clone(), c.pid, if asleep { "Paused" } else { "" }, c.cpu, c.mem, c.swap, c.disk, c.gpu, net_of(a, "\0", &[c.pid]), asleep, true); row(u, a, &k, &cols, cells, Lead { deep: 1, fold: None, tag: if c.ai { "AI".into() } else { String::new() } }, x, y, w, 34.0); }
+                        if seen(y, 34.0) { let asleep = matches!(c.state, 'T' | 't'); let cells = numbers(&cols, s, apps::plain(&c.name), c.pid, if asleep { "Paused" } else { "" }, c.cpu, c.mem, c.swap, c.disk, c.gpu, net_of(a, "\0", &[c.pid]), asleep, true); row(u, a, &k, &cols, cells, Lead { deep: 1, fold: None, tag: if c.ai { "AI".into() } else { String::new() }, cmd: c.cmd.clone() }, x, y, w, 34.0); }
                         out.rows.push((k, y - begin, 34.0));
                         y += 34.0;
                     }
@@ -243,15 +246,15 @@ fn details(u: &mut Ui, a: &Tasks, r: Rect) -> Out {
     let mut out = Out { room: r.h - bottom, ..Out::default() };
     u.clip = (bottom, r.y + r.h);
     let q = a.query.text.trim().to_lowercase();
-    let mut rows: Vec<&Row> = a.sample.as_ref().map(|s| s.details.iter().filter(|r| q.is_empty() || r.name.to_lowercase().contains(&q) || r.pid.to_string().starts_with(&q) || r.cmd.to_lowercase().contains(&q) || r.user.to_lowercase().contains(&q)).collect()).unwrap_or_default();
+    let mut rows: Vec<&Row> = a.sample.as_ref().map(|s| s.details.iter().filter(|r| q.is_empty() || r.name.to_lowercase().contains(&q) || apps::plain(&r.name).to_lowercase().contains(&q) || r.pid.to_string().starts_with(&q) || r.cmd.to_lowercase().contains(&q) || r.user.to_lowercase().contains(&q)).collect()).unwrap_or_default();
     let (key, desc) = a.sorted("details");
-    sort(&mut rows, &key, desc, |r, k| Some(match k { "pid" => r.pid as f64, "ppid" => r.ppid as f64, "cpu" => r.cpu as f64, "cputime" => r.cputime as f64, "mem" => r.mem as f64, "swap" => r.swap as f64, "threads" => r.threads as f64, "nice" => r.nice as f64, _ => return None }), |r, k| match k { "status" => r.status.into(), "user" => r.user.clone(), "cmd" => r.cmd.clone(), "cores" => r.cores.clone(), _ => r.name.clone() });
+    sort(&mut rows, &key, desc, |r, k| Some(match k { "pid" => r.pid as f64, "ppid" => r.ppid as f64, "cpu" => r.cpu as f64, "cputime" => r.cputime as f64, "mem" => r.mem as f64, "swap" => r.swap as f64, "threads" => r.threads as f64, "nice" => r.nice as f64, _ => return None }), |r, k| match k { "status" => r.status.into(), "user" => r.user.clone(), "cmd" => r.cmd.clone(), "cores" => r.cores.clone(), _ => apps::plain(&r.name) });
     for (i, d) in rows.iter().enumerate() {
         let y = bottom - a.scroll + i as f32 * 32.0;
         out.rows.push((d.pid.to_string(), i as f32 * 32.0, 32.0));
         if y + 32.0 < bottom || y > r.h { continue; }
         let cells = cols.iter().map(|c| match c.key {
-            "name" => say(d.name.clone()), "pid" => quiet(d.pid.to_string()), "ppid" => quiet(d.ppid.to_string()), "status" => say(match d.status { "Suspended" => "Paused", s => s }), "user" => if d.mine { say(d.user.clone()) } else { quiet(d.user.clone()) },
+            "name" => say(apps::plain(&d.name)), "pid" => quiet(d.pid.to_string()), "ppid" => quiet(d.ppid.to_string()), "status" => say(match d.status { "Suspended" => "Paused", s => s }), "user" => if d.mine { say(d.user.clone()) } else { quiet(d.user.clone()) },
             "cpu" => hot(small_pct(d.cpu), heat("cpu", d.cpu)), "cputime" => quiet(hms(d.cputime as f64)), "mem" => say(size1024(d.mem as f64)), "swap" => quiet(if d.swap > 0 { size1024(d.swap as f64) } else { "0".into() }), "threads" => quiet(d.threads.to_string()), "nice" => say(importance(d.nice)), "cores" => quiet(d.cores.clone()), _ => quiet(d.cmd.clone()),
         }).collect();
         row(u, a, &d.pid.to_string(), &cols, cells, Lead::default(), x, y, w, 32.0);

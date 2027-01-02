@@ -265,13 +265,13 @@ impl Tasks {
         if self.page == Page::Details {
             let pid: i32 = key.parse().ok()?;
             let r = s.details.iter().find(|r| r.pid == pid)?;
-            return Some(Target { pid, name: r.name.clone(), path: r.path.clone(), one: true, kept: !r.mine || apps::protected_name(&r.name).is_some(), program: apps::basename(&r.path), ..Target::default() });
+            return Some(Target { pid, name: apps::plain(&r.name), path: r.path.clone(), one: true, kept: !r.mine || apps::protected_name(&r.name).is_some(), program: apps::basename(&r.path), ..Target::default() });
         }
         if self.page != Page::Processes { return None; }
         let (group, pid) = match key.split_once('/') { Some(("a", p)) => { let pid = p.parse().ok()?; (s.groups.iter().find(|g| g.pids.contains(&pid))?, Some(pid)) } Some((g, p)) => (s.groups.iter().find(|x| x.id == g)?, p.parse().ok()), None => (s.groups.iter().find(|g| g.id == key)?, None) };
         let name = pid.and_then(|p| group.children.iter().find(|c| c.pid == p)).map(|c| c.name.clone());
         let program = name.clone().unwrap_or_else(|| if group.exe.is_empty() { group.name.clone() } else { apps::basename(&group.exe) });
-        Some(Target { group: group.id.clone(), pid: pid.unwrap_or(group.pid), name: name.unwrap_or_else(|| group.name.clone()), path: group.exe.clone(), one: pid.is_some(), kept: group.protected, program })
+        Some(Target { group: group.id.clone(), pid: pid.unwrap_or(group.pid), name: apps::plain(&name.unwrap_or_else(|| group.name.clone())), path: group.exe.clone(), one: pid.is_some(), kept: group.protected, program })
     }
 
     // The menus.
@@ -450,7 +450,7 @@ impl Tasks {
         if let Some(g) = self.group(&t.group) { if !g.why.is_empty() { facts.push(("Part of".into(), "Brackhorn".into())); } facts.push(("Processes".into(), g.pids.len().to_string())); }
         let all = sample::scan(false);
         if let Some(p) = all.get(&t.pid) {
-            facts.push(("Started by".into(), all.get(&p.ppid).map(|q| format!("{} ({})", if q.exe.is_empty() { &q.comm } else { &q.exe }, q.pid)).unwrap_or_else(|| p.ppid.to_string())));
+            facts.push(("Started by".into(), all.get(&p.ppid).map(|q| format!("{} ({})", apps::plain(&apps::name_of(q)), q.pid)).unwrap_or_else(|| p.ppid.to_string())));
             facts.push(("Started as".into(), p.cmd.join(" ")));
         }
         self.sheet = Some(Sheet { facts, target: t, ..Sheet::new(Ask::Properties, "Properties", "") });
