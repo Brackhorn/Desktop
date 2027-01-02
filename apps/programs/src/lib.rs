@@ -1,5 +1,5 @@
 //! Windows programs on Brackhorn: what a file is (file.rs, sign.rs), the room each one has (space.rs), what it may use and how it's kept to that
-//! (boxed.rs, sound.rs), starting it (run.rs), what an installer put in (install.rs, lnk.rs, registry.rs), and what it's missing (parts.rs).
+//! (boxed.rs, sound.rs), starting it (run.rs), and which way (way.rs), what an installer put in (install.rs, lnk.rs, registry.rs), and what it's missing (parts.rs).
 //! The windows are in main.rs; Settings uses this for its page, and Files for what opens what.
 
 pub mod boxed;
@@ -12,6 +12,7 @@ pub mod run;
 pub mod sign;
 pub mod sound;
 pub mod space;
+pub mod way;
 
 /// A size the way people say it.
 pub fn human(bytes: u64) -> String {

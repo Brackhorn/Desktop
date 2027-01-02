@@ -18,6 +18,10 @@ pub enum Files { #[default] All, Documents, Ask, None }
 
 impl Files { fn word(self) -> &'static str { match self { Files::All => "all", Files::Documents => "documents", Files::Ask => "ask", Files::None => "none" } } }
 
+/// What was missing, and in which layer and program: with another of either it may go well.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Tried { pub layer: String, pub program: String, pub missing: String }
+
 /// One thing in Start: an installer can bring several.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct Entry { pub name: String, pub exe: String, pub args: Vec<String>, pub dir: String }
@@ -46,6 +50,10 @@ pub struct Record {
     /// Its number with the helper that runs Proton.
     pub winapp: String,
     pub bits: u8,
+    /// The way it was run last: what it keeps is there.
+    pub ran: Option<Way>,
+    /// What Brackhorn's own once stopped on (way.rs).
+    pub tried: Option<Tried>,
     /// What a newer version wrote that this one doesn't know.
     rest: Map<String, Value>,
 }
@@ -93,7 +101,7 @@ impl Record {
         let w = |k: &str| v[k].as_str().unwrap_or("").to_string();
         let id = w("id");
         if !good_id(&id) { return None }
-        let known = ["id", "name", "version", "maker", "from", "installed", "at", "way", "picked", "used", "closed", "files", "internet", "devices", "opens", "entries", "winapp", "bits"];
+        let known = ["id", "name", "version", "maker", "from", "installed", "at", "way", "picked", "used", "closed", "files", "internet", "devices", "opens", "entries", "winapp", "bits", "ran", "tried"];
         let list = |v: &Value| v.as_array().into_iter().flatten().filter_map(|a| a.as_str().map(String::from)).collect::<Vec<_>>();
         Some(Record {
             id, name: w("name"), version: w("version"), maker: w("maker"), from: w("from"), installed: v["installed"] == true, at: v["at"].as_i64().unwrap_or(0),
@@ -103,6 +111,8 @@ impl Record {
             opens: v["opens"].as_array().into_iter().flatten().filter_map(|o| Some((o["kind"].as_str()?.to_string(), o["on"] == true))).collect(),
             entries: v["entries"].as_array().into_iter().flatten().filter_map(|e| Some(Entry { name: e["name"].as_str()?.into(), exe: e["exe"].as_str()?.into(), args: list(&e["args"]), dir: e["dir"].as_str().unwrap_or("").into() })).collect(),
             winapp: w("winapp"), bits: v["bits"].as_u64().unwrap_or(0) as u8,
+            ran: match v["ran"].as_str() { Some("ours") => Some(Way::Ours), Some("proton") => Some(Way::Proton), _ => None },
+            tried: v["tried"].as_object().map(|_| { let t = |k: &str| v["tried"][k].as_str().unwrap_or("").to_string(); Tried { layer: t("layer"), program: t("program"), missing: t("missing") } }),
             rest: m.iter().filter(|(k, _)| !known.contains(&k.as_str())).map(|(k, v)| (k.clone(), v.clone())).collect(),
         })
     }
@@ -112,6 +122,7 @@ impl Record {
         let v = json!({
             "id": self.id, "name": self.name, "version": self.version, "maker": self.maker, "from": self.from, "installed": self.installed, "at": self.at, "way": self.way.word(), "picked": self.picked,
             "used": self.used, "closed": self.closed, "files": self.files.word(), "internet": self.internet, "devices": self.devices, "winapp": self.winapp, "bits": self.bits,
+            "ran": self.ran.map(Way::word), "tried": self.tried.as_ref().map(|t| json!({ "layer": t.layer, "program": t.program, "missing": t.missing })),
             "opens": self.opens.iter().map(|(k, on)| json!({ "kind": k, "on": on })).collect::<Vec<_>>(),
             "entries": self.entries.iter().map(|e| json!({ "name": e.name, "exe": e.exe, "args": e.args, "dir": e.dir })).collect::<Vec<_>>(),
         });
@@ -238,6 +249,7 @@ mod tests {
         let _ = fs::remove_dir_all(&d);
         let mut r = Record::new("Sketcher");
         (r.version, r.opens, r.files) = ("4.2".into(), vec![("skt".into(), true)], Files::Documents);
+        (r.ran, r.tried) = (Some(Way::Proton), Some(Tried { layer: "a".into(), program: "1-2".into(), missing: "x (y)".into() }));
         r.entries.push(Entry { name: "Sketcher".into(), exe: "/x/Sketcher.exe".into(), args: vec!["/a b".into()], dir: "/x".into() });
         r.rest.insert("later".into(), json!([1]));
         save_in(&d, &r).unwrap();
@@ -267,6 +279,6 @@ mod tests {
     #[test]
     fn what_cant_be_read_allows_less() {
         let r = Record::from(&json!({ "id": "x" })).unwrap();
-        assert_eq!((r.files, r.internet, r.devices), (Files::Ask, false, false));
+        assert_eq!((r.files, r.internet, r.devices, r.ran, r.tried), (Files::Ask, false, false, None, None));
     }
 }

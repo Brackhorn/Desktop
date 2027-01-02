@@ -5,12 +5,17 @@ use std::{fs, io, path::{Path, PathBuf}};
 
 use image::RgbaImage;
 
-use crate::{file, lnk, registry, run, space::{self, Entry, Record}, tool};
+use crate::{file, lnk, registry, run, space::{self, Entry, Record}, tool, way};
 
 /// One of the places a program's C: can be: our layer's, or one Proton made.
 enum Room { Ours, Proton(PathBuf) }
 
-fn rooms(r: &Record) -> Vec<Room> { [Room::Ours].into_iter().chain(r.prefixes().into_iter().map(Room::Proton)).collect() }
+/// (the one it's run in now goes first)
+fn rooms(r: &Record) -> Vec<Room> {
+    let mut v: Vec<Room> = [Room::Ours].into_iter().chain(r.prefixes().into_iter().map(Room::Proton)).collect();
+    if r.way == space::Way::Proton { v.rotate_left(1); }
+    v
+}
 
 fn me() -> String { std::env::var("USER").ok().filter(|u| !u.is_empty()).unwrap_or_else(|| space::home().file_name().unwrap_or_default().to_string_lossy().into_owned()) }
 
@@ -76,6 +81,8 @@ fn within(r: &Record, p: &Path) -> String { format!("/{}", p.strip_prefix(r.spac
 fn shortcuts(r: &Record) -> Vec<Found> {
     let mut v: Vec<Found> = Vec::new();
     for room in rooms(r) {
+        // (an older one of it, from when it was run the other way, isn't what was just put in)
+        if !v.is_empty() && matches!(room, Room::Ours) != (r.way == space::Way::Ours) { break }
         for (d, desktop) in room.menus(r) {
             for f in file::walk(&d, 4) {
                 if !f.extension().is_some_and(|e| e.eq_ignore_ascii_case("lnk")) || f.metadata().is_ok_and(|m| m.len() > 1 << 20) { continue }
@@ -99,6 +106,7 @@ fn shortcuts(r: &Record) -> Vec<Found> {
 fn biggest(r: &Record) -> Option<Found> {
     let mut all: Vec<(u64, PathBuf)> = Vec::new();
     for room in rooms(r) {
+        if !all.is_empty() && matches!(room, Room::Ours) != (r.way == space::Way::Ours) { break }
         let c = room.c(r);
         let mut places = vec![c.join("Program Files"), c.join("Program Files (x86)")];
         match &room { Room::Ours => places.push(r.space().join("AppData/Local/Programs")), Room::Proton(p) => places.extend(fs::read_dir(p.join("drive_c/users")).into_iter().flatten().flatten().map(|u| u.path().join("AppData/Local/Programs"))) }
@@ -320,7 +328,8 @@ pub fn fresh(id: &str) -> Result<(), String> {
     let exes: Vec<PathBuf> = r.entries.iter().map(|e| PathBuf::from(&e.exe)).collect();
     let mut data = vec![r.space().join("AppData")];
     for p in r.prefixes() { data.extend(fs::read_dir(p.join("drive_c/users")).into_iter().flatten().flatten().map(|u| u.path().join("AppData"))); }
-    for d in data.iter().flat_map(|d| ["Roaming", "Local", "LocalLow"].map(|x| d.join(x))) {
+    // (never through a link: the program could have put one there that leads to your own)
+    for d in data.iter().flat_map(|d| ["Roaming", "Local", "LocalLow"].map(|x| d.join(x))).filter(|d| way::own(&r.space(), d, false).is_some()) {
         for e in fs::read_dir(&d).into_iter().flatten().flatten() {
             let name = e.file_name().to_string_lossy().to_lowercase();
             // (Microsoft holds the Start menu; Programs, and wherever it is itself, the program)
@@ -328,11 +337,12 @@ pub fn fresh(id: &str) -> Result<(), String> {
             let _ = if e.file_type().is_ok_and(|t| t.is_dir()) { fs::remove_dir_all(e.path()) } else { fs::remove_file(e.path()) };
         }
     }
-    for f in r.prefixes().into_iter().map(|p| p.join("user.reg")) {
+    for f in r.prefixes().into_iter().filter(|p| way::own(&r.space(), p, false).is_some()).map(|p| p.join("user.reg")) {
         let Ok(t) = fs::read_to_string(&f) else { continue };
         fs::copy(&f, f.with_extension("reg.before")).and_then(|_| put(&f, &registry::fresh(&t), 0o644)).map_err(|e| format!("Its settings couldn’t be changed: {e}"))?;
     }
-    fresh_registry(&r.space().join("registry")).map_err(|e| format!("Its settings couldn’t be changed: {e}"))?;
+    let _ = fs::remove_file(way::to_import(&r));
+    if let Some(d) = way::own(&r.space(), &r.space().join("registry"), true) { fresh_registry(&d).map_err(|e| format!("Its settings couldn’t be changed: {e}"))?; }
     space::change(id, |r| (r.used, r.closed) = (0, 0))?;
     Ok(())
 }
