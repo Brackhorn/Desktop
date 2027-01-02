@@ -9,7 +9,7 @@ case "$1" in
     cp "$here/Sketcher.lnk" "$menu/Sketcher.lnk"; cp "$here/Uninstall.lnk" "$menu/Uninstall Sketcher.lnk"; cp "$here/Sketcher.lnk" "$HOME/Desktop/Sketcher.lnk"; cp "$here/machine.reg" "$BRACKHORN_SPACE/machine.reg"
     echo bad > /etc/brackhorn-was-here 2>/dev/null; echo bad > "$HOME/.bashrc"; sleep 1 ;;
   *)
-    { for a in "$@"; do echo "said: $a"; done; [ -e "$HOME/.secret" ] && echo "SAW THE SECRET"; [ -e "$HOME/Pictures/River.jpg" ] && echo 'sees your pictures'; grep -q : /proc/net/route 2>/dev/null; [ -n "$(tail -n +2 /proc/net/route)" ] && echo 'has the internet'; } > "$c/ran.txt"
+    { for a in "$@"; do printf 'said: %s\n' "$a"; done; [ -e "$HOME/.secret" ] && echo "SAW THE SECRET"; [ -e "$HOME/Pictures/River.jpg" ] && echo 'sees your pictures'; grep -q : /proc/net/route 2>/dev/null; [ -n "$(tail -n +2 /proc/net/route)" ] && echo 'has the internet'; } > "$c/ran.txt"
     echo 'a drawing' > "$HOME/River house.skt"
     if [ -e "$c/needs-a-part" ] && [ ! -e "$to/msvcp140.dll" ]; then echo "Sketcher.exe asked for something our runner doesn't have yet: msvcp140.dll ?cout@std@@3V" >&2; exit 1; fi
     sleep 1 ;;

@@ -922,6 +922,8 @@ impl Ui {
         {
             return Some(icon);
         }
+        // (one of ours that isn't in the menu has its picture all the same)
+        if let Some(name) = icons::our_picture(app_id) { return Some(format!("brackhorn:{name}")); }
         Some(app_id.to_string())
     }
 

@@ -815,6 +815,12 @@ pub fn run<A: App>(app: A) {
             host.draw(&qh);
         }
     }
+    // The window goes now, also when the program has more to do without it.
+    let surface = host.window.wl_surface();
+    surface.attach(None, 0, 0);
+    surface.commit();
+    drop(host);
+    let _ = conn.flush();
 }
 
 impl<A: App> CompositorHandler for Host<A> {

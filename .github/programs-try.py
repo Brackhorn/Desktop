@@ -75,8 +75,15 @@ check('the window about it comes', wait(there)); time.sleep(2); see('closed'); a
 check('it is mended and opens again', wait(lambda: p.poll() is not None, 40) and os.path.exists(root + '/sketcher/C/Program Files/Sketcher/msvcp140.dll'), os.listdir(root + '/sketcher/C/Program Files/Sketcher'))
 if p.poll() is None: see('not-fixed'); p.terminate()
 check('that is counted', record().get('closed') == 1 and record().get('used') == 5, record())
+# Again, where there's another way to open it and something to send the log with.
+os.remove(root + '/sketcher/C/Program Files/Sketcher/msvcp140.dll')
+p = subprocess.Popen(['brackhorn-programs', '--run', 'sketcher'], env=dict(env, PATH=st + '/more:' + env['PATH'])); wait(there); time.sleep(2); see('closed-all')
+for _ in range(3): ask(keys='Tab')
+ask(keys='Return'); time.sleep(1.5); see('sent'); log = read(st + '/more/sent.txt'); check('the log is sent, without who you are', 'msvcp140.dll' in log and home not in log, log)
+ask(keys='Up'); ask(keys='Up'); ask(keys='Return'); check('the other way opens it', wait(lambda: p.poll() is not None) and record().get('way') == 'proton' and record().get('winapp') == 'sketcher', record()); p.poll() is None and p.terminate()
+check('in the same room', os.path.exists(root + '/sketcher/Proton/Sketcher/hearth-app.json') and not os.path.exists(home + '/Games/Windows apps'), os.listdir(root + '/sketcher'))
 # It asks first.
-r = record(); r['files'] = 'ask'; json.dump(r, open(root + '/sketcher.json', 'w')); p = run('brackhorn-programs', '--run', 'sketcher'); check('it asks', wait(there)); see('asks'); ask(keys='Return'); p.wait(20); check('and gets nothing', 'sees your pictures' not in read(ran))
+r = record(); r['way'] = 'ours'; open(root + '/sketcher/C/Program Files/Sketcher/msvcp140.dll', 'w').close(); r['files'] = 'ask'; json.dump(r, open(root + '/sketcher.json', 'w')); p = run('brackhorn-programs', '--run', 'sketcher'); check('it asks', wait(there)); see('asks'); ask(keys='Return'); p.wait(20); check('and gets nothing', 'sees your pictures' not in read(ran))
 # One whose guard refuses, one that isn't what its name says, one that can't run yet, and an .msi.
 os.makedirs(down + '/Red Arena/EasyAntiCheat', exist_ok=True); subprocess.run(['cp', made + '/Sketcher.exe', down + '/Red Arena/Red Arena.exe']); open(down + '/Broken.exe', 'w').write('hello'); subprocess.run(['cp', made + '/Sketcher Setup 4.2.exe', down + '/Needs More Setup.exe'])
 for f, n in (('Red Arena/Red Arena.exe', 'guard'), ('Broken.exe', 'broken'), ('Needs More Setup.exe', 'not-yet')):
