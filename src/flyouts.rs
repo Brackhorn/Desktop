@@ -14,11 +14,10 @@ use brackhorn_ui::{Color, canvas::{Align, Canvas, Fonts, Symbol, Weight, emoji_p
 use chrono::{Datelike, Local, NaiveDate, NaiveTime, TimeZone};
 use serde_json::{Value, json};
 use smithay::{
-    backend::{allocator::Fourcc, renderer::element::{Kind, memory::{MemoryRenderBuffer, MemoryRenderBufferRenderElement}}},
     input::keyboard::Keysym,
     output::Output,
     reexports::calloop::{channel, timer::{TimeoutAction, Timer}},
-    utils::{Logical, Point, Rectangle, Size, Transform},
+    utils::{Logical, Point, Rectangle, Size},
     wayland::selection::data_device::{request_data_device_client_selection, set_data_device_selection},
 };
 
@@ -26,7 +25,7 @@ mod links;
 mod peek;
 mod quick;
 
-use crate::{render::BrackhornElement, state::Brackhorn, theme::Palette, config::Edge};
+use crate::{render::BrackhornElement, state::Brackhorn, theme::Palette, config::Edge, ui::Picture};
 
 /// Something copied: every form of it another program may ask for.
 pub struct Clip { pub forms: Vec<(String, Vec<u8>)>, what: What, pinned: bool }
@@ -54,7 +53,7 @@ pub enum News { Sound(SoundNow), Copied(Vec<(String, Vec<u8>)>), Art(String, Opt
 
 enum Do { Look, Volume(u64, f32), Mute(u64), Output(String), Song(String, &'static str) }
 
-struct Shown { key: String, buffer: MemoryRenderBuffer, size: (f32, f32), spots: Vec<((f32, f32, f32, f32), Spot)> }
+struct Shown { key: String, picture: Picture, size: (f32, f32), spots: Vec<((f32, f32, f32, f32), Spot)> }
 
 #[derive(Default)]
 pub struct Flyouts {
@@ -281,6 +280,8 @@ struct Pen<'a> { c: Canvas, f: &'a Fonts, p: &'a Palette, hover: &'a Option<Spot
 
 impl Pen<'_> {
     fn new<'a>(w: f32, h: f32, scale: f32, f: &'a Fonts, p: &'a Palette, hover: &'a Option<Spot>) -> Pen<'a> {
+        // (whole steps, so it has as many dots as its place on the screen)
+        let (w, h) = (w.ceil(), h.ceil());
         let mut c = Canvas::new(w, h, scale);
         c.rounded_rect(0.0, 0.0, w, h, 14.0, p.surface);
         c.rounded_rect_outline(0.0, 0.0, w, h, 14.0, 1.0, p.outline_variant);
@@ -647,17 +648,16 @@ impl Brackhorn {
                 other => self.draw_links(other, scale as f32, &f, &p),
             };
             let (pw, ph) = pen.c.physical_size();
-            let buffer = MemoryRenderBuffer::from_slice(pen.c.pixmap.data(), Fourcc::Abgr8888, (pw, ph), 1, Transform::Normal, None);
+            let picture = Picture::new(&pen.c);
             let spots = pen.spots;
-            self.fly.shown = Some(Shown { key, buffer, size: ((pw as f64 / scale) as f32, (ph as f64 / scale) as f32), spots });
+            self.fly.shown = Some(Shown { key, picture, size: ((pw as f64 / scale) as f32, (ph as f64 / scale) as f32), spots });
         }
         let (Some(r), Some(geo)) = (self.fly_rect(), self.output_geometry(output)) else { return Vec::new() };
         // (nothing to show yet, or not any more)
         if matches!(open, Fly::Peek { .. }) && r.size.h < 30.0 { return Vec::new() }
         let mut out = self.peek_elements(output, r);
         let Some(shown) = self.fly.shown.as_ref() else { return Vec::new() };
-        out.extend(MemoryRenderBufferRenderElement::from_buffer(self.backend.renderer(), (r.loc - geo.loc.to_f64()).to_physical(scale), &shown.buffer, None, None, Some(r.size.to_i32_round()), Kind::Unspecified)
-            .map(BrackhornElement::Memory));
+        out.extend(shown.picture.at(self.backend.renderer(), r.loc - geo.loc.to_f64(), r.size, None, scale));
         out
     }
 

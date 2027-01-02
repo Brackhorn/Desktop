@@ -9,18 +9,16 @@ use brackhorn_ui::{Color, canvas::{Align, Canvas, Fonts, Weight}};
 use serde_json::{Value, json};
 use smithay::{
     backend::{
-        allocator::Fourcc,
         input::{Axis, AxisSource, ButtonState, InputTime, KeyState},
-        renderer::element::{Kind, memory::{MemoryRenderBuffer, MemoryRenderBufferRenderElement}},
     },
     desktop::Window,
     input::{keyboard::{Keysym, xkb}, pointer::{AxisFrame, MotionEvent}},
     output::Output,
     reexports::calloop::timer::{TimeoutAction, Timer},
-    utils::{Logical, Point, Rectangle, SERIAL_COUNTER, Transform},
+    utils::{Logical, Point, Rectangle, SERIAL_COUNTER},
 };
 
-use crate::{desk_link::say, handlers::xdg::{window_app_id, window_title}, render::BrackhornElement, state::{Brackhorn, WindowMode, wstate}};
+use crate::{desk_link::say, handlers::xdg::{window_app_id, window_title}, render::BrackhornElement, state::{Brackhorn, WindowMode, wstate}, ui::Picture};
 
 /// How long it still counts as being at it after the last thing it did.
 const LASTS: Duration = Duration::from_secs(20);
@@ -34,7 +32,7 @@ enum On { Pause, Stop, Yes, No, Bar }
 
 struct Ask { who: String, what: String, why: String, yes: String, until: Instant, app: UnixStream }
 
-type Pictures = Vec<(MemoryRenderBuffer, Rectangle<f64, Logical>)>;
+type Pictures = Vec<(Picture, Rectangle<f64, Logical>)>;
 
 #[derive(Default)]
 pub struct AiControl {
@@ -86,9 +84,6 @@ fn answers(f: &Fonts, yes: &str) -> [(f32, f32); 2] {
     [(x - 10.0 - n, n), (x, y)]
 }
 
-fn picture(c: &Canvas) -> MemoryRenderBuffer {
-    MemoryRenderBuffer::from_slice(c.pixmap.data(), Fourcc::Abgr8888, c.physical_size(), 1, Transform::Normal, None)
-}
 
 fn button(c: &mut Canvas, f: &Fonts, (x, y, w): (f32, f32, f32), text: &str, bg: Color, fg: Color, lit: bool) {
     c.rounded_rect(x, y, w, 36.0, 18.0, bg);
@@ -449,7 +444,7 @@ impl Brackhorn {
             c.polygon(&[(2.0, 2.0), (25.0, 14.0), (15.0, 17.5), (11.0, 27.0)], acc, 1.6, Color::rgba(1.0, 1.0, 1.0, 1.0));
             c.rounded_rect(28.0, 26.0, who_w, 22.0, 11.0, acc);
             c.text(&f, &self.ai.who, 28.0 + who_w / 2.0, 37.0, 12.5, Weight::Medium, Align::Center, on_acc);
-            v.push((picture(&c), Rectangle::from_size((34.0 + who_w as f64, 52.0).into())));
+            v.push((Picture::new(&c), Rectangle::from_size((34.0 + who_w as f64, 52.0).into())));
             if let Some(a) = self.ai.ask.as_ref().filter(|_| main) {
                 let mut c = Canvas::new(CARD.0, CARD.1, s);
                 c.rounded_rect(0.0, 0.0, CARD.0, CARD.1, 14.0, p.surface);
@@ -462,7 +457,7 @@ impl Brackhorn {
                 let [no, yes] = answers(&f, &a.yes);
                 button(&mut c, &f, (no.0, CARD.1 - 54.0, no.1), "Not now", gray, p.on_surface, self.ai.hover == Some(On::No));
                 button(&mut c, &f, (yes.0, CARD.1 - 54.0, yes.1), &a.yes, acc, on_acc, self.ai.hover == Some(On::Yes));
-                v.push((picture(&c), Rectangle::new(card - geo.loc.to_f64(), (CARD.0 as f64, CARD.1 as f64).into())));
+                v.push((Picture::new(&c), Rectangle::new(card - geo.loc.to_f64(), (CARD.0 as f64, CARD.1 as f64).into())));
             }
             if self.ai.shown() {
                 if main {
@@ -476,7 +471,7 @@ impl Brackhorn {
                     c.text(&f, &Canvas::ellipsize(&f, &self.ai.doing, 13.5, Weight::Regular, 320.0), b.doing_x, 26.0, 13.5, Weight::Regular, Align::Start, p.on_surface_variant);
                     button(&mut c, &f, (b.pause.0, 8.0, b.pause.1), if paused { "Go on" } else { "Pause" }, gray, p.on_surface, self.ai.hover == Some(On::Pause));
                     button(&mut c, &f, (b.stop.0, 8.0, b.stop.1), "Stop", acc, on_acc, self.ai.hover == Some(On::Stop));
-                    v.push((picture(&c), Rectangle::new(at - geo.loc.to_f64(), (b.w as f64, BAR_H as f64).into())));
+                    v.push((Picture::new(&c), Rectangle::new(at - geo.loc.to_f64(), (b.w as f64, BAR_H as f64).into())));
                 }
                 // The frame: a line in the accent that fades inwards, one dot wide and stretched along each edge.
                 const GLOW: usize = 40;
@@ -488,7 +483,7 @@ impl Brackhorn {
                         let at = if flip { GLOW - 1 - i } else { i } as f32;
                         if across { c.rounded_rect(0.0, at, 1.0, 1.0, 0.0, acc.with_alpha(a)); } else { c.rounded_rect(at, 0.0, 1.0, 1.0, 0.0, acc.with_alpha(a)); }
                     }
-                    picture(&c)
+                    Picture::new(&c)
                 };
                 let (l, g) = (area.to_f64(), GLOW as f64);
                 v.push((strip(true, false), Rectangle::new(l.loc, (l.size.w, g).into())));
@@ -502,7 +497,7 @@ impl Brackhorn {
         let Some((_, pictures)) = self.ai.drawn.get(&output.name()) else { return Vec::new() };
         pictures.iter().enumerate().filter(|(i, _)| *i > 0 || has_pointer).filter_map(|(i, (buffer, r))| {
             let loc = if i == 0 { pos - Point::from((2.0, 2.0)) } else { r.loc };
-            MemoryRenderBufferRenderElement::from_buffer(renderer, loc.to_physical(scale), buffer, None, None, Some(r.size.to_i32_round()), Kind::Unspecified).ok().map(BrackhornElement::Memory)
+            buffer.at(renderer, loc, r.size, None, scale)
         }).collect()
     }
 }

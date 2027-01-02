@@ -6,14 +6,13 @@ use std::{io::Read, path::PathBuf, process::{Child, Command, Stdio}, sync::{Arc,
 
 use brackhorn_ui::canvas::{Align, Canvas, Weight};
 use smithay::{
-    backend::{allocator::Fourcc, renderer::element::{Kind, memory::{MemoryRenderBuffer, MemoryRenderBufferRenderElement}}},
     output::Output,
     reexports::calloop::{channel, timer::{TimeoutAction, Timer}},
-    utils::{Point, Transform},
+    utils::Point,
     wayland::text_input::TextInputSeat,
 };
 
-use crate::{render::BrackhornElement, state::Brackhorn};
+use crate::{render::BrackhornElement, state::Brackhorn, ui::Picture};
 
 const RATE: usize = 16_000;
 /// Nobody dictates longer in one go, and it all has to be held.
@@ -35,7 +34,7 @@ struct Hearing { child: Child, heard: Arc<Mutex<Vec<i16>>>, level: Arc<AtomicU32
 enum Is { #[default] Off, Hears(Hearing), Writes, Says(String, Instant) }
 
 #[derive(Default)]
-pub struct Talk { is: Is, turn: u64, shown: Option<(String, MemoryRenderBuffer)>, bars: Vec<f32> }
+pub struct Talk { is: Is, turn: u64, shown: Option<(String, Picture)>, bars: Vec<f32> }
 
 fn data() -> PathBuf { std::env::var_os("XDG_DATA_HOME").map(PathBuf::from).unwrap_or_else(|| crate::config::home().join(".local/share")).join("hearth/listen") }
 
@@ -250,12 +249,11 @@ impl Brackhorn {
             } else {
                 c.text(&self.ui.fonts, &Canvas::ellipsize(&self.ui.fonts, &text, 14.5, Weight::Medium, w - 40.0), w / 2.0, H / 2.0, 14.5, Weight::Medium, Align::Center, p.on_surface);
             }
-            self.talk.shown = Some((key, MemoryRenderBuffer::from_slice(c.pixmap.data(), Fourcc::Abgr8888, c.physical_size(), 1, Transform::Normal, None)));
+            self.talk.shown = Some((key, Picture::new(&c)));
         }
         let Some((_, b)) = &self.talk.shown else { return Vec::new() };
         let at = Point::<f64, smithay::utils::Logical>::from(((area.loc.x - geo.loc.x) as f64 + (area.size.w as f64 - w as f64) / 2.0, (area.loc.y - geo.loc.y + area.size.h) as f64 - H as f64 - 18.0));
-        MemoryRenderBufferRenderElement::from_buffer(self.backend.renderer(), at.to_physical(scale), b, None, None, Some((w.round() as i32, H as i32).into()), Kind::Unspecified)
-            .map(|e| vec![BrackhornElement::Memory(e)]).unwrap_or_default()
+        b.at(self.backend.renderer(), at, (w as f64, H as f64).into(), None, scale).into_iter().collect()
     }
 }
 

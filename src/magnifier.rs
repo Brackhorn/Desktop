@@ -7,13 +7,13 @@ use smithay::{
         allocator::Fourcc,
         input::ButtonState,
         renderer::{Bind, Offscreen, Renderer, damage::OutputDamageTracker,
-            element::{Id, Kind, memory::{MemoryRenderBuffer, MemoryRenderBufferRenderElement}, texture::TextureRenderElement}, gles::GlesTexture},
+            element::{Id, Kind, texture::TextureRenderElement}, gles::GlesTexture},
     },
     output::Output,
     utils::{Logical, Physical, Point, Rectangle, Scale, Size, Transform},
 };
 
-use crate::{render::{BrackhornElement, SceneResult}, state::Brackhorn};
+use crate::{render::{BrackhornElement, SceneResult}, state::Brackhorn, ui::Picture};
 
 const STEPS: [f64; 8] = [1.5, 2.0, 2.5, 3.0, 4.0, 5.0, 6.0, 8.0];
 const LENS: (f64, f64) = (522.0, 342.0);
@@ -32,8 +32,8 @@ pub struct Magnifier {
     moved: Point<f64, Logical>,
     held: Option<Point<f64, Logical>>,
     picture: Option<GlesTexture>,
-    bar: Option<(String, MemoryRenderBuffer)>,
-    ring: Option<(String, MemoryRenderBuffer)>,
+    bar: Option<(String, Picture)>,
+    ring: Option<(String, Picture)>,
 }
 
 impl Default for Magnifier {
@@ -149,14 +149,14 @@ impl Brackhorn {
                     _ => c.symbol(Symbol::Close, cx, cy, 14.0, p.on_surface),
                 }
             }
-            self.magnifier.bar = Some((key, buffer(&c)));
+            self.magnifier.bar = Some((key, Picture::new(&c)));
         }
         let key = format!("{s} {:?} {}", lens.size, p.primary.hex());
         if self.magnifier.ring.as_ref().is_none_or(|b| b.0 != key) {
             let (w, h) = (lens.size.w as f32 + 6.0, lens.size.h as f32 + 6.0);
             let mut c = Canvas::new(w, h, s);
             c.rounded_rect_outline(1.5, 1.5, w - 3.0, h - 3.0, 8.0, 3.0, p.primary);
-            self.magnifier.ring = Some((key, buffer(&c)));
+            self.magnifier.ring = Some((key, Picture::new(&c)));
         }
 
         let renderer = self.backend.renderer();
@@ -168,8 +168,8 @@ impl Brackhorn {
             if OutputDamageTracker::new(phys, scale, Transform::Normal).render_output(renderer, &mut fb, 0, &scene.elements, [0.0, 0.0, 0.0, 1.0]).is_err() { return }
         }
         let mut over = Vec::new();
-        let mut put = |b: &Option<(String, MemoryRenderBuffer)>, r: Rectangle<f64, Logical>| if let Some((_, b)) = b
-            && let Ok(e) = MemoryRenderBufferRenderElement::from_buffer(renderer, r.loc.to_physical(scale), b, None, None, Some(r.size.to_i32_round()), Kind::Unspecified) { over.push(BrackhornElement::Memory(e)); };
+        let mut put = |b: &Option<(String, Picture)>, r: Rectangle<f64, Logical>| if let Some((_, b)) = b
+            && let Some(e) = b.at(renderer, r.loc, r.size, None, scale) { over.push(e); };
         put(&self.magnifier.bar, bar);
         if !self.magnifier.whole { put(&self.magnifier.ring, Rectangle::new(lens.loc - Point::from((3.0, 3.0)), (lens.size.w + 6.0, lens.size.h + 6.0).into())); }
         let k = scale.x;
@@ -182,7 +182,6 @@ impl Brackhorn {
     }
 }
 
-fn buffer(c: &Canvas) -> MemoryRenderBuffer { MemoryRenderBuffer::from_slice(c.pixmap.data(), Fourcc::Abgr8888, c.physical_size(), 1, Transform::Normal, None) }
 
 #[cfg(test)]
 mod tests {

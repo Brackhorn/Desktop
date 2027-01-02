@@ -37,7 +37,7 @@ use smithay::{
             gles::GlesRenderer,
         },
     },
-    utils::{Logical, Point, Rectangle, Transform},
+    utils::{Logical, Point, Rectangle, Scale, Size, Transform},
 };
 
 use crate::config::Edge;
@@ -351,6 +351,27 @@ pub struct UiInfo {
     /// This screen has a bar.
     pub bar: bool,
     pub settings: Option<settings::SettingsView>,
+}
+
+/// Something drawn with the screen's own dots (a `Canvas` at the screen's scale), put on the screen by where and how big it is there.
+/// Everything drawn that way goes through here: told only how big it is, the renderer takes that many dots off its corner and blows them up,
+/// which is right at 100 % and nowhere else (the owner, Jan 2, 2027: the bar's panels at 150 %).
+pub struct Picture { buffer: MemoryRenderBuffer, px: (i32, i32) }
+
+impl Picture {
+    pub fn new(c: &Canvas) -> Picture {
+        let px = c.physical_size();
+        Picture { buffer: MemoryRenderBuffer::from_slice(c.pixmap.data(), Fourcc::Abgr8888, px, 1, Transform::Normal, None), px }
+    }
+
+    /// All of it: what part of the picture is shown, in its own dots.
+    fn whole(&self) -> Rectangle<f64, Logical> { Rectangle::from_size((self.px.0 as f64, self.px.1 as f64).into()) }
+
+    pub fn at(&self, renderer: &mut GlesRenderer, loc: Point<f64, Logical>, size: Size<f64, Logical>, alpha: Option<f32>, scale: impl Into<Scale<f64>>) -> Option<BrackhornElement> {
+        // (on a whole dot: between two it's blurred)
+        let loc = loc.to_physical(scale.into()).to_i32_round::<i32>().to_f64();
+        MemoryRenderBufferRenderElement::from_buffer(renderer, loc, &self.buffer, alpha, Some(self.whole()), Some(size.to_i32_round()), Kind::Unspecified).ok().map(BrackhornElement::Memory)
+    }
 }
 
 /// A cached rasterised piece of UI.

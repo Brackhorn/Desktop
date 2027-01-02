@@ -5,15 +5,15 @@ use std::time::{Duration, Instant};
 
 use brackhorn_ui::{Color, canvas::{Align, Canvas, Fonts, Symbol, Weight, emoji_picture}};
 use smithay::{
-    backend::{allocator::Fourcc, input::TouchSlot, renderer::element::{Kind, memory::{MemoryRenderBuffer, MemoryRenderBufferRenderElement}}},
+    backend::input::TouchSlot,
     desktop::Window,
     input::keyboard::xkb,
     output::Output,
     reexports::calloop::timer::{TimeoutAction, Timer},
-    utils::{Logical, Point, Rectangle, Transform},
+    utils::{Logical, Point, Rectangle},
 };
 
-use crate::{render::BrackhornElement, state::Brackhorn, theme::Palette};
+use crate::{render::BrackhornElement, state::Brackhorn, theme::Palette, ui::Picture};
 
 const TOP: [u32; 10] = [24, 25, 26, 27, 28, 29, 30, 31, 32, 33];
 const MIDDLE: [u32; 9] = [38, 39, 40, 41, 42, 43, 44, 45, 46];
@@ -48,7 +48,7 @@ pub struct Osk {
     pub pressing: bool,
     /// A window that was under it, and where it goes back to.
     raised: Option<(Window, Point<i32, Logical>, Point<i32, Logical>)>,
-    shown: Option<(String, MemoryRenderBuffer)>,
+    shown: Option<(String, Picture)>,
 }
 
 fn height(w: f32, h: f32) -> f32 { let one = one(w, h); (44.0 * one / 66.0).max(34.0) + (one + 7.0) * 4.0 + 18.0 }
@@ -330,11 +330,10 @@ impl Brackhorn {
         let key = format!("{scale} {:?} {words:?} {down:?} {} {} {} {} {}", r.size, self.osk.shift, self.osk.ctrl, self.osk.signs, self.osk.layout, self.ui.palette.primary.hex());
         if self.osk.shown.as_ref().is_none_or(|s| s.0 != key) {
             let c = draw(&self.ui.fonts, &self.ui.palette, &self.osk, &words, &down, (r.size.w as f32, r.size.h as f32, geo.size.h as f32), scale as f32);
-            self.osk.shown = Some((key, MemoryRenderBuffer::from_slice(c.pixmap.data(), Fourcc::Abgr8888, c.physical_size(), 1, Transform::Normal, None)));
+            self.osk.shown = Some((key, Picture::new(&c)));
         }
         let Some((_, b)) = &self.osk.shown else { return Vec::new() };
-        MemoryRenderBufferRenderElement::from_buffer(self.backend.renderer(), (r.loc - geo.loc.to_f64()).to_physical(scale), b, None, None, Some(r.size.to_i32_round()), Kind::Unspecified)
-            .map(|e| vec![BrackhornElement::Memory(e)]).unwrap_or_default()
+        b.at(self.backend.renderer(), r.loc - geo.loc.to_f64(), r.size, None, scale).into_iter().collect()
     }
 }
 

@@ -6,17 +6,16 @@ use std::{collections::HashMap, time::{Duration, Instant}};
 use brackhorn_ui::{Color, canvas::{Align, Canvas, Symbol, Weight}};
 use smithay::{
     backend::{
-        allocator::Fourcc,
-        renderer::element::{Element, Id, Kind, memory::{MemoryRenderBuffer, MemoryRenderBufferRenderElement}, solid::SolidColorRenderElement,
+        renderer::element::{Element, Id, Kind, solid::SolidColorRenderElement,
             utils::{Relocate, RelocateRenderElement, RescaleRenderElement}},
     },
     desktop::{Space, Window},
     input::keyboard::Keysym,
     output::Output,
-    utils::{Logical, Physical, Point, Rectangle, Scale, Size, Transform},
+    utils::{Logical, Physical, Point, Rectangle, Scale, Size},
 };
 
-use crate::{handlers::xdg::{window_app_id, window_title}, render::{BrackhornElement, strip_id, window_clip, window_elements}, shell::is_managed, state::Brackhorn};
+use crate::{handlers::xdg::{window_app_id, window_title}, render::{BrackhornElement, strip_id, window_clip, window_elements}, shell::is_managed, state::Brackhorn, ui::Picture};
 
 pub type Small = RelocateRenderElement<RescaleRenderElement<crate::anim::AnimInner>>;
 
@@ -45,7 +44,7 @@ pub struct Overview {
     hover: Option<Spot>,
     at: Option<Window>,
     drag: Option<Drag>,
-    pictures: HashMap<String, MemoryRenderBuffer>,
+    pictures: HashMap<String, Picture>,
     dim: Option<(Id, usize, f32)>,
 }
 
@@ -356,7 +355,7 @@ impl Brackhorn {
         let mut over: Vec<BrackhornElement> = Vec::new();
         for (key, r, a) in put {
             let Some(b) = self.overview.pictures.get(&key) else { continue };
-            if let Ok(e) = MemoryRenderBufferRenderElement::from_buffer(renderer, r.loc.to_physical(scale), b, Some(a * t as f32), None, Some(r.size.to_i32_round()), Kind::Unspecified) { over.push(BrackhornElement::Memory(e)); }
+            over.extend(b.at(renderer, r.loc, r.size, Some(a * t as f32), scale));
         }
         // What's dragged is over the desktops it can be put on.
         if drag.is_some() { out.append(&mut small); out.append(&mut over); } else { out.append(&mut over); out.append(&mut small); }
@@ -371,7 +370,7 @@ impl Overview {
     /// One picture for each thing: the one from before goes.
     fn keep(&mut self, what: &str, key: &str, c: &Canvas) {
         self.pictures.retain(|k, _| !k.starts_with(what));
-        self.pictures.insert(key.into(), MemoryRenderBuffer::from_slice(c.pixmap.data(), Fourcc::Abgr8888, c.physical_size(), 1, Transform::Normal, None));
+        self.pictures.insert(key.into(), Picture::new(c));
     }
 }
 

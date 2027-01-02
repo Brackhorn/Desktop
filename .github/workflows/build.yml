@@ -21,7 +21,7 @@ jobs:
           # (a mirror that stops answering is asked again, not waited for)
           printf 'Acquire::Retries "4";\nAcquire::http::Timeout "20";\nAcquire::https::Timeout "20";\n' | sudo tee /etc/apt/apt.conf.d/99-again >/dev/null
           sudo apt-get update -qq
-          sudo apt-get install -yqq python3-dbusmock python3-dbus libnotify-bin libgbm-dev libegl-dev libgles-dev libseat-dev libudev-dev libinput-dev libxkbcommon-dev libxkbcommon-x11-0 libwayland-dev libdrm-dev libpixman-1-dev libfontconfig-dev libdbus-1-dev libavformat-dev libavcodec-dev libavutil-dev libswscale-dev libavfilter-dev libavdevice-dev libswresample-dev pkg-config clang xvfb xwayland x11-apps imagemagick xdotool wl-clipboard libgl1-mesa-dri fonts-inter fonts-noto-core fonts-noto-cjk fonts-noto-color-emoji tesseract-ocr ffmpeg grim wf-recorder pulseaudio pulseaudio-utils python3-dbus python3-gi hunspell-en-us >/dev/null
+          sudo apt-get install -yqq python3-pil python3-dbusmock python3-dbus libnotify-bin libgbm-dev libegl-dev libgles-dev libseat-dev libudev-dev libinput-dev libxkbcommon-dev libxkbcommon-x11-0 libwayland-dev libdrm-dev libpixman-1-dev libfontconfig-dev libdbus-1-dev libavformat-dev libavcodec-dev libavutil-dev libswscale-dev libavfilter-dev libavdevice-dev libswresample-dev pkg-config clang xvfb xwayland x11-apps imagemagick xdotool wl-clipboard libgl1-mesa-dri fonts-inter fonts-noto-core fonts-noto-cjk fonts-noto-color-emoji tesseract-ocr ffmpeg grim wf-recorder pulseaudio pulseaudio-utils python3-dbus python3-gi hunspell-en-us >/dev/null
           rustup update stable >/dev/null 2>&1
       - name: Build
         id: build
@@ -80,6 +80,9 @@ jobs:
           # The panels of the bar's small signs, with a PC that stands in for a laptop: its Wi-Fi, Bluetooth and battery are made up.
           dbus-run-session timeout 200 python3 .github/links-try.py shots > shots/links-said.txt 2>&1; cat shots/links-said.txt
           grep -q '^ALL RIGHT' shots/links-said.txt || { bad="$bad links"; echo "::error title=The bar's panels::$(tail -14 shots/links-said.txt | tr '\n' '|') $(tail -3 shots/links.txt | tr '\n' ' ')"; }
+          # What the desktop draws at 125, 150 and 200 %.
+          dbus-run-session timeout 420 python3 .github/scale-try.py shots > shots/scale-said.txt 2>&1; cat shots/scale-said.txt
+          grep -q '^ALL RIGHT' shots/scale-said.txt || { bad="$bad scale"; echo "::error title=At other sizes::$(grep -A1 WRONG shots/scale-said.txt | tail -24 | tr '\n' '|') $(tail -3 shots/scale-said.txt | tr '\n' ' ')"; }
           # The bar's right-click menus and its own settings.
           BRACKHORN_DEV_SPAWN=brackhorn-notepad dbus-run-session timeout 200 brackhorn --nested > shots/menus.txt 2>&1 & desk=$!; sleep 13
           python3 .github/menus-try.py $(ls rt/brackhorn-*.settings | head -1) shots > shots/menus-said.txt 2>&1; cat shots/menus-said.txt; pkill -x brackhorn; wait $desk
