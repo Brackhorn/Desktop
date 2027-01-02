@@ -89,9 +89,9 @@ impl Updates {
             let name = ready.iter().find(|r| &r.id == what).map_or("Updating".to_string(), |r| format!("Updating {}", r.name));
             return row(&format!("{name}…"), if at.is_empty() { "Getting ready" } else { &at[0] }).icon("up");
         }
-        if self.list.is_none() || self.looking { return row("Looking for updates…", "This takes a few seconds.").icon("up"); }
+        if self.list.is_none() { return row("Looking for updates…", "This takes a few seconds.").icon("up"); }
         if ready.is_empty() {
-            return if error.is_empty() { row("Everything is up to date", "Looked just now.").icon("up").button("look", "Look again") } else { row("Couldn't look for updates", &error).icon("up").button("look", "Try again") };
+            return if error.is_empty() { if self.looking { row("Everything is up to date", "Looking again…").icon("up") } else { row("Everything is up to date", "Looked just now.").icon("up").button("look", "Look again") } } else { row("Couldn't look for updates", &error).icon("up").button("look", "Try again") };
         }
         let names: Vec<String> = ready.iter().map(|r| r.name.clone()).collect();
         let restart = ready.iter().any(|r| r.id == OS || r.id == "hearth-session" || r.id == "hearth-link");
@@ -108,7 +108,7 @@ impl Updates {
             out.push(Block::Card(vec![row(&format!("Brackhorn OS {v} is in"), "It's used from the next restart. Save anything that's open first.").icon("pc").main_button("restart", "Restart now")]));
         }
         out.push(Block::Card(vec![self.top(&ready)]));
-        if !ready.is_empty() && !(self.looking && self.busy.is_none()) {
+        if !ready.is_empty() {
             out.push(Block::Card(ready.iter().map(|r| {
                 let line = row(&r.name, &r.note).icon(icon(&r.id));
                 match self.how.get(&r.id).map(|h| (h.0.as_str(), h.1)) {

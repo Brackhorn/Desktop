@@ -16,6 +16,8 @@ pub struct Panel {
     line: Option<(Child, ChildStdin)>,
     blocks: Option<Vec<Block>>,
     meters: std::collections::HashMap<String, f32>,
+    /// Each page as it was last said, so a click shows it at once; what it is now follows in a moment (hearth-pc-panel says it as soon as the page is open).
+    kept: std::collections::HashMap<String, Vec<Block>>,
     /// Which of the ones started is the one that's listened to.
     pub number: u64,
 }
@@ -64,7 +66,7 @@ impl Panel {
     /// Starts the page's program. `tell` hears each line it says, and None when it has gone.
     pub fn open(&mut self, page: &str, tell: impl Fn(u64, Option<Value>) -> bool + Send + 'static) {
         self.close();
-        (self.page, self.blocks) = (page.into(), None);
+        (self.page, self.blocks) = (page.into(), self.kept.get(page).cloned());
         self.meters.clear();
         self.number += 1;
         let number = self.number;
@@ -82,6 +84,28 @@ impl Panel {
             }
             Err(_) => self.gone(),
         }
+    }
+
+    /// Every page once, beside the window, before somebody clicks on one. `tell` hears each.
+    pub fn warm(tell: impl Fn(Value) -> bool + Send + 'static) {
+        let Ok(mut child) = Command::new("nice").args(["-n", "5", "python3", PANEL, "--first"]).stdin(Stdio::null()).stdout(Stdio::piped()).spawn() else { return };
+        let Some(from) = child.stdout.take() else { return };
+        std::thread::spawn(move || {
+            for l in BufReader::new(from).lines().map_while(Result::ok) {
+                if let Ok(v) = serde_json::from_str::<Value>(&l) && !tell(v) { let _ = child.kill(); break; }
+            }
+            let _ = child.wait();
+        });
+    }
+
+    /// One of those. True: it's the page that's open and has nothing on it yet. (What a page said itself is newer, and stays.)
+    pub fn first(&mut self, v: &Value) -> bool {
+        let (page, b) = (s(v, "page"), blocks(&v["blocks"]));
+        if v["is"] != "first" || b.is_empty() || self.kept.contains_key(&page) { return false; }
+        let now = self.page == page && self.blocks.is_none();
+        if now { self.blocks = Some(b.clone()); }
+        self.kept.insert(page, b);
+        now
     }
 
     /// The page isn't looked at any more: its program ends when its line does.
@@ -112,6 +136,8 @@ impl Panel {
         match v["is"].as_str().unwrap_or("") {
             "page" => { 
                 self.blocks = Some(blocks(&v["blocks"]));
+                // (a page behind this one is opened from it again, never by itself)
+                if self.behind().is_empty() && let Some(b) = &self.blocks { self.kept.insert(self.page.clone(), b.clone()); }
                 // (a page says its meters at nothing: they stay where they were until the next one)
                 let meters = std::mem::take(&mut self.meters);
                 self.each(|c| if let (Kind::Meter(at), Some(now)) = (&mut c.kind, meters.get(&c.id)) { *at = *now; });
@@ -193,6 +219,19 @@ mod tests {
         p.did("volume", &Did::Slid(0.3, false));
         let Block::Card(rows) = &p.blocks()[1] else { panic!() };
         assert_eq!(rows[0].controls[0].kind, Kind::Slider { at: 0.3, says: "62".into() });
+        // Said before, or said at first, a page is there when it's opened; and what it says itself goes before what was said at first.
+        let mut q = Panel::default();
+        assert!(!q.first(&json!({ "is": "first", "page": "sound", "blocks": v })), "nobody has it open");
+        q.page = "help".into();
+        assert!(q.first(&json!({ "is": "first", "page": "help", "blocks": v })), "open, and empty until now");
+        assert_eq!(q.blocks().len(), 2);
+        q.heard(Some(json!({ "is": "page", "blocks": [{ "card": [{ "title": "Now" }] }] })));
+        assert!(!q.first(&json!({ "is": "first", "page": "help", "blocks": v })));
+        let Block::Card(rows) = &q.kept["help"][0] else { panic!() };
+        assert_eq!(rows[0].title, "Now");
+        q.heard(Some(json!({ "is": "page", "blocks": [{ "back": "Behind" }, { "card": [{ "title": "Deeper" }] }] })));
+        let Block::Card(rows) = &q.kept["help"][0] else { panic!() };
+        assert_eq!(rows[0].title, "Now", "a page behind it isn't where it opens");
         // The microphone's bar moves by itself, and a new page doesn't make it jump to nothing.
         let page = json!({ "is": "page", "blocks": [{ "card": [{ "title": "Say something", "controls": [{ "id": "hears", "kind": "meter", "at": 0 }] }] }] });
         p.heard(Some(page.clone()));

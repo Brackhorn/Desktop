@@ -648,6 +648,10 @@ impl App for Settings {
         let to = ctx.sender();
         desk::listen(move |said| to.send(Box::new(move |s: &mut Settings, ctx: &mut Ctx<Settings>| s.heard(said, ctx))).is_ok());
         self.arrived(ctx);
+        // The other pages are got ready beside this one, so each is there when it's clicked on ("needs to load the setting when clicked on instantly").
+        let to = ctx.sender();
+        panel::Panel::warm(move |v| to.send(Box::new(move |s: &mut Settings, ctx: &mut Ctx<Settings>| if s.panel.first(&v) { s.hold(ctx.width, ctx.height); ctx.redraw(); })).is_ok());
+        if !self.updates.at_it() { self.look_for_updates(ctx); }
     }
     fn resized(&mut self, ctx: &mut Ctx<Self>) { self.list = None; self.hold(ctx.width, ctx.height); }
     fn palette_changed(&mut self, palette: AppPalette) { self.palette = palette; }
