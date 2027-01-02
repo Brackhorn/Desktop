@@ -129,6 +129,10 @@ pub struct Input {
     pub scroll_speed: f64,
     /// The right button is the main one.
     pub left_handed: bool,
+    /// A controller moves the pointer and presses keys while no game is in front.
+    pub controller: bool,
+    /// How many times as fast its stick moves the pointer, 0.2 to 3.
+    pub controller_speed: f64,
 }
 
 impl Default for Input {
@@ -146,6 +150,8 @@ impl Default for Input {
             accel_profile: "adaptive".into(),
             scroll_speed: 1.0,
             left_handed: false,
+            controller: true,
+            controller_speed: 1.0,
         }
     }
 }

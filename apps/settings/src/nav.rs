@@ -22,7 +22,7 @@ pub const SECTIONS: [Section; 23] = [
     s("network", "Network", "net", false, "wifi wi-fi internet ethernet cable vpn"),
     s("bluetooth", "Bluetooth", "bt", false, "pair headphones controller wireless"),
     s("printers", "Printers", "print", false, "print scan paper"),
-    s("input", "Mouse and keyboard", "mouse", false, "touchpad pointer speed scroll layout typing keys repeat"),
+    s("input", "Mouse and keyboard", "mouse", false, "touchpad pointer speed scroll layout typing keys repeat controller gamepad"),
     s("personalization", "Personalization", "brush", false, "theme wallpaper background colors accent dark light fonts look animations"),
     s("bar", "Start and bar", "bar", false, "taskbar panel menu tiles icons middle small clock seconds cpu memory names hide edge"),
     s("apps", "Apps", "apps", false, "default browser remove uninstall start up"),

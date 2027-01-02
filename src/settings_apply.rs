@@ -201,6 +201,11 @@ impl Brackhorn {
             "left-handed" => { self.config.input.left_handed = on!(); inputs = true; }
             "tap" => { self.config.input.tap_to_click = on!(); inputs = true; }
             "natural" => { self.config.input.natural_scroll = on!(); inputs = true; }
+            "controller" => {
+                self.config.input.controller = on!();
+                self.pad_switched();
+            }
+            "controller-speed" => self.config.input.controller_speed = (crate::pad::speed(number!()) * 20.0).round() / 20.0,
             "pointer-size" => {
                 let size = number!().clamp(16.0, 96.0) as u32;
                 self.config.appearance.cursor_size = size;
@@ -300,7 +305,8 @@ impl Brackhorn {
             "replay": { "on": self.config.recorder.replay, "seconds": self.config.recorder.replay_seconds, "runs": self.recording.replays() },
             "input": { "speed": i.pointer_accel, "faster": i.accel_profile == "adaptive", "scroll": crate::input::scroll_speed(i.scroll_speed), "left_handed": i.left_handed,
                 "size": self.cursor.size, "touchpad": self.backend.touchpad(), "tap": i.tap_to_click, "natural": i.natural_scroll,
-                "layout": if layout.is_empty() { "us".into() } else { layout }, "variant": i.keyboard_variant, "more": i.more_layouts, "repeat": i.repeat_rate },
+                "layout": if layout.is_empty() { "us".into() } else { layout }, "variant": i.keyboard_variant, "more": i.more_layouts, "repeat": i.repeat_rate,
+                "pad": self.pad.here(), "controller": i.controller, "controller_speed": crate::pad::speed(i.controller_speed) },
             "shortcuts": crate::shortcuts::SHORTCUTS.iter().map(|s| { let (keys, own) = crate::shortcuts::keys(s, &self.config); json!({ "id": s.id, "name": s.name, "keys": keys, "own": own }) }).collect::<Vec<_>>(),
         })
     }

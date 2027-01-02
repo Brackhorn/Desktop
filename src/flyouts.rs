@@ -312,6 +312,7 @@ const QUICK: (f32, f32) = (66.0, 284.0);
 
 impl Brackhorn {
     pub fn fly_open(&self) -> bool { self.fly.open.is_some() }
+    pub fn fly_quick(&self) -> bool { matches!(self.fly.open, Some(Fly::Quick)) }
 
     pub fn fly_toggle(&mut self, what: Fly) {
         let same = self.fly.open.as_ref().is_some_and(|o| std::mem::discriminant(o) == std::mem::discriminant(&what));

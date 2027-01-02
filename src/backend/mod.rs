@@ -87,6 +87,9 @@ impl Backend {
         }
     }
 
+    /// Whether the screen is ours now, and not another person's or a text console's.
+    pub fn at_the_screen(&self) -> bool { !matches!(self, Backend::Udev(u) if !u.session.is_active()) }
+
     /// Whether there's a touchpad.
     pub fn touchpad(&self) -> bool {
         matches!(self, Backend::Udev(u) if u.devices.iter().any(|d| d.config_tap_finger_count() > 0))

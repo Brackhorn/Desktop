@@ -778,7 +778,7 @@ impl Brackhorn {
         self.ui.mark_dirty();
     }
 
-    fn finish_switcher(&mut self) {
+    pub(crate) fn finish_switcher(&mut self) {
         if self.locked || self.auth.is_some() || self.greeter.is_some() || self.screenshot_active() {
             self.ui.switcher = None;
             self.ui.mark_dirty();
@@ -1116,13 +1116,18 @@ impl Brackhorn {
     }
 
     fn on_pointer_move<I: InputBackend>(&mut self, event: I::PointerMotionEvent) {
+        self.pointer_by(event.delta(), event.delta_unaccel(), event.time());
+    }
+
+    /// The pointer goes this far: a mouse, or a controller's stick. `plain` is the same without what speeds it up.
+    pub fn pointer_by(&mut self, by: Point<f64, Logical>, plain: Point<f64, Logical>, time: InputTime) {
         let serial = SERIAL_COUNTER.next_serial();
         let pointer = self.pointer.clone();
         let mut pos = pointer.current_location();
         self.pointer_hidden_until_motion = false;
 
-        let selection_pos = self.clamp_to_outputs(pos + event.delta());
-        if self.screenshot_motion(selection_pos, event.time()) { return; }
+        let selection_pos = self.clamp_to_outputs(pos + by);
+        if self.screenshot_motion(selection_pos, time) { return; }
         self.ai_person_moved(selection_pos);
         self.fly_moved(selection_pos);
         self.overview_moved(selection_pos);
@@ -1162,9 +1167,9 @@ impl Brackhorn {
             self,
             under.clone(),
             &RelativeMotionEvent {
-                delta: event.delta(),
-                delta_unaccel: event.delta_unaccel(),
-                time: event.time(),
+                delta: by,
+                delta_unaccel: plain,
+                time,
             },
         );
         if locked {
@@ -1172,7 +1177,7 @@ impl Brackhorn {
             return;
         }
 
-        let mut delta = self.clamp_to_outputs(pos + event.delta()) - pos;
+        let mut delta = self.clamp_to_outputs(pos + by) - pos;
         if confined
             && let (Some((_, surface_loc)), Some(region)) = (&under, &confine_region)
         {
@@ -1198,7 +1203,7 @@ impl Brackhorn {
             &MotionEvent {
                 location: pos,
                 serial,
-                time: event.time(),
+                time,
             },
         );
         pointer.frame(self);
@@ -1742,14 +1747,17 @@ impl Brackhorn {
     }
 
     fn on_pointer_axis<I: InputBackend>(&mut self, event: I::PointerAxisEvent) {
+        self.scroll_by(event.source(), |axis| (event.amount(axis), event.amount_v120(axis)), event.time());
+    }
+
+    /// Scrolls: how far each way, and in parts of 120 a notch where it has notches.
+    pub fn scroll_by(&mut self, source: AxisSource, by: impl Fn(Axis) -> (Option<f64>, Option<f64>), time: InputTime) {
         if self.screenshot_active() { return; }
-        let source = event.source();
-        let h = event
-            .amount(Axis::Horizontal)
-            .unwrap_or_else(|| event.amount_v120(Axis::Horizontal).unwrap_or(0.0) * 15.0 / 120.0);
-        let mut v = event
-            .amount(Axis::Vertical)
-            .unwrap_or_else(|| event.amount_v120(Axis::Vertical).unwrap_or(0.0) * 15.0 / 120.0);
+        let (amount, amount_v120) = (|axis| by(axis).0, |axis| by(axis).1);
+        let h = amount(Axis::Horizontal)
+            .unwrap_or_else(|| amount_v120(Axis::Horizontal).unwrap_or(0.0) * 15.0 / 120.0);
+        let mut v = amount(Axis::Vertical)
+            .unwrap_or_else(|| amount_v120(Axis::Vertical).unwrap_or(0.0) * 15.0 / 120.0);
         if self.config.input.natural_scroll && source == AxisSource::Finger {
             v = -v;
         }
@@ -1783,26 +1791,26 @@ impl Brackhorn {
             return;
         }
 
-        let mut frame = AxisFrame::new(event.time()).source(source);
+        let mut frame = AxisFrame::new(time).source(source);
         // Scroll speed scales apps' scrolling, not the shell's own step-wise UI above.
         if h != 0.0 {
             frame = frame.value(Axis::Horizontal, h * speed);
-            if let Some(d) = event.amount_v120(Axis::Horizontal) {
+            if let Some(d) = amount_v120(Axis::Horizontal) {
                 frame = frame.v120(Axis::Horizontal, (d * speed).round() as i32);
             }
         }
         if v != 0.0 {
             frame = frame.value(Axis::Vertical, v * speed);
-            if let Some(d) = event.amount_v120(Axis::Vertical) {
+            if let Some(d) = amount_v120(Axis::Vertical) {
                 let d = if self.config.input.natural_scroll && source == AxisSource::Finger { -d } else { d };
                 frame = frame.v120(Axis::Vertical, (d * speed).round() as i32);
             }
         }
         if source == AxisSource::Finger {
-            if event.amount(Axis::Horizontal) == Some(0.0) {
+            if amount(Axis::Horizontal) == Some(0.0) {
                 frame = frame.stop(Axis::Horizontal);
             }
-            if event.amount(Axis::Vertical) == Some(0.0) {
+            if amount(Axis::Vertical) == Some(0.0) {
                 frame = frame.stop(Axis::Vertical);
             }
         }
